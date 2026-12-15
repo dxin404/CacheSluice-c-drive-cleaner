@@ -281,6 +281,13 @@ namespace ClearCGui
             TabStop = false;
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
+        protected override bool ShowFocusCues { get { return false; } }
+        protected override void OnClick(EventArgs e)
+        {
+            base.OnClick(e);
+            Form f = FindForm();
+            if (f != null) f.ActiveControl = null;
+        }
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
@@ -318,6 +325,121 @@ namespace ClearCGui
                 sf.Alignment = StringAlignment.Center;
                 sf.LineAlignment = StringAlignment.Center;
                 e.Graphics.DrawString("C", f, br, new RectangleF(0, -3, Width, Height), sf);
+            }
+        }
+    }
+
+    internal class RoundCheckBox : Control
+    {
+        private CheckState _state = CheckState.Unchecked;
+        private bool _hover;
+        public bool ThreeState { get; set; }
+        public event EventHandler CheckedChanged;
+
+        public RoundCheckBox()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            Size = new Size(22, 22);
+            TabStop = false;
+            BackColor = Theme.Card;
+            Cursor = Cursors.Hand;
+        }
+
+        public CheckState CheckState
+        {
+            get { return _state; }
+            set
+            {
+                if (_state == value) return;
+                _state = value;
+                Invalidate();
+                EventHandler h = CheckedChanged;
+                if (h != null) h(this, EventArgs.Empty);
+            }
+        }
+
+        public bool Checked
+        {
+            get { return _state == CheckState.Checked; }
+            set { CheckState = value ? CheckState.Checked : CheckState.Unchecked; }
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Cursor = Enabled ? Cursors.Hand : Cursors.Default;
+            Invalidate();
+        }
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnClick(EventArgs e)
+        {
+            base.OnClick(e);
+            if (!Enabled) return;
+            if (ThreeState)
+            {
+                if (_state == CheckState.Unchecked) CheckState = CheckState.Checked;
+                else if (_state == CheckState.Checked) CheckState = CheckState.Indeterminate;
+                else CheckState = CheckState.Unchecked;
+            }
+            else
+            {
+                CheckState = (_state == CheckState.Checked) ? CheckState.Unchecked : CheckState.Checked;
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.Clear(BackColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle box = new Rectangle(2, 2, Math.Max(10, Width - 4), Math.Max(10, Height - 4));
+            bool on = _state != CheckState.Unchecked;
+            Color fill;
+            Color border;
+            if (!Enabled)
+            {
+                fill = on ? Color.FromArgb(198, 188, 190) : Color.FromArgb(38, 25, 28);
+                border = Color.FromArgb(86, 66, 71);
+            }
+            else if (on)
+            {
+                fill = Color.White;
+                border = Color.White;
+            }
+            else
+            {
+                fill = Color.FromArgb(40, 26, 29);
+                border = _hover ? Theme.Text : Color.FromArgb(142, 112, 118);
+            }
+            using (GraphicsPath path = RoundedPanel.RoundRect(box, 7))
+            using (SolidBrush b = new SolidBrush(fill))
+            using (Pen pen = new Pen(border, 1.4f))
+            {
+                e.Graphics.FillPath(b, path);
+                e.Graphics.DrawPath(pen, path);
+            }
+            if (!on) return;
+            Color mark = Enabled ? Color.FromArgb(20, 13, 15) : Color.FromArgb(70, 56, 60);
+            using (Pen pen = new Pen(mark, 2.2f))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                if (_state == CheckState.Indeterminate)
+                {
+                    e.Graphics.DrawLine(pen, box.Left + 6, box.Top + box.Height / 2f, box.Right - 6, box.Top + box.Height / 2f);
+                }
+                else
+                {
+                    float x0 = box.Left + box.Width * 0.22f;
+                    float y0 = box.Top + box.Height * 0.52f;
+                    float x1 = box.Left + box.Width * 0.43f;
+                    float y1 = box.Top + box.Height * 0.72f;
+                    float x2 = box.Left + box.Width * 0.80f;
+                    float y2 = box.Top + box.Height * 0.30f;
+                    e.Graphics.DrawLines(pen, new PointF[] { new PointF(x0, y0), new PointF(x1, y1), new PointF(x2, y2) });
+                }
             }
         }
     }
@@ -452,7 +574,7 @@ namespace ClearCGui
     internal class RowBinding
     {
         public CacheItem Item;
-        public CheckBox Box;
+        public RoundCheckBox Box;
         public Panel Row;
         public Label NameLabel;
         public Label PathLabel;
@@ -464,7 +586,7 @@ namespace ClearCGui
     internal class AppGroup
     {
         public RoundedPanel Card;
-        public CheckBox HeaderCheck;
+        public RoundCheckBox HeaderCheck;
         public Label TotalLabel;
         public List<RowBinding> Rows = new List<RowBinding>();
         public string AppId;
@@ -472,6 +594,13 @@ namespace ClearCGui
         public Label Chevron;
         public Label NameLabel;
         public bool Expanded = true;
+    }
+
+    internal class InfoBlock
+    {
+        public string Heading;
+        public string Body;
+        public InfoBlock(string heading, string body) { Heading = heading; Body = body; }
     }
 
     internal class MainForm : Form, IMessageFilter
@@ -493,8 +622,19 @@ namespace ClearCGui
         private Label _cleanStatus;
         private RoundButton _cleanButton;
         private RoundButton _refreshButton;
-        private CheckBox _selectHigh;
+        private RoundCheckBox _selectHigh;
+        private Label _selectHighLabel;
         private Panel _header;
+        private Panel _cachePage;
+        private Panel _infoPage;
+        private Panel _infoBody;
+        private Label _infoTitle;
+        private Label _infoSub;
+        private RoundButton _navCache;
+        private RoundButton _navRules;
+        private RoundButton _navLog;
+        private RoundButton _navSettings;
+        private List<InfoBlock> _infoBlocks = new List<InfoBlock>();
         private ScanResult _current;
         private bool _scanning;
         private bool _deleting;
@@ -565,11 +705,17 @@ namespace ClearCGui
             grid.BackColor = Theme.Bg;
             grid.Margin = new Padding(0);
             grid.Padding = new Padding(0);
-            content.Controls.Add(grid);
+            _cachePage = new Panel();
+            _cachePage.Dock = DockStyle.Fill;
+            _cachePage.BackColor = Theme.Bg;
+            _cachePage.Margin = new Padding(0);
+            _cachePage.Controls.Add(grid);
+            content.Controls.Add(_cachePage);
 
             grid.Controls.Add(BuildSidebar(), 0, 0);
             grid.Controls.Add(BuildMiddle(), 1, 0);
             grid.Controls.Add(BuildRight(), 2, 0);
+            BuildInfoPage(content);
         }
 
         private Panel BuildTitleBar()
@@ -674,16 +820,21 @@ namespace ClearCGui
             ver.Margin = new Padding(3, 0, 0, 16);
             nav.Controls.Add(ver);
 
-            nav.Controls.Add(MakeNav("▦  缓存扫描", true, delegate { }));
-            nav.Controls.Add(MakeNav("▤  规则库", false, (s, e) => ShowRulesInfo()));
-            nav.Controls.Add(MakeNav("☰  清理日志", false, (s, e) => ShowLog()));
-            nav.Controls.Add(MakeNav("⚙  设置", false, (s, e) => ShowSettings()));
+            _navCache = MakeNav("▦  缓存扫描", false, delegate { ShowCachePage(); });
+            _navRules = MakeNav("▤  规则库", false, (s, e) => ShowRulesInfo());
+            _navLog = MakeNav("☰  清理日志", false, (s, e) => ShowLog());
+            _navSettings = MakeNav("⚙  设置", false, (s, e) => ShowSettings());
+            nav.Controls.Add(_navCache);
+            nav.Controls.Add(_navRules);
+            nav.Controls.Add(_navLog);
+            nav.Controls.Add(_navSettings);
             Panel spacer = new Panel();
             spacer.Size = new Size(10, 14);
             spacer.Margin = new Padding(0, 0, 0, 8);
             spacer.BackColor = Theme.Sidebar;
             nav.Controls.Add(spacer);
             nav.Controls.Add(MakeNav("⏻  退出", false, delegate { Close(); }));
+            UpdateNav(_navCache);
             return outer;
         }
 
@@ -711,6 +862,116 @@ namespace ClearCGui
             }
             b.Click += click;
             return b;
+        }
+
+        private void UpdateNav(RoundButton active)
+        {
+            RoundButton[] navs = new RoundButton[] { _navCache, _navRules, _navLog, _navSettings };
+            foreach (RoundButton b in navs)
+            {
+                if (b == null) continue;
+                bool sel = ReferenceEquals(b, active);
+                b.BackColor = sel ? Theme.AccentSoft : Theme.Sidebar;
+                b.ForeColor = sel ? Color.White : Theme.Text;
+                b.Font = new Font("Microsoft YaHei UI", 9.5f, sel ? FontStyle.Bold : FontStyle.Regular);
+            }
+        }
+
+        private void ShowCachePage()
+        {
+            if (_cachePage == null || _infoPage == null) return;
+            _infoPage.Visible = false;
+            _cachePage.Visible = true;
+            UpdateNav(_navCache);
+        }
+
+        private void BuildInfoPage(Panel host)
+        {
+            _infoPage = new Panel();
+            _infoPage.Dock = DockStyle.None;
+            _infoPage.BackColor = Theme.Bg;
+            _infoPage.Margin = new Padding(0);
+            _infoPage.Visible = false;
+            _infoTitle = MakeLabel("", 15f, Theme.Text, true);
+            _infoTitle.Location = new Point(2, 0);
+            _infoPage.Controls.Add(_infoTitle);
+            _infoSub = MakeLabel("", 8.2f, Theme.Muted, false);
+            _infoSub.Location = new Point(3, 32);
+            _infoPage.Controls.Add(_infoSub);
+            _infoBody = new Panel();
+            _infoBody.BackColor = Theme.Bg;
+            _infoBody.Location = new Point(0, 66);
+            _infoPage.Controls.Add(_infoBody);
+            _infoPage.Resize += delegate { RelayoutInfoPage(); };
+            host.Controls.Add(_infoPage);
+            host.Resize += delegate { PositionInfoPage(); };
+            PositionInfoPage();
+        }
+
+        private void PositionInfoPage()
+        {
+            if (_infoPage == null) return;
+            Control host = _infoPage.Parent;
+            if (host == null) return;
+            int left = 208;
+            int top = 6;
+            _infoPage.Bounds = new Rectangle(left, top, Math.Max(200, host.ClientSize.Width - left - 8), Math.Max(100, host.ClientSize.Height - top - 8));
+        }
+
+        private void RelayoutInfoPage()
+        {
+            if (_infoPage == null || _infoBody == null) return;
+            _infoBody.Bounds = new Rectangle(0, 66, Math.Max(10, _infoPage.ClientSize.Width), Math.Max(10, _infoPage.ClientSize.Height - 66));
+            RenderInfo();
+        }
+
+        private void ShowInfoPage(string title, string sub, List<InfoBlock> blocks, RoundButton nav)
+        {
+            _infoTitle.Text = title;
+            _infoSub.Text = sub;
+            _infoBlocks = blocks ?? new List<InfoBlock>();
+            _infoPage.Visible = true;
+            _cachePage.Visible = true;
+            PositionInfoPage();
+            _infoPage.BringToFront();
+            UpdateNav(nav);
+            RelayoutInfoPage();
+        }
+
+        private void RenderInfo()
+        {
+            if (_infoBody == null) return;
+            foreach (Control c in _infoBody.Controls) c.Dispose();
+            _infoBody.Controls.Clear();
+            int w = Math.Max(320, _infoBody.ClientSize.Width - 16);
+            int y = 0;
+            foreach (InfoBlock b in _infoBlocks)
+            {
+                RoundedPanel card = new RoundedPanel();
+                card.Width = w;
+                card.BackColor = Theme.Card;
+                card.BorderColor = Theme.Border;
+                card.Radius = 16;
+                card.Margin = new Padding(0);
+                card.Padding = new Padding(0);
+                Label head = MakeLabel(b.Heading, 10.5f, Theme.Text, true);
+                head.AutoSize = false;
+                head.Size = new Size(Math.Max(100, w - 28), 24);
+                head.Location = new Point(14, 11);
+                head.BackColor = Theme.Card;
+                card.Controls.Add(head);
+                Label body = MakeLabel(b.Body, 9f, Theme.Muted, false);
+                body.AutoSize = false;
+                body.BackColor = Theme.Card;
+                int bh = TextRenderer.MeasureText(b.Body, body.Font, new Size(Math.Max(100, w - 28), 4000), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height;
+                body.Size = new Size(Math.Max(100, w - 28), Math.Max(20, bh));
+                body.Location = new Point(14, 40);
+                card.Controls.Add(body);
+                card.Height = 40 + body.Height + 16;
+                card.Location = new Point(0, y);
+                _infoBody.Controls.Add(card);
+                y += card.Height + 10;
+            }
         }
 
         private Control BuildMiddle()
@@ -743,14 +1004,9 @@ namespace ClearCGui
             _headerCount.TextAlign = ContentAlignment.MiddleRight;
             _headerCount.Location = new Point(300, 6);
             _header.Controls.Add(_headerCount);
-            _selectHigh = new CheckBox();
-            _selectHigh.Text = "全选高置信度";
-            _selectHigh.AutoSize = true;
-            _selectHigh.ForeColor = Theme.Text;
+            _selectHigh = new RoundCheckBox();
             _selectHigh.BackColor = Theme.Bg;
-            _selectHigh.FlatStyle = FlatStyle.Flat;
-            _selectHigh.Font = new Font("Microsoft YaHei UI", 8.5f);
-            AutoScaleMode = AutoScaleMode.None;
+            _selectHigh.Size = new Size(22, 22);
             _selectHigh.Enabled = false;
             _selectHigh.Location = new Point(300, 34);
             _selectHigh.CheckedChanged += delegate
@@ -766,6 +1022,11 @@ namespace ClearCGui
                 UpdateSelectionState();
             };
             _header.Controls.Add(_selectHigh);
+            _selectHighLabel = MakeLabel("全选高置信度", 8.5f, Theme.Muted, false);
+            _selectHighLabel.Cursor = Cursors.Hand;
+            _selectHighLabel.Location = new Point(326, 34);
+            _selectHighLabel.Click += delegate { if (_selectHigh.Enabled) _selectHigh.Checked = !_selectHigh.Checked; };
+            _header.Controls.Add(_selectHighLabel);
             _toggleAll = MakeLabel("全部折叠", 8.5f, Theme.Muted, false);
             _toggleAll.Cursor = Cursors.Hand;
             _toggleAll.Location = new Point(200, 6);
@@ -775,6 +1036,7 @@ namespace ClearCGui
             {
                 _headerCount.Location = new Point(Math.Max(180, _header.ClientSize.Width - 150), 6);
                 _selectHigh.Location = new Point(Math.Max(160, _header.ClientSize.Width - 150), 34);
+                if (_selectHighLabel != null) _selectHighLabel.Location = new Point(_selectHigh.Right + 6, 34);
                 _toggleAll.Location = new Point(Math.Max(20, _header.ClientSize.Width - 270), 6);
             };
             mid.Controls.Add(_header, 0, 0);
@@ -819,7 +1081,7 @@ namespace ClearCGui
             right.Dock = DockStyle.Fill;
             right.FlowDirection = FlowDirection.TopDown;
             right.WrapContents = false;
-            right.AutoScroll = true;
+            right.AutoScroll = false;
             right.BackColor = Theme.Bg;
             right.Padding = new Padding(0, 0, 2, 0);
             right.Margin = new Padding(0);
@@ -870,18 +1132,6 @@ namespace ClearCGui
             statsCard.Controls.Add(_scanStatus);
             right.Controls.Add(statsCard);
 
-            RoundedPanel safeCard = MakeCard("安全边界", 230);
-            Label safe = MakeLabel(
-                "• 只读软件清单与规则命中的缓存目录，不扫全盘\r\n" +
-                "• 不碰聊天记录、草稿、存档、登录态、Office 文档与源码\r\n" +
-                "• 高置信度默认推荐，仍需你确认才删除\r\n" +
-                "• 中置信度默认不选；低置信度直接忽略",
-                8.5f, Theme.Muted, false);
-            safe.AutoSize = false;
-            safe.Size = new Size(256, 184);
-            safe.Location = new Point(14, 40);
-            safeCard.Controls.Add(safe);
-            right.Controls.Add(safeCard);
 
             return right;
         }
@@ -1041,15 +1291,11 @@ namespace ClearCGui
             g.Card.Margin = new Padding(0, 0, 0, 10);
             g.Card.Padding = new Padding(0);
 
-            g.HeaderCheck = new CheckBox();
+            g.HeaderCheck = new RoundCheckBox();
             g.HeaderCheck.ThreeState = true;
-            g.HeaderCheck.AutoSize = false;
-            g.HeaderCheck.Size = new Size(20, 22);
-            g.HeaderCheck.Location = new Point(14, 11);
+            g.HeaderCheck.Size = new Size(22, 22);
+            g.HeaderCheck.Location = new Point(13, 10);
             g.HeaderCheck.BackColor = Theme.Card;
-            g.HeaderCheck.ForeColor = Theme.Text;
-            g.HeaderCheck.FlatStyle = FlatStyle.Flat;
-            g.HeaderCheck.TabStop = false;
             g.Card.Controls.Add(g.HeaderCheck);
 
             Label name = MakeLabel(appName, 10.5f, Theme.Text, true);
@@ -1090,15 +1336,11 @@ namespace ClearCGui
                 row.Visible = g.Expanded;
                 g.Card.Controls.Add(row);
 
-                CheckBox cb = new CheckBox();
-                cb.AutoSize = false;
-                cb.Size = new Size(20, 22);
-                cb.Location = new Point(8, 10);
+                RoundCheckBox cb = new RoundCheckBox();
+                cb.Size = new Size(22, 22);
+                cb.Location = new Point(8, 9);
                 cb.BackColor = Theme.Card;
-                cb.ForeColor = Theme.Text;
-                cb.FlatStyle = FlatStyle.Flat;
                 cb.Enabled = item.deletable;
-                cb.TabStop = false;
                 row.Controls.Add(cb);
 
                 Label nameLabel = MakeLabel(item.label ?? item.ruleId ?? "缓存", 9.5f,
@@ -1273,6 +1515,7 @@ namespace ClearCGui
             _cleanButton.Enabled = !_scanning && !_deleting && _rows.Any(r => r.Box.Checked && r.Item.deletable);
             _refreshButton.Enabled = !_scanning && !_deleting;
             _selectHigh.Enabled = !_scanning && !_deleting && _rows.Any(r => r.Item.tier == "high" && r.Item.deletable);
+            if (_selectHighLabel != null) _selectHighLabel.ForeColor = _selectHigh.Enabled ? Theme.Text : Theme.Muted;
         }
 
         private void RelayoutGroups()
@@ -1321,8 +1564,39 @@ namespace ClearCGui
             UpdateScrollBar();
         }
 
+        private int HitTestBorder()
+        {
+            if (WindowState == FormWindowState.Maximized || !Visible) return 0;
+            Point p = Control.MousePosition;
+            Rectangle r = Bounds;
+            if (!r.Contains(p)) return 0;
+            int b = 7;
+            bool left = p.X < r.Left + b;
+            bool right = p.X >= r.Right - b;
+            bool top = p.Y < r.Top + b;
+            bool bottom = p.Y >= r.Bottom - b;
+            if (top && left) return 13;
+            if (top && right) return 14;
+            if (bottom && left) return 16;
+            if (bottom && right) return 17;
+            if (left) return 10;
+            if (right) return 11;
+            if (top) return 12;
+            if (bottom) return 15;
+            return 0;
+        }
+
         public bool PreFilterMessage(ref Message m)
         {
+            if (m.Msg == 0x0084)
+            {
+                int hit = HitTestBorder();
+                if (hit != 0)
+                {
+                    m.Result = (IntPtr)hit;
+                    return true;
+                }
+            }
             if (m.Msg == 0x020A && _listHost != null && _listHost.Visible && _listHost.IsHandleCreated)
             {
                 Point p = Control.MousePosition;
@@ -1429,34 +1703,50 @@ namespace ClearCGui
 
         private void ShowRulesInfo()
         {
+            List<InfoBlock> blocks = new List<InfoBlock>();
             if (_current == null || _current.db == null)
             {
-                MessageBox.Show(this, "尚未完成扫描，暂无规则库信息。", "规则库", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                blocks.Add(new InfoBlock("状态", "尚未完成扫描，暂无规则库版本信息。"));
+                ShowInfoPage("规则库", "本地内置规则库 · 离线运行", blocks, _navRules);
                 return;
             }
-            string s = "规则库版本：" + _current.db.version + "\r\n" +
-                "发布日期：" + _current.db.publishedAt + "\r\n" +
-                "Schema：v" + _current.db.schemaVersion + "\r\n" +
-                "软件家族：" + _current.db.apps + " 个\r\n" +
-                "缓存规则：" + _current.db.rules + " 条\r\n\r\n" +
+            ScanDb db = _current.db;
+            blocks.Add(new InfoBlock("版本信息",
+                "规则库版本：" + db.version + "\r\n" +
+                "发布日期：" + db.publishedAt + "\r\n" +
+                "Schema：v" + db.schemaVersion + "\r\n" +
+                "软件家族：" + db.apps + " 个\r\n" +
+                "缓存规则：" + db.rules + " 条"));
+            blocks.Add(new InfoBlock("覆盖范围",
+                "浏览器与邮件：Chrome、Edge、Brave、Vivaldi、Opera、Firefox、Thunderbird\r\n" +
+                "通讯与协作：Discord、Slack、Teams classic、Zoom、Notion、Obsidian、Postman\r\n" +
+                "开发工具：VS Code、npm、pip、NuGet、Yarn、pnpm、Go build、JetBrains、Composer\r\n" +
+                "游戏启动器：Steam、Epic、Battle.net、Ubisoft\r\n" +
+                "显卡与系统：NVIDIA、AMD、Intel、D3DSCache\r\n" +
+                "影音创作：CapCut、剪映、Spotify、Adobe Acrobat"));
+            blocks.Add(new InfoBlock("更新与隐私",
                 "当前为本地内置规则库；联网更新与签名校验在下一阶段接入。\r\n" +
-                "算法完全离线，不上传扫描结果。";
-            MessageBox.Show(this, s, "规则库", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "算法完全离线，不上传扫描结果。\r\n" +
+                "高置信度仍需用户确认才会删除；运行中的软件会被跳过；通用匹配均为中置信度。"));
+            ShowInfoPage("规则库", "本地内置规则库 · 离线运行", blocks, _navRules);
         }
 
         private void ShowLog()
         {
-            MessageBox.Show(this, _lastLog, "清理日志", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            List<InfoBlock> blocks = new List<InfoBlock>();
+            blocks.Add(new InfoBlock("最后一次清理", _lastLog));
+            blocks.Add(new InfoBlock("日志说明", "日志只保存在本次运行的内存中，退出后清空，不上传。"));
+            ShowInfoPage("清理日志", "仅保留本次运行的最后一次清理结果", blocks, _navLog);
         }
 
         private void ShowSettings()
         {
-            string s = "ClearC " + _version + " · GUI 预览版\r\n\r\n" +
-                "规则库更新：未接入（当前仅使用内置规则库）。\r\n" +
-                "算法：本地离线运行。\r\n" +
-                "网络：本预览版不发起任何网络请求，无遥测。\r\n\r\n" +
-                "下一阶段：签名规则库、默认开启且可关闭的更新、过期规则降级。";
-            MessageBox.Show(this, s, "设置", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            List<InfoBlock> blocks = new List<InfoBlock>();
+            blocks.Add(new InfoBlock("规则库更新", "当前为本地内置规则库；联网更新与签名校验在下一阶段接入。"));
+            blocks.Add(new InfoBlock("运行方式", "本地离线运行；不发起网络请求，无遥测。"));
+            blocks.Add(new InfoBlock("清理规则", "只清理规则命中的缓存目录；运行中的软件跳过；删除前会重新扫描并校验；保留 never 列表。"));
+            blocks.Add(new InfoBlock("界面", "ClearC " + _version + " · GUI 预览版"));
+            ShowInfoPage("设置", "ClearC " + _version + " · 本地离线", blocks, _navSettings);
         }
 
         [DllImport("user32.dll")]

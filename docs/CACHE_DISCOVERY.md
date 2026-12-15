@@ -53,7 +53,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Versi
 # dist\ClearC.Gui.exe
 ```
 
-Layout follows the requested Steamcommunity 302 reference: dark maroon theme, custom title bar, left sidebar (logo, app name, navigation), middle grouped cache cards with checkboxes and tier badges, right control/summary/safety cards. The GUI is DPI-aware (`PerMonitorV2` manifest) and defaults to ~1120x720 physical, resizable; fonts are rendered by GDI/clear-type rather than bitmap-scaled.
+Layout follows the requested Steamcommunity 302 reference: dark maroon theme, custom title bar, left sidebar (logo, app name, navigation), middle grouped cache cards with checkbox rows and tier badges, right control/summary cards (no safety card). The GUI is DPI-aware (`PerMonitorV2` manifest), defaults to ~1120x720 physical, and is resizable by dragging any window edge/corner (minimum 1000x700, custom title bar); fonts are rendered by GDI/clear-type rather than bitmap-scaled.
+
+Other 2026-12-15 polish:
+- 规则库 / 清理日志 / 设置 now open as dark in-window pages in the middle/right area (same card style as cache scan), keeping the sidebar visible; they no longer use white MessageBox dialogs.
+- Checkboxes are custom rounded controls: checked state is a white rounded box with a black tick; indeterminate is white with a black dash; unchecked is a dark rounded outline.
+- The bottom-right “安全边界” card was removed as requested.
+- Resizing uses a border hit-test filter so all edges/corners work even over child controls; the list, info cards and scrollbar reflow.
 
 List behavior:
 - Groups with high-confidence items are expanded by default; other rule groups are collapsed. Generic candidates are aggregated into one collapsed “通用匹配（中置信度）” group at the end.
