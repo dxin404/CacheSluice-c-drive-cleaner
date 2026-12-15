@@ -49,7 +49,11 @@ Trade-offs:
 - `msix/Package.appxmanifest` uses `isana.CacheSluice` / `DisplayName CacheSluice` and executable `CacheSluice.Gui.exe`, version `1.2.0.0`; assets generated from `assets/cache-sluice-icon.png`; unsigned MSIX built locally and in CI (`build/msix.ps1`, `.github/workflows/msix.yml`).
 - MSIX uploaded and validated in submission 1: **`CacheSluice-1.2.0-x64.msix`** (v1.2.0.0, 379.5 KB), Windows 10/11 Desktop; validation warning: `runFullTrust` requires approval. Store will sign the package.
 - Pricing and availability: **free** (`USD - 直布罗陀`, base price `$0`), global markets; section complete.
-- **Not complete / not submitted:** attributes, age rating, Store listing, and submission options were not successfully saved before the Partner Center session expired; the product is still a **draft** and has **not** been submitted for certification. The unsaved fields must be re-entered and saved (and the session may need re-login).
+- **Submitted for certification on 2026-12-15** (Submission 1): all six sections (pricing/availability, properties, age rating, package, Store listing, submission options) show **完成**; Partner Center status now shows **正在认证** (pre-processing → certification). The product will publish automatically after passing certification. No Store link yet; no approval or publication is claimed.
+- Attributes: category **Utilities & tools → File manager**; privacy **No personal information**; Support info filled with website `https://github.com/dxin404/CacheSluice-c-drive-cleaner` and support contact `https://github.com/dxin404/CacheSluice-c-drive-cleaner/issues`; section complete.
+- Age rating: completed IARC questionnaire (other app type; all content questions “no”); section complete.
+- Store listing (English US): name CacheSluice; description, short description, features, copyright, developer `dxin404`; 1920×1080 screenshot; section complete. Chinese listing not added yet.
+- Submission options: publish immediately after certification; `runFullTrust` restricted capability justification supplied (473 characters); section complete.
 - Restricted capability `runFullTrust` is included in the package; justification draft is in `store/LISTING.md`; package validation showed a warning that this capability requires approval. Outcome pending.
 - No SignPath application has been submitted; the Store route is the current zero-cost plan.
 

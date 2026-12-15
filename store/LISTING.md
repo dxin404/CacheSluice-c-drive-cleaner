@@ -1,6 +1,6 @@
 # Microsoft Store listing — CacheSluice (new product)
 
-> **New product, not an update to legacy ClearC.** The legacy Store submission `ClearC` 1.0.0 (Store ID `9NJPMG5780LS`, identity `isana.ClearC`) is in certification and must not be touched. This listing is for the brand-new product **CacheSluice** (Store ID **`9N04NXJY3W`**, identity `isana.CacheSluice`) created in Partner Center on 2026-12-15. The product is still a **draft**; submission 1 has the package uploaded and validated and pricing set to free, but the remaining submission sections are not yet complete and the submission has NOT been sent for certification.
+> **New product, not an update to legacy ClearC.** The legacy Store submission `ClearC` 1.0.0 (Store ID `9NJPMG5780LS`, identity `isana.ClearC`) is in certification and must not be touched. This listing is for the brand-new product **CacheSluice** (Store ID **`9N04NXJY3W`**, identity `isana.CacheSluice`) created in Partner Center on 2026-12-15. Submission 1 is **submitted for certification** (status 正在认证; all six sections complete; package validated; submission options publish immediately after certification). It is not yet approved or published, and there is no live Store link yet.
 
 ## Identity
 
@@ -78,12 +78,13 @@ Paste when Partner Center asks for the runFullTrust justification:
 
 ## Submission checklist (new product)
 
-- [ ] Create new product in Partner Center (Apps and games → New product → MSIX or PWA app), reserve **CacheSluice** (or fallback name), record Store ID and identity.
-- [ ] Confirm `msix/Package.appxmanifest` identity/publisher/version = Partner Center values (draft `isana.CacheSluice`, 1.2.0.0).
-- [ ] Upload `CacheSluice-1.2.0-x64.msix`; verify package validation shows no blocking errors.
-- [ ] Pricing free; markets; category Utilities.
-- [ ] Listing: English name, short description, description, features, screenshot `02-gui-cache-scan-1920x1080.png`, privacy/support/source URLs, copyright.
-- [ ] Age rating questionnaire; IARC terms; accept Store policies.
-- [ ] `runFullTrust` justification.
-- [ ] Save each section and reopen to confirm; submit for certification.
-- [ ] After submission record Store ID/status; do not modify legacy ClearC 1.0.0.
+- [x] Create new product in Partner Center (Apps and games → New product → MSIX or PWA app), reserve **CacheSluice**, record Store ID `9N04NXJY3W` and identity `isana.CacheSluice`.
+- [x] Confirm `msix/Package.appxmanifest` identity/publisher/version = Partner Center values (`isana.CacheSluice`, 1.2.0.0).
+- [x] Upload `CacheSluice-1.2.0-x64.msix`; package validated (runFullTrust warning only).
+- [x] Pricing free; global markets; category Utilities & tools → File manager.
+- [x] Listing: English name, short description, description, features, screenshot `02-gui-cache-scan-1920x1080.png`, copyright, developer; section complete.
+- [x] Age rating questionnaire; section complete.
+- [x] `runFullTrust` justification (473 characters).
+- [x] Save each section and reopen to confirm; **submitted for certification 2026-12-15**.
+- [x] After submission record Store ID/status; did not modify legacy ClearC 1.0.0.
+- [ ] Wait for certification result; if approved, add the Store link to README; if rejected, fix and resubmit. Do not claim publication before the Store page is live.
