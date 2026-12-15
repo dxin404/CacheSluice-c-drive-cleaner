@@ -45,15 +45,12 @@ Trade-offs:
 - **Legacy submission created and submitted for certification on 2026-12-15** under the product name **ClearC** (Store ID `9NJPMG5780LS`); Partner Center shows certification/pre-processing in progress. No Store link yet; no approval or publication is claimed. This submission is left untouched by the CacheSluice rename.
 - Status timeline shown: submission accepted; pre-processing and certification in progress; Partner Center says certification usually takes hours, up to 3 business days.
 - Partner Center individual account registered and verified by the maintainer.
-- **No CacheSluice Store product/name reservation exists yet.** The repo's draft manifest uses `isana.CacheSluice` only as a placeholder; the legacy product identity is `isana.ClearC` and must not be assumed to match.
-- `msix/Package.appxmanifest` (draft) uses `isana.CacheSluice` / `DisplayName CacheSluice`; assets generated from `assets/cache-sluice-icon.png`; unsigned MSIX built locally and in CI (`build/msix.ps1`, `.github/workflows/msix.yml`).
-- MSIX uploaded and validated: `CacheSluice-1.0.0-x64.msix` (v1.0.0.0, 364.4 KB). Store will sign the package.
-- Pricing and availability: **free** (`USD - 美国`, base price `$0`), global markets; section complete.
-- Properties: category **Utilities & tools** → **Backup & manage**; privacy policy URL, website, support URL supplied; section complete.
-- Age rating: completed IARC questionnaire (other app type; all content questions “no”); preview ratings include **IARC 3+ / Microsoft Store 3+ / ESRB Everyone / PEGI 3 / USK 0**; IARC terms accepted; section complete.
-- Store listing (English US): name CacheSluice; description, short description, feature/keywords not required, 1920x1080 screenshot `store/screenshots/01-main-menu-1920x1080.png`, developer “CacheSluice Contributors”, copyright; section complete. Chinese store listing not added yet.
-- Submission options: immediate publish after certification; `runFullTrust` restricted capability justification submitted (495 characters; must be ≤500); section complete.
-- Restricted capability `runFullTrust` is included in the certification review; package validation showed a warning that this capability requires approval. Outcome pending.
+- **New product `CacheSluice` created in Partner Center on 2026-12-15**: Store ID **`9N04NXJY3W`**; product identity `isana.CacheSluice`, publisher `CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D`, publisher display name `isana`; product URL `https://apps.microsoft.com/detail/9N04NXJY3W` (not live until certification/publication).
+- `msix/Package.appxmanifest` uses `isana.CacheSluice` / `DisplayName CacheSluice` and executable `CacheSluice.Gui.exe`, version `1.2.0.0`; assets generated from `assets/cache-sluice-icon.png`; unsigned MSIX built locally and in CI (`build/msix.ps1`, `.github/workflows/msix.yml`).
+- MSIX uploaded and validated in submission 1: **`CacheSluice-1.2.0-x64.msix`** (v1.2.0.0, 379.5 KB), Windows 10/11 Desktop; validation warning: `runFullTrust` requires approval. Store will sign the package.
+- Pricing and availability: **free** (`USD - 直布罗陀`, base price `$0`), global markets; section complete.
+- **Not complete / not submitted:** attributes, age rating, Store listing, and submission options were not successfully saved before the Partner Center session expired; the product is still a **draft** and has **not** been submitted for certification. The unsaved fields must be re-entered and saved (and the session may need re-login).
+- Restricted capability `runFullTrust` is included in the package; justification draft is in `store/LISTING.md`; package validation showed a warning that this capability requires approval. Outcome pending.
 - No SignPath application has been submitted; the Store route is the current zero-cost plan.
 
 ## After certification
