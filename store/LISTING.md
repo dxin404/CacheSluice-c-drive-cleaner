@@ -71,11 +71,14 @@ ClearC 清理 C 盘中可再生的缓存，包括浏览器、显卡驱动、开�
 
 ## Submission checklist
 
-- [ ] Partner Center product created and name reserved.
-- [ ] `msix/Package.appxmanifest` Identity/Publisher updated to the Partner Center values.
-- [ ] MSIX rebuilt from the updated manifest (unsigned; Store signs).
-- [ ] MSIX uploaded to the submission; package validation passes.
-- [ ] Listing text, logo, at least one screenshot, privacy/support URLs filled.
-- [ ] Age rating and `runFullTrust` justification completed.
-- [ ] Submitted; wait for certification; fix any failures; publish.
+- [x] Partner Center product created and name reserved (`ClearC`, Store ID `9NJPMG5780LS`).
+- [x] `msix/Package.appxmanifest` Identity/Publisher updated to the Partner Center values.
+- [x] MSIX rebuilt from the updated manifest (unsigned; Store signs).
+- [x] MSIX uploaded and validated (`ClearC-1.0.0-x64.msix`, 364.4 KB).
+- [x] Pricing set to free; listing text, screenshot, privacy/support URLs, developer/copyright filled.
+- [x] Age rating questionnaire completed (IARC 3+ / Microsoft Store 3+); IARC terms accepted.
+- [x] `runFullTrust` restricted-capability justification submitted (495 characters).
+- [x] **Submitted for certification 2026-12-15** — status: certification/pre-processing; up to 3 business days.
+- [ ] Wait for certification; fix any failures; resubmit if needed.
 - [ ] After publication: add Store link to README; keep portable exe clearly separate (unsigned unless later signed).
+- [ ] Optional: add Simplified Chinese Store listing.

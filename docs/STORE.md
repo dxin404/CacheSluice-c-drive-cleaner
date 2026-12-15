@@ -40,10 +40,23 @@ Trade-offs:
 
 ## Current status
 
+- **Submission 1 created and submitted for certification on 2026-12-15**; Partner Center shows “正在认证 / 预处理”, and the product will publish automatically after passing certification. No Store link yet; no approval or publication is claimed.
+- Status timeline shown: submission accepted; pre-processing and certification in progress; Partner Center says certification usually takes hours, up to 3 business days.
 - Partner Center individual account registered and verified by the maintainer.
 - App **ClearC** reserved in Partner Center (Store ID `9NJPMG5780LS`).
 - Product identity: `Package/Identity/Name = isana.ClearC`; `Publisher = CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D`; publisher display name `isana`.
-- `msix/Package.appxmanifest` updated to the assigned identity; assets generated from `assets/clear-c-icon.png`; unsigned MSIX builds locally and in CI (`build/msix.ps1`, `.github/workflows/msix.yml`).
-- Store screenshot `store/screenshots/01-main-menu-1920x1080.png` produced from the real menu (no personal paths/data).
-- Submission not yet started; next: upload MSIX, complete listing/age rating/`runFullTrust` notes, submit for certification.
+- `msix/Package.appxmanifest` updated to the assigned identity; assets generated from `assets/clear-c-icon.png`; unsigned MSIX built locally and in CI (`build/msix.ps1`, `.github/workflows/msix.yml`).
+- MSIX uploaded and validated: `ClearC-1.0.0-x64.msix` (v1.0.0.0, 364.4 KB). Store will sign the package.
+- Pricing and availability: **free** (`USD - 美国`, base price `$0`), global markets; section complete.
+- Properties: category **Utilities & tools** → **Backup & manage**; privacy policy URL, website, support URL supplied; section complete.
+- Age rating: completed IARC questionnaire (other app type; all content questions “no”); preview ratings include **IARC 3+ / Microsoft Store 3+ / ESRB Everyone / PEGI 3 / USK 0**; IARC terms accepted; section complete.
+- Store listing (English US): name ClearC; description, short description, feature/keywords not required, 1920x1080 screenshot `store/screenshots/01-main-menu-1920x1080.png`, developer “ClearC Contributors”, copyright; section complete. Chinese store listing not added yet.
+- Submission options: immediate publish after certification; `runFullTrust` restricted capability justification submitted (495 characters; must be ≤500); section complete.
+- Restricted capability `runFullTrust` is included in the certification review; package validation showed a warning that this capability requires approval. Outcome pending.
 - No SignPath application has been submitted; the Store route is the current zero-cost plan.
+
+## After certification
+
+- If approved: Partner Center publishes automatically; capture the Store link and add it to README; verify the Store product page and installation on a clean Windows 10/11 x64 device.
+- If rejected or returned: read the certification report, fix the listed issue, resubmit; do not claim publication until the Store page is live.
+- Optional follow-ups: add Simplified Chinese store listing; keep the unsigned portable release separate; SignPath remains deferred.

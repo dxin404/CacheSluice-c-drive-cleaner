@@ -1,8 +1,8 @@
 # ClearC
 
-**ClearC** is an open-source Windows C: drive cache cleaner with a read-only preview, hard-coded user-data protections, and no telemetry. It is a single portable executable: press `1` to preview, `2` for a standard cleanup, `3` for deep cleanup (including opt-in sensitive caches), `4` to exit.
+**ClearC** is an open-source Windows C: drive cache cleaner with a read-only preview, hard-coded user-data protections, and no telemetry. It ships as a single portable executable and as a Microsoft Store MSIX package: press `1` to preview, `2` for a standard cleanup, `3` for deep cleanup (including opt-in sensitive caches), `4` to exit.
 
-> **Signing status: application pending — not yet submitted.** An initial unsigned pre-release (`v1.0.0`, for evaluation) is available in [Releases](https://github.com/dxin404/ClearC/releases). The maintainer is accumulating real usage evidence before submitting the SignPath Foundation application; until a signed release is published, downloadable builds are **unsigned** and clearly labeled. See [CODE_SIGNING.md](CODE_SIGNING.md).
+> **Distribution status: Microsoft Store submission is in certification (submitted 2026-12-15).** The Store product is `ClearC` (Store ID `9NJPMG5780LS`); the MSIX package is validated and awaiting certification. There is **no Store link yet** and no approval/publication is claimed. An initial unsigned portable pre-release (`v1.0.0`, for evaluation) remains in [Releases](https://github.com/dxin404/ClearC/releases). The Store signs the MSIX package; no SignPath Foundation application has been submitted. See [docs/STORE.md](docs/STORE.md) and [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## What it does
 
