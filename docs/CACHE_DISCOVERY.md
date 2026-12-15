@@ -59,7 +59,9 @@ Other 2026-12-15 polish:
 - 规则库 / 清理日志 / 设置 now open as dark in-window pages in the middle/right area (same card style as cache scan), keeping the sidebar visible; they no longer use white MessageBox dialogs.
 - Checkboxes are custom rounded controls: checked state is a white rounded box with a black tick; indeterminate is white with a black dash; unchecked is a dark rounded outline.
 - The bottom-right “安全边界” card was removed as requested.
-- Resizing uses a border hit-test filter so all edges/corners work even over child controls; the list, info cards and scrollbar reflow.
+- Resizing uses a border hit-test filter so all edges/corners work even over child controls; the list, info cards and scrollbar reflow. During a user drag the heavy cache list is hidden behind a lightweight “正在调整窗口大小…” placeholder; layout and scrollbar are recomputed once on mouse release, avoiding per-pixel relayout/repaint stutter.
+- Scanning shows an animated indeterminate progress bar with elapsed seconds and status text in the middle column (the backend scan is a single runspace call, so true per-stage percentages are not available).
+- Running items remain unchecked and non-deletable after a scan. Their row checkbox is clickable: clicking it re-checks process state in-process; if the app is still running the box stays unchecked and a hint is shown; once closed, the click enables and checks the item (and decrements the running count). Deletion still re-scans and rejects keys whose app is running again.
 
 List behavior:
 - Groups with high-confidence items are expanded by default; other rule groups are collapsed. Generic candidates are aggregated into one collapsed “通用匹配（中置信度）” group at the end.

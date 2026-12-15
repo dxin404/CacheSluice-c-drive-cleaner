@@ -329,6 +329,67 @@ namespace ClearCGui
         }
     }
 
+    internal class IndeterminateBar : Control
+    {
+        private Timer _timer;
+        private float _pos;
+        public IndeterminateBar()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Theme.Bg;
+            Height = 10;
+        }
+        public void Start()
+        {
+            if (_timer == null)
+            {
+                _timer = new Timer();
+                _timer.Interval = 16;
+                _timer.Tick += delegate
+                {
+                    _pos += 0.022f;
+                    if (_pos > 1.2f) _pos = -0.2f;
+                    Invalidate();
+                };
+            }
+            _pos = -0.2f;
+            _timer.Start();
+            Invalidate();
+        }
+        public void Stop()
+        {
+            if (_timer != null) _timer.Stop();
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _timer != null) { _timer.Stop(); _timer.Dispose(); _timer = null; }
+            base.Dispose(disposing);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.Clear(BackColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle track = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
+            using (GraphicsPath tp = RoundedPanel.RoundRect(track, track.Height / 2))
+            using (SolidBrush tb = new SolidBrush(Color.FromArgb(58, 38, 43)))
+            {
+                e.Graphics.FillPath(tb, tp);
+                Region old = e.Graphics.Clip;
+                e.Graphics.SetClip(tp, CombineMode.Intersect);
+                int sw = Math.Max(40, (int)(Width * 0.32));
+                int x = (int)(-sw + (Width + sw) * _pos);
+                Rectangle seg = new Rectangle(x, track.Y, sw, track.Height);
+                using (GraphicsPath sp = RoundedPanel.RoundRect(seg, track.Height / 2))
+                using (LinearGradientBrush sb = new LinearGradientBrush(seg, Color.FromArgb(226, 60, 60), Color.FromArgb(255, 128, 128), 0f))
+                {
+                    e.Graphics.FillPath(sb, sp);
+                }
+                e.Graphics.Clip = old;
+            }
+        }
+    }
+
     internal class RoundCheckBox : Control
     {
         private CheckState _state = CheckState.Unchecked;
@@ -620,6 +681,15 @@ namespace ClearCGui
         private Label _toggleAll;
         private Label _scanStatus;
         private Label _cleanStatus;
+        private Panel _scanOverlay;
+        private IndeterminateBar _scanBar;
+        private Label _scanTitle;
+        private Label _scanHint;
+        private Label _scanElapsed;
+        private Timer _scanTimer;
+        private int _scanSeconds;
+        private Panel _resizeHint;
+        private bool _resizing;
         private RoundButton _cleanButton;
         private RoundButton _refreshButton;
         private RoundCheckBox _selectHigh;
@@ -922,7 +992,7 @@ namespace ClearCGui
 
         private void RelayoutInfoPage()
         {
-            if (_infoPage == null || _infoBody == null) return;
+            if (_infoPage == null || _infoBody == null || _resizing) return;
             _infoBody.Bounds = new Rectangle(0, 66, Math.Max(10, _infoPage.ClientSize.Width), Math.Max(10, _infoPage.ClientSize.Height - 66));
             RenderInfo();
         }
@@ -1065,6 +1135,34 @@ namespace ClearCGui
                 if (_syncingScroll) return;
                 ScrollTo(_listScroll.Value);
             };
+
+            _scanOverlay = new Panel();
+            _scanOverlay.BackColor = Theme.Bg;
+            _scanOverlay.Visible = false;
+            _scanTitle = MakeLabel("正在扫描软件缓存", 12f, Theme.Text, true);
+            _scanOverlay.Controls.Add(_scanTitle);
+            _scanBar = new IndeterminateBar();
+            _scanBar.BackColor = Theme.Bg;
+            _scanOverlay.Controls.Add(_scanBar);
+            _scanHint = MakeLabel("正在读取软件清单、匹配规则并统计缓存大小…", 8.5f, Theme.Muted, false);
+            _scanOverlay.Controls.Add(_scanHint);
+            _scanElapsed = MakeLabel("已用时 0 秒", 8.5f, Theme.Muted, false);
+            _scanOverlay.Controls.Add(_scanElapsed);
+            _scanOverlay.Resize += delegate { LayoutScanOverlay(); };
+            _listHost.Controls.Add(_scanOverlay);
+
+            _resizeHint = new Panel();
+            _resizeHint.Dock = DockStyle.Fill;
+            _resizeHint.BackColor = Theme.Bg;
+            _resizeHint.Visible = false;
+            Label rh = MakeLabel("正在调整窗口大小…", 10f, Theme.Muted, false);
+            _resizeHint.Controls.Add(rh);
+            _resizeHint.Resize += delegate
+            {
+                rh.Location = new Point(Math.Max(0, (_resizeHint.ClientSize.Width - rh.Width) / 2), Math.Max(0, (_resizeHint.ClientSize.Height - rh.Height) / 2));
+            };
+            _listHost.Controls.Add(_resizeHint);
+
             mid.Controls.Add(_listHost, 0, 1);
 
             _lowLabel = MakeLabel("尚未扫描。", 8.5f, Theme.Muted, false);
@@ -1193,6 +1291,7 @@ namespace ClearCGui
         {
             if (_scanning || _deleting) return;
             _scanning = true;
+            ShowScanProgress();
             _refreshButton.Enabled = false;
             _cleanButton.Enabled = false;
             _selectHigh.Enabled = false;
@@ -1219,10 +1318,12 @@ namespace ClearCGui
                 error = ex.Message;
             }
             _scanning = false;
+            HideScanProgress();
             _refreshButton.Enabled = true;
             if (IsDisposed) return;
             if (error != null)
             {
+                HideScanProgress();
                 _cleanStatus.Text = "扫描失败";
                 _lowLabel.Text = "扫描失败：" + error;
                 MessageBox.Show(this, "扫描失败：\n" + error, "ClearC", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -1342,7 +1443,7 @@ namespace ClearCGui
                 cb.Size = new Size(22, 22);
                 cb.Location = new Point(8, 9);
                 cb.BackColor = Theme.Card;
-                cb.Enabled = item.deletable;
+                cb.Enabled = true;
                 row.Controls.Add(cb);
 
                 Label nameLabel = MakeLabel(item.label ?? item.ruleId ?? "缓存", 9.5f,
@@ -1398,6 +1499,27 @@ namespace ClearCGui
                 cb.CheckedChanged += delegate
                 {
                     if (_syncing) return;
+                    if (binding.Item.running && cb.Checked)
+                    {
+                        if (IsProcessStillRunning(binding.Item.processNames))
+                        {
+                            _syncing = true;
+                            cb.Checked = false;
+                            _syncing = false;
+                            _cleanStatus.Text = "应用仍在运行，关闭后再点击复选框即可。";
+                            return;
+                        }
+                        binding.Item.running = false;
+                        binding.Item.deletable = true;
+                        binding.Item.reason = "";
+                        binding.NameLabel.ForeColor = Theme.Text;
+                        binding.Box.Invalidate();
+                        if (_current != null && _current.stats != null && _current.stats.skippedRunning > 0)
+                        {
+                            _current.stats.skippedRunning--;
+                            _statValues["running"].Text = _current.stats.skippedRunning + " 项";
+                        }
+                    }
                     UpdateGroupHeader(binding.Group);
                     UpdateSelectionState();
                 };
@@ -1522,23 +1644,28 @@ namespace ClearCGui
 
         private void RelayoutGroups()
         {
-            if (_listPanel == null) return;
-            int w = Math.Max(360, _listPanel.ClientSize.Width - 22);
-            foreach (AppGroup g in _groups)
+            if (_listPanel == null || _resizing) return;
+            _listPanel.SuspendLayout();
+            try
             {
-                g.Card.Width = w;
-                g.TotalLabel.Location = new Point(Math.Max(120, w - g.TotalLabel.Width - 16), 9);
-                if (g.Chevron != null) g.Chevron.Location = new Point(Math.Max(100, g.TotalLabel.Left - 48), 9);
-                if (g.NameLabel != null && g.Chevron != null) g.NameLabel.Width = Math.Max(70, g.Chevron.Left - 50);
-                foreach (RowBinding r in g.Rows)
+                int w = Math.Max(360, _listPanel.ClientSize.Width - 22);
+                foreach (AppGroup g in _groups)
                 {
-                    r.Row.Width = w - 16;
-                    r.PathLabel.Width = Math.Max(70, r.Row.Width - 36 - 184);
-                    r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 146), 5);
-                    r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 58), 11);
+                    g.Card.Width = w;
+                    g.TotalLabel.Location = new Point(Math.Max(120, w - g.TotalLabel.Width - 16), 9);
+                    if (g.Chevron != null) g.Chevron.Location = new Point(Math.Max(100, g.TotalLabel.Left - 48), 9);
+                    if (g.NameLabel != null && g.Chevron != null) g.NameLabel.Width = Math.Max(70, g.Chevron.Left - 50);
+                    foreach (RowBinding r in g.Rows)
+                    {
+                        r.Row.Width = w - 16;
+                        r.PathLabel.Width = Math.Max(70, r.Row.Width - 36 - 184);
+                        r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 146), 5);
+                        r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 58), 11);
+                    }
                 }
+                LayoutGroupPositions();
             }
-            LayoutGroupPositions();
+            finally { _listPanel.ResumeLayout(); }
             UpdateScrollBar();
         }
 
@@ -1617,6 +1744,33 @@ namespace ClearCGui
                 }
                 return;
             }
+            const int WM_SIZING = 0x0214;
+            const int WM_EXITSIZEMOVE = 0x0232;
+            if (m.Msg == WM_SIZING)
+            {
+                if (!_resizing)
+                {
+                    _resizing = true;
+                    if (_listPanel != null) _listPanel.Visible = false;
+                    if (_listScroll != null) _listScroll.Visible = false;
+                    if (_resizeHint != null && !(_infoPage != null && _infoPage.Visible))
+                    {
+                        _resizeHint.Visible = true;
+                        _resizeHint.BringToFront();
+                    }
+                }
+            }
+            else if (m.Msg == WM_EXITSIZEMOVE && _resizing)
+            {
+                _resizing = false;
+                if (_resizeHint != null) _resizeHint.Visible = false;
+                if (_listPanel != null) _listPanel.Visible = true;
+                RelayoutGroups();
+                PositionListScroll();
+                UpdateScrollBar();
+                if (_infoPage != null && _infoPage.Visible) RelayoutInfoPage();
+                if (_scanOverlay != null && _scanOverlay.Visible) _scanOverlay.BringToFront();
+            }
             base.WndProc(ref m);
         }
 
@@ -1644,11 +1798,66 @@ namespace ClearCGui
             if (_listHost == null || _listScroll == null) return;
             _listScroll.Bounds = new Rectangle(Math.Max(0, _listHost.ClientSize.Width - 16), 0, 16, Math.Max(1, _listHost.ClientSize.Height));
             _listScroll.BringToFront();
+            if (_scanOverlay != null)
+            {
+                _scanOverlay.Bounds = new Rectangle(0, 0, Math.Max(100, _listHost.ClientSize.Width - 16), Math.Max(60, _listHost.ClientSize.Height));
+                LayoutScanOverlay();
+                if (_scanOverlay.Visible) _scanOverlay.BringToFront();
+            }
+            if (_resizeHint != null && _resizeHint.Visible) _resizeHint.BringToFront();
+        }
+
+        private void LayoutScanOverlay()
+        {
+            if (_scanOverlay == null || _scanTitle == null) return;
+            int w = _scanOverlay.ClientSize.Width;
+            int h = _scanOverlay.ClientSize.Height;
+            int cardW = Math.Min(380, Math.Max(220, w - 60));
+            int left = Math.Max(20, (w - cardW) / 2);
+            int top = Math.Max(30, h / 2 - 70);
+            _scanTitle.Location = new Point(left, top);
+            _scanBar.Location = new Point(left, top + 42);
+            _scanBar.Size = new Size(cardW, 10);
+            _scanHint.Location = new Point(left, top + 66);
+            _scanHint.AutoSize = false;
+            _scanHint.Size = new Size(cardW, 22);
+            _scanHint.AutoEllipsis = true;
+            _scanElapsed.Location = new Point(left, top + 92);
+        }
+
+        private void ShowScanProgress()
+        {
+            if (_scanOverlay == null) return;
+            PositionListScroll();
+            _scanOverlay.Visible = true;
+            _scanOverlay.BringToFront();
+            _scanSeconds = 0;
+            _scanElapsed.Text = "已用时 0 秒";
+            if (_scanTimer == null)
+            {
+                _scanTimer = new Timer();
+                _scanTimer.Interval = 250;
+                _scanTimer.Tick += delegate
+                {
+                    _scanSeconds++;
+                    if (_scanElapsed != null && !_scanElapsed.IsDisposed) _scanElapsed.Text = "已用时 " + _scanSeconds + " 秒";
+                };
+            }
+            _scanTimer.Start();
+            _scanBar.Start();
+            if (_listScroll != null) _listScroll.Visible = false;
+        }
+
+        private void HideScanProgress()
+        {
+            if (_scanTimer != null) _scanTimer.Stop();
+            if (_scanBar != null) _scanBar.Stop();
+            if (_scanOverlay != null) _scanOverlay.Visible = false;
         }
 
         private void UpdateScrollBar()
         {
-            if (_listPanel == null || _listScroll == null) return;
+            if (_listPanel == null || _listScroll == null || _resizing) return;
             int content = 0;
             foreach (AppGroup g in _groups) content += g.Card.Height + g.Card.Margin.Bottom;
             int viewport = Math.Max(1, _listPanel.ClientSize.Height);
@@ -1664,6 +1873,26 @@ namespace ClearCGui
                 if (_listScroll.Visible) _listScroll.BringToFront();
             }
             finally { _syncingScroll = old; }
+        }
+
+        private static bool IsProcessStillRunning(string[] names)
+        {
+            if (names == null) return false;
+            foreach (string name in names)
+            {
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                try
+                {
+                    System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName(name);
+                    if (ps != null && ps.Length > 0)
+                    {
+                        foreach (System.Diagnostics.Process p in ps) { try { p.Dispose(); } catch { } }
+                        return true;
+                    }
+                }
+                catch { }
+            }
+            return false;
         }
 
         private async Task CleanSelected()
