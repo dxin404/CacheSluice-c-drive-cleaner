@@ -495,10 +495,10 @@ try {
     Check (-not $g6.Ok) 'Junction entry is rejected as reparse point'
     $g7 = Test-ClearCPathAllowed -Path (Join-Path $PF86 'Steam\steamapps\common\SomeGame\game.exe') -Root (Join-Path $PF86 'Steam\steamapps\common')
     Check (-not $g7.Ok) 'Steam common target is rejected as protected'
-    Check ((Expand-ClearCRulePath '%PROGRAMFILES%\Test') -eq (Join-Path $PF 'Test')) '%PROGRAMFILES% expands to fixture ProgramFiles'
-    Check ((Expand-ClearCRulePath '%PROGRAMFILES(X86)%\Steam') -eq (Join-Path $PF86 'Steam')) '%PROGRAMFILES(X86)% expands to fixture ProgramFiles(x86)'
-    Check ((Expand-ClearCRulePath '%systemdrive%\NVIDIA') -eq (Join-Path $SYS 'NVIDIA')) '%SYSTEMDRIVE% expands case-insensitively'
-    Check ((Expand-ClearCRulePath '%programdata%\NVIDIA\NGX') -eq (Join-Path $PROG 'NVIDIA\NGX')) '%PROGRAMDATA% expands case-insensitively'
+    Check ((Expand-ClearCRulePath '%PROGRAMFILES%\Test') -eq (Join-Path $PF 'Test')) ('%PROGRAMFILES% expands to fixture ProgramFiles [exp=' + (Join-Path $PF 'Test') + ' got=' + (Expand-ClearCRulePath '%PROGRAMFILES%\Test') + ' env=' + [Environment]::GetEnvironmentVariable('ProgramFiles') + ']')
+    Check ((Expand-ClearCRulePath '%PROGRAMFILES(X86)%\Steam') -eq (Join-Path $PF86 'Steam')) ('%PROGRAMFILES(X86)% expands to fixture ProgramFiles(x86) [exp=' + (Join-Path $PF86 'Steam') + ' got=' + (Expand-ClearCRulePath '%PROGRAMFILES(X86)%\Steam') + ' env=' + [Environment]::GetEnvironmentVariable('ProgramFiles(x86)') + ']')
+    Check ((Expand-ClearCRulePath '%systemdrive%\NVIDIA') -eq (Join-Path $SYS 'NVIDIA')) ('%SYSTEMDRIVE% expands case-insensitively [exp=' + (Join-Path $SYS 'NVIDIA') + ' got=' + (Expand-ClearCRulePath '%systemdrive%\NVIDIA') + ' env=' + [Environment]::GetEnvironmentVariable('SystemDrive') + ']')
+    Check ((Expand-ClearCRulePath '%programdata%\NVIDIA\NGX') -eq (Join-Path $PROG 'NVIDIA\NGX')) ('%PROGRAMDATA% expands case-insensitively [exp=' + (Join-Path $PROG 'NVIDIA\NGX') + ' got=' + (Expand-ClearCRulePath '%programdata%\NVIDIA\NGX') + ' env=' + $env:PROGRAMDATA + ' env2=' + [Environment]::GetEnvironmentVariable('ProgramData') + ']')
     $tokThrew = $false
     try { [void](Expand-ClearCRulePath '%NOT_A_REAL_TOKEN%\x') } catch { $tokThrew = $true }
     Check $tokThrew 'Unresolved token still throws'
