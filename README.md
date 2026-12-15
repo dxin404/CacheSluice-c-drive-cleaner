@@ -65,6 +65,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Audit         
 
 `-Yes` skips sensitive rules unless they are explicitly listed with `-Include`; sensitive rules may be excluded with `-Exclude`.
 
+## Experimental: software cache discovery GUI
+
+The `feature/cache-discovery` branch adds an experimental software/cache discovery prototype. It inventories installed software (registry/AppX/Start Menu), matches a versioned rule library (`config/app-rules.json`, 35 families / 106 rules), and shows high/medium-confidence cache candidates in a dark three-column WinForms GUI. Only high items are selected by default; nothing is deleted until the user confirms, and medium items are opt-in. Unknown/self-written/portable programs get no high-confidence candidates; a bounded generic fallback (depth-limited, cache-name-only, medium-confidence) can surface optional candidates for them, and the rest are counted as low-confidence. It does not scan the whole drive and makes no network requests yet.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
+# dist\ClearC.Gui.exe (experimental, unsigned; separate from the v1.0.0 Store package)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
+```
+
+This is **not** in the v1.0.0 Store submission and is not an approved Store update. Seed rules still need real-machine validation; online rule-library updates are designed but not implemented. See [docs/CACHE_DISCOVERY.md](docs/CACHE_DISCOVERY.md).
+
 ## Build and test
 
 From a Windows machine (PowerShell 5.1, .NET Framework 4.x):
