@@ -441,6 +441,89 @@ function Get-ClearCCandidateKey {
     } finally { $sha.Dispose() }
 }
 
+function Get-ClearCGenericCacheCandidates {
+    param(
+        [hashtable]$ExistingPaths = @{},
+        [int]$MaxCandidates = 60,
+        [int]$MaxDepth = 3,
+        [int]$TimeBudgetMs = 2000
+    )
+    $cacheNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($n in @('Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'ShaderCache', 'GrShaderCache', 'CacheStorage', 'Crashpad', 'Media Cache', 'webcache', 'cache2')) { [void]$cacheNames.Add($n) }
+    $never = @('Cookies', 'Login Data', 'History', 'Local Storage', 'IndexedDB', 'Session Storage', 'Web Data', 'Bookmarks', 'User', 'settings.json')
+    $roots = @(
+        @{ Root = '%LOCALAPPDATA%'; Skip = @('Packages', 'Programs', 'Temp', 'Microsoft') },
+        @{ Root = '%APPDATA%'; Skip = @('Microsoft', 'Temp') },
+        @{ Root = '%PROGRAMDATA%'; Skip = @('Microsoft', 'Package Cache', 'Temp') }
+    )
+    $queue = New-Object 'System.Collections.Generic.Queue[object]'
+    foreach ($rd in $roots) {
+        try {
+            $r = Expand-ClearCRulePath -Path ([string]$rd.Root)
+            if ([System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $r))) { $queue.Enqueue([pscustomobject]@{ Path = $r; Depth = 0; Root = $r; Skip = @($rd.Skip) }) }
+        } catch { }
+    }
+    $out = New-Object System.Collections.Generic.List[object]
+    $seenNew = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $visited = 0
+    while ($queue.Count -gt 0) {
+        if ($out.Count -ge $MaxCandidates -or $sw.ElapsedMilliseconds -ge $TimeBudgetMs -or $visited -ge 6000) { break }
+        $cur = $queue.Dequeue()
+        if ($cur.Depth -ge $MaxDepth) { continue }
+        $children = @()
+        try { $children = @([System.IO.Directory]::EnumerateDirectories((ConvertTo-ClearCExtendedPath ([string]$cur.Path)))) } catch { continue }
+        foreach ($child in $children) {
+            if ($out.Count -ge $MaxCandidates -or $sw.ElapsedMilliseconds -ge $TimeBudgetMs -or $visited -ge 6000) { break }
+            $visited++
+            $name = ''
+            try { $name = [System.IO.Path]::GetFileName($child) } catch { continue }
+            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+            if (@($cur.Skip) -contains $name) { continue }
+            try {
+                $attr = [System.IO.File]::GetAttributes($child)
+                if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            } catch { continue }
+            $full = ConvertTo-ClearCNormalPath (ConvertFrom-ClearCExtendedPath $child)
+            $nextDepth = [int]$cur.Depth + 1
+            if ($cacheNames.Contains($name)) {
+                $lower = $full.ToLowerInvariant()
+                if ($ExistingPaths.ContainsKey($lower) -or $seenNew.Contains($lower)) { continue }
+                $allowed = Test-ClearCPathAllowed -Path $full -Root ([string]$cur.Root)
+                if (-not $allowed.Ok) { continue }
+                $meta = Get-ClearCTreeMeta -Path $full
+                if ($meta.Files -le 0) { continue }
+                $parentName = ''
+                try { $parentName = [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($full)) } catch { $parentName = '' }
+                if ([string]::IsNullOrWhiteSpace($parentName)) { $parentName = $name }
+                $appId = 'generic-' + $parentName.ToLowerInvariant()
+                [void]$out.Add([pscustomobject]@{
+                    Key = Get-ClearCCandidateKey -AppId $appId -RuleId 'generic' -Path $full
+                    AppId = $appId
+                    AppName = $parentName + '（通用匹配）'
+                    RuleId = 'generic'
+                    Label = '通用缓存目录 (' + $name + ')'
+                    Path = $full
+                    Root = [string]$cur.Root
+                    SizeBytes = [int64]$meta.Bytes
+                    Files = [int]$meta.Files
+                    Tier = 'medium'
+                    Deletable = $true
+                    Reason = '通用缓存名匹配；未验证应用身份（中置信度）'
+                    Running = $false
+                    Expired = $false
+                    Detected = 'generic'
+                    Never = $never
+                    ProcessNames = @()
+                })
+                [void]$seenNew.Add($lower)
+            } elseif ($nextDepth -lt $MaxDepth) {
+                $queue.Enqueue([pscustomobject]@{ Path = $full; Depth = $nextDepth; Root = [string]$cur.Root; Skip = @($cur.Skip) })
+            }
+        }
+    }
+    return $out.ToArray()
+}
 function Get-ClearCCacheScan {
     param(
         [string]$RuleFile = '',
@@ -449,6 +532,7 @@ function Get-ClearCCacheScan {
         [switch]$SkipRegistry,
         [switch]$SkipShortcuts,
         [switch]$SkipAppx,
+        [switch]$SkipGeneric,
         [int]$MaxCandidates = 400
     )
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -460,7 +544,7 @@ function Get-ClearCCacheScan {
     $family = Get-ClearCAppFamilyMatch -Db $db -Inventory $inv
     $candidates = New-Object System.Collections.Generic.List[object]
     $seenPaths = @{}
-    $highCount = 0; $mediumCount = 0; $skippedRunning = 0; $truncated = $false
+    $highCount = 0; $mediumCount = 0; $skippedRunning = 0; $truncated = $false; $genericCount = 0
     $highBytes = [int64]0; $mediumBytes = [int64]0
     $matchedAppIds = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $runningCache = @{}
@@ -539,6 +623,16 @@ function Get-ClearCCacheScan {
         }
         if ($truncated) { break }
     }
+    if (-not $SkipGeneric -and -not $truncated) {
+        foreach ($gc in @(Get-ClearCGenericCacheCandidates -ExistingPaths $seenPaths -MaxCandidates 60)) {
+            if ($candidates.Count -ge $MaxCandidates) { $truncated = $true; break }
+            [void]$candidates.Add($gc)
+            $seenPaths[$gc.Path.ToLowerInvariant()] = $true
+            $mediumCount++
+            $mediumBytes += [int64]$gc.SizeBytes
+            $genericCount++
+        }
+    }
     $ignoredLow = 0
     $invMatched = 0
     foreach ($invApp in @($inv)) {
@@ -567,6 +661,7 @@ function Get-ClearCCacheScan {
         MediumBytes = [int64]$mediumBytes
         SkippedRunning = $skippedRunning
         IgnoredLowApps = $ignoredLow
+        GenericCount = $genericCount
         DurationMs = [int64]$sw.ElapsedMilliseconds
         Truncated = [bool]$truncated
     }

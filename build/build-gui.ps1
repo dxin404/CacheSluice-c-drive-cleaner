@@ -1,4 +1,4 @@
-﻿# Build the ClearC GUI prototype (single WinForms exe, .NET Framework 4.x + in-process Windows PowerShell runspace).
+# Build the ClearC GUI prototype (single WinForms exe, .NET Framework 4.x + in-process Windows PowerShell runspace).
 # The existing console ClearC.exe / Store package are intentionally untouched.
 param(
     [string]$Output = '',
@@ -53,9 +53,10 @@ $sma = $smaCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Obje
 if (-not $sma) { throw 'System.Management.Automation.dll was not found (Windows PowerShell 5.1 required)' }
 $hostCs = Join-Path $PSScriptRoot 'GuiHost.cs'
 $rules = Join-Path $project 'config\app-rules.json'
+$manifest = Join-Path $PSScriptRoot 'app.manifest'
 if (Test-Path -LiteralPath $Output) { Remove-Item -LiteralPath $Output -Force }
 
-& $csc /nologo /target:winexe "/out:$Output" `
+& $csc /nologo /target:winexe "/out:$Output" "/win32manifest:$manifest" `
     '/r:System.Windows.Forms.dll' '/r:System.Drawing.dll' '/r:System.Web.Extensions.dll' '/r:System.Core.dll' "/r:$sma" `
     "/resource:$combinedPath,ClearCGui.ps1" `
     "/resource:$rules,app-rules.json" `

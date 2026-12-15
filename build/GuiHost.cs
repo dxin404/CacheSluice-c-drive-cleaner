@@ -63,6 +63,7 @@ namespace ClearCGui
         public long mediumBytes { get; set; }
         public int skippedRunning { get; set; }
         public int ignoredLowApps { get; set; }
+        public int genericCount { get; set; }
         public long durationMs { get; set; }
         public bool truncated { get; set; }
     }
@@ -298,7 +299,7 @@ namespace ClearCGui
         public LogoBox()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-            Size = new Size(86, 86);
+            Size = new Size(64, 64);
         }
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -368,13 +369,14 @@ namespace ClearCGui
         public MainForm()
         {
             Text = "ClearC";
-            ClientSize = new Size(1500, 1000);
-            MinimumSize = new Size(1320, 850);
+            ClientSize = new Size(1120, 720);
+            MinimumSize = new Size(1000, 660);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
             BackColor = Theme.Bg;
             ForeColor = Theme.Text;
             Font = new Font("Microsoft YaHei UI", 9f);
+            AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true;
             KeyPreview = true;
             BuildUi();
@@ -402,7 +404,7 @@ namespace ClearCGui
             root.ColumnCount = 1;
             root.RowCount = 2;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40f));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
             root.BackColor = Theme.Bg;
             root.Margin = new Padding(0);
@@ -414,16 +416,16 @@ namespace ClearCGui
             Panel content = new Panel();
             content.Dock = DockStyle.Fill;
             content.BackColor = Theme.Bg;
-            content.Padding = new Padding(12, 8, 12, 12);
+            content.Padding = new Padding(8, 6, 8, 8);
             root.Controls.Add(content, 0, 1);
 
             TableLayoutPanel grid = new TableLayoutPanel();
             grid.Dock = DockStyle.Fill;
             grid.ColumnCount = 3;
             grid.RowCount = 1;
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200f));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 390f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300f));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
             grid.BackColor = Theme.Bg;
             grid.Margin = new Padding(0);
@@ -442,10 +444,11 @@ namespace ClearCGui
             bar.BackColor = Theme.Sidebar;
             bar.Margin = new Padding(0);
             Label title = MakeLabel("ClearC", 10.5f, Theme.Text, true);
-            title.Location = new Point(16, 8);
+            title.Location = new Point(12, 6);
+            title.Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
             bar.Controls.Add(title);
             Label ver = MakeLabel("Ver." + _version, 8.5f, Theme.Muted, false);
-            ver.Location = new Point(86, 12);
+            ver.Location = new Point(100, 9);
             bar.Controls.Add(ver);
 
             Label min = MakeTitleButton("—");
@@ -458,9 +461,9 @@ namespace ClearCGui
             bar.Resize += delegate
             {
                 int w = bar.ClientSize.Width;
-                close.Location = new Point(w - 46, 0);
-                max.Location = new Point(w - 92, 0);
-                min.Location = new Point(w - 138, 0);
+                close.Location = new Point(w - 40, 0);
+                max.Location = new Point(w - 80, 0);
+                min.Location = new Point(w - 120, 0);
             };
             MouseEventHandler drag = delegate(object s, MouseEventArgs e)
             {
@@ -481,11 +484,11 @@ namespace ClearCGui
             Label l = new Label();
             l.Text = text;
             l.AutoSize = false;
-            l.Size = new Size(46, 40);
+            l.Size = new Size(40, 34);
             l.TextAlign = ContentAlignment.MiddleCenter;
             l.ForeColor = Theme.Text;
             l.BackColor = Theme.Sidebar;
-            l.Font = new Font("Segoe UI", 10f);
+            l.Font = new Font("Segoe UI", 9f);
             l.Cursor = Cursors.Hand;
             l.MouseEnter += delegate { l.BackColor = Color.FromArgb(60, 38, 43); };
             l.MouseLeave += delegate { l.BackColor = Theme.Sidebar; };
@@ -510,7 +513,7 @@ namespace ClearCGui
             Panel outer = new Panel();
             outer.Dock = DockStyle.Fill;
             outer.BackColor = Theme.Sidebar;
-            outer.Margin = new Padding(0, 0, 10, 0);
+            outer.Margin = new Padding(0, 0, 8, 0);
             outer.Padding = new Padding(0);
 
             FlowLayoutPanel nav = new FlowLayoutPanel();
@@ -519,21 +522,21 @@ namespace ClearCGui
             nav.WrapContents = false;
             nav.AutoScroll = false;
             nav.BackColor = Theme.Sidebar;
-            nav.Padding = new Padding(18, 14, 18, 16);
+            nav.Padding = new Padding(12, 10, 12, 12);
             outer.Controls.Add(nav);
 
             LogoBox logo = new LogoBox();
-            logo.Margin = new Padding(4, 0, 0, 14);
+            logo.Margin = new Padding(2, 0, 0, 10);
             nav.Controls.Add(logo);
 
-            Label title = MakeLabel("ClearC", 17f, Theme.Text, true);
-            title.Margin = new Padding(4, 0, 0, 2);
+            Label title = MakeLabel("ClearC", 15f, Theme.Text, true);
+            title.Margin = new Padding(2, 0, 0, 2);
             nav.Controls.Add(title);
-            Label sub = MakeLabel("C 盘缓存清理", 9f, Theme.Muted, false);
-            sub.Margin = new Padding(5, 0, 0, 2);
+            Label sub = MakeLabel("C 盘缓存清理", 8.5f, Theme.Muted, false);
+            sub.Margin = new Padding(3, 0, 0, 2);
             nav.Controls.Add(sub);
-            Label ver = MakeLabel("Ver." + _version + " · 预览版", 8.5f, Theme.Muted, false);
-            ver.Margin = new Padding(5, 0, 0, 26);
+            Label ver = MakeLabel("Ver." + _version + " · 预览版", 8f, Theme.Muted, false);
+            ver.Margin = new Padding(3, 0, 0, 16);
             nav.Controls.Add(ver);
 
             nav.Controls.Add(MakeNav("▦  缓存扫描", true, delegate { }));
@@ -541,7 +544,7 @@ namespace ClearCGui
             nav.Controls.Add(MakeNav("☰  清理日志", false, (s, e) => ShowLog()));
             nav.Controls.Add(MakeNav("⚙  设置", false, (s, e) => ShowSettings()));
             Panel spacer = new Panel();
-            spacer.Size = new Size(10, 26);
+            spacer.Size = new Size(10, 14);
             spacer.Margin = new Padding(0, 0, 0, 8);
             spacer.BackColor = Theme.Sidebar;
             nav.Controls.Add(spacer);
@@ -553,13 +556,13 @@ namespace ClearCGui
         {
             RoundButton b = new RoundButton();
             b.Text = text;
-            b.Width = 200;
-            b.Height = 46;
-            b.Margin = new Padding(0, 0, 0, 8);
+            b.Width = 166;
+            b.Height = 38;
+            b.Margin = new Padding(0, 0, 0, 5);
             b.Radius = 14;
             b.TextAlign = ContentAlignment.MiddleLeft;
-            b.Padding = new Padding(16, 0, 0, 0);
-            b.Font = new Font("Microsoft YaHei UI", 10f, selected ? FontStyle.Bold : FontStyle.Regular);
+            b.Padding = new Padding(11, 0, 0, 0);
+            b.Font = new Font("Microsoft YaHei UI", 9.5f, selected ? FontStyle.Bold : FontStyle.Regular);
             b.FlatAppearance.MouseOverBackColor = Color.FromArgb(60, 38, 43);
             if (selected)
             {
@@ -582,28 +585,28 @@ namespace ClearCGui
             mid.ColumnCount = 1;
             mid.RowCount = 3;
             mid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            mid.RowStyles.Add(new RowStyle(SizeType.Absolute, 68f));
+            mid.RowStyles.Add(new RowStyle(SizeType.Absolute, 64f));
             mid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-            mid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30f));
+            mid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
             mid.BackColor = Theme.Bg;
-            mid.Margin = new Padding(0, 0, 10, 0);
+            mid.Margin = new Padding(0, 0, 8, 0);
             mid.Padding = new Padding(0);
 
             _header = new Panel();
             _header.Dock = DockStyle.Fill;
             _header.BackColor = Theme.Bg;
             _header.Margin = new Padding(0);
-            Label title = MakeLabel("软件缓存", 19f, Theme.Text, true);
+            Label title = MakeLabel("软件缓存", 15f, Theme.Text, true);
             title.Location = new Point(2, 0);
             _header.Controls.Add(title);
-            Label sub = MakeLabel("按软件分组 · 仅显示高/中置信度 · 不扫全盘", 9f, Theme.Muted, false);
-            sub.Location = new Point(4, 36);
+            Label sub = MakeLabel("按软件分组 · 仅显示高/中置信度 · 不扫全盘", 8.2f, Theme.Muted, false);
+            sub.Location = new Point(3, 32);
             _header.Controls.Add(sub);
             _headerCount = MakeLabel("", 9f, Theme.Text, false);
             _headerCount.AutoSize = false;
             _headerCount.Size = new Size(140, 24);
             _headerCount.TextAlign = ContentAlignment.MiddleRight;
-            _headerCount.Location = new Point(700, 8);
+            _headerCount.Location = new Point(300, 6);
             _header.Controls.Add(_headerCount);
             _selectHigh = new CheckBox();
             _selectHigh.Text = "全选高置信度";
@@ -611,9 +614,10 @@ namespace ClearCGui
             _selectHigh.ForeColor = Theme.Text;
             _selectHigh.BackColor = Theme.Bg;
             _selectHigh.FlatStyle = FlatStyle.Flat;
-            _selectHigh.Font = new Font("Microsoft YaHei UI", 9f);
+            _selectHigh.Font = new Font("Microsoft YaHei UI", 8.5f);
+            AutoScaleMode = AutoScaleMode.None;
             _selectHigh.Enabled = false;
-            _selectHigh.Location = new Point(600, 38);
+            _selectHigh.Location = new Point(300, 34);
             _selectHigh.CheckedChanged += delegate
             {
                 if (_syncing) return;
@@ -629,8 +633,8 @@ namespace ClearCGui
             _header.Controls.Add(_selectHigh);
             _header.Resize += delegate
             {
-                _headerCount.Location = new Point(Math.Max(400, _header.ClientSize.Width - 150), 8);
-                _selectHigh.Location = new Point(Math.Max(300, _header.ClientSize.Width - 150), 38);
+                _headerCount.Location = new Point(Math.Max(180, _header.ClientSize.Width - 150), 6);
+                _selectHigh.Location = new Point(Math.Max(160, _header.ClientSize.Width - 150), 34);
             };
             mid.Controls.Add(_header, 0, 0);
 
@@ -640,7 +644,7 @@ namespace ClearCGui
             _listPanel.WrapContents = false;
             _listPanel.AutoScroll = true;
             _listPanel.BackColor = Theme.Bg;
-            _listPanel.Padding = new Padding(0, 0, 10, 0);
+            _listPanel.Padding = new Padding(0, 0, 8, 0);
             _listPanel.Margin = new Padding(0);
             _listPanel.Resize += delegate { RelayoutGroups(); };
             mid.Controls.Add(_listPanel, 0, 1);
@@ -663,17 +667,17 @@ namespace ClearCGui
             right.WrapContents = false;
             right.AutoScroll = true;
             right.BackColor = Theme.Bg;
-            right.Padding = new Padding(0, 0, 4, 0);
+            right.Padding = new Padding(0, 0, 2, 0);
             right.Margin = new Padding(0);
 
-            RoundedPanel controlCard = MakeCard("清理控制", 142);
+            RoundedPanel controlCard = MakeCard("清理控制", 146);
             _cleanButton = new RoundButton();
             _cleanButton.Text = "清理所选";
-            _cleanButton.Location = new Point(18, 48);
-            _cleanButton.Size = new Size(214, 52);
+            _cleanButton.Location = new Point(14, 40);
+            _cleanButton.Size = new Size(154, 44);
             _cleanButton.BackColor = Theme.Accent;
             _cleanButton.ForeColor = Color.White;
-            _cleanButton.Font = new Font("Microsoft YaHei UI", 11f, FontStyle.Bold);
+            _cleanButton.Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
             _cleanButton.FlatAppearance.MouseOverBackColor = Theme.AccentHover;
             _cleanButton.Enabled = false;
             _cleanButton.Click += async (s, e) => { await CleanSelected(); };
@@ -681,48 +685,47 @@ namespace ClearCGui
 
             _refreshButton = new RoundButton();
             _refreshButton.Text = "重新扫描";
-            _refreshButton.Location = new Point(244, 48);
-            _refreshButton.Size = new Size(110, 52);
+            _refreshButton.Location = new Point(176, 40);
+            _refreshButton.Size = new Size(94, 44);
             _refreshButton.BackColor = Theme.CardAlt;
             _refreshButton.ForeColor = Theme.Text;
-            _refreshButton.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
+            _refreshButton.Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold);
             _refreshButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 54, 60);
             _refreshButton.Click += async (s, e) => { await StartScan(); };
             controlCard.Controls.Add(_refreshButton);
 
             _cleanStatus = MakeLabel("正在准备扫描…", 8.5f, Theme.Muted, false);
             _cleanStatus.AutoSize = false;
-            _cleanStatus.Size = new Size(336, 26);
-            _cleanStatus.Location = new Point(18, 108);
+            _cleanStatus.Size = new Size(256, 48);
+            _cleanStatus.Location = new Point(14, 90);
             _cleanStatus.TextAlign = ContentAlignment.MiddleLeft;
             controlCard.Controls.Add(_cleanStatus);
             right.Controls.Add(controlCard);
 
-            RoundedPanel statsCard = MakeCard("扫描摘要", 276);
-            AddStatRow(statsCard, 48, "software", "软件清单");
-            AddStatRow(statsCard, 80, "high", "高置信度");
-            AddStatRow(statsCard, 112, "medium", "中置信度");
-            AddStatRow(statsCard, 144, "ignored", "已忽略低置信度");
-            AddStatRow(statsCard, 176, "running", "运行中跳过");
-            AddStatRow(statsCard, 208, "db", "规则库");
+            RoundedPanel statsCard = MakeCard("扫描摘要", 236);
+            AddStatRow(statsCard, 42, "software", "软件清单");
+            AddStatRow(statsCard, 70, "high", "高置信度");
+            AddStatRow(statsCard, 98, "medium", "中置信度");
+            AddStatRow(statsCard, 126, "ignored", "已忽略低置信度");
+            AddStatRow(statsCard, 154, "running", "运行中跳过");
+            AddStatRow(statsCard, 182, "db", "规则库");
             _scanStatus = MakeLabel("上次扫描：—", 8f, Theme.Muted, false);
             _scanStatus.AutoSize = false;
-            _scanStatus.Size = new Size(336, 22);
-            _scanStatus.Location = new Point(18, 242);
+            _scanStatus.Size = new Size(256, 20);
+            _scanStatus.Location = new Point(14, 210);
             statsCard.Controls.Add(_scanStatus);
             right.Controls.Add(statsCard);
 
-            RoundedPanel safeCard = MakeCard("安全边界", 178);
+            RoundedPanel safeCard = MakeCard("安全边界", 230);
             Label safe = MakeLabel(
-                "• 只读软件清单与规则命中的候选目录，不扫全盘\r\n" +
+                "• 只读软件清单与规则命中的缓存目录，不扫全盘\r\n" +
                 "• 不碰聊天记录、草稿、存档、登录态、Office 文档与源码\r\n" +
                 "• 高置信度默认推荐，仍需你确认才删除\r\n" +
-                "• 中置信度默认不选；低置信度直接忽略，不询问\r\n" +
-                "• 运行中的软件会跳过；规则库为本地内置版本",
+                "• 中置信度默认不选；低置信度直接忽略",
                 8.5f, Theme.Muted, false);
             safe.AutoSize = false;
-            safe.Size = new Size(336, 112);
-            safe.Location = new Point(18, 48);
+            safe.Size = new Size(256, 184);
+            safe.Location = new Point(14, 40);
             safeCard.Controls.Add(safe);
             right.Controls.Add(safeCard);
 
@@ -732,15 +735,15 @@ namespace ClearCGui
         private RoundedPanel MakeCard(string title, int height)
         {
             RoundedPanel card = new RoundedPanel();
-            card.Width = 372;
+            card.Width = 284;
             card.Height = height;
             card.BackColor = Theme.Card;
             card.BorderColor = Theme.Border;
             card.Radius = 18;
-            card.Margin = new Padding(0, 0, 0, 12);
+            card.Margin = new Padding(0, 0, 0, 8);
             card.Padding = new Padding(0);
             Label l = MakeLabel(title, 10.5f, Theme.Text, true);
-            l.Location = new Point(18, 14);
+            l.Location = new Point(14, 11);
             card.Controls.Add(l);
             return card;
         }
@@ -749,14 +752,14 @@ namespace ClearCGui
         {
             Label l = MakeLabel(label, 9f, Theme.Muted, false);
             l.AutoSize = false;
-            l.Size = new Size(146, 24);
-            l.Location = new Point(18, y);
+            l.Size = new Size(124, 22);
+            l.Location = new Point(12, y);
             l.TextAlign = ContentAlignment.MiddleLeft;
             card.Controls.Add(l);
             Label v = MakeLabel("—", 9f, Theme.Text, false);
             v.AutoSize = false;
-            v.Size = new Size(190, 24);
-            v.Location = new Point(164, y);
+            v.Size = new Size(142, 22);
+            v.Location = new Point(132, y);
             v.TextAlign = ContentAlignment.MiddleRight;
             card.Controls.Add(v);
             _statValues[key] = v;
@@ -773,8 +776,9 @@ namespace ClearCGui
             _statValues["db"].Text = (res.db != null ? res.db.version : "—");
             _scanStatus.Text = "上次扫描：" + (res.scannedAt ?? "—") + " · " + (res.stats.durationMs) + " ms";
             _headerCount.Text = res.stats.highCount + " 高 / " + res.stats.mediumCount + " 中";
-            _lowLabel.Text = "已忽略 " + res.stats.ignoredLowApps + " 个低置信度/未识别应用，不显示、不询问" +
-                (res.stats.truncated ? "；候选过多，已截断" : "");
+            _lowLabel.Text = "已忽略 " + res.stats.ignoredLowApps + " 个低置信度应用" +
+                (res.stats.genericCount > 0 ? " · 通用匹配 " + res.stats.genericCount + " 项（中置信度）" : "") +
+                (res.stats.truncated ? " · 已截断" : "");
             _scanStatus.Text = "上次扫描：" + (res.scannedAt ?? "—") + " · " + res.stats.durationMs + " ms" +
                 (res.stats.matchedApps > 0 ? " · 匹配 " + res.stats.matchedApps + " 个软件家族" : "");
         }
@@ -897,7 +901,7 @@ namespace ClearCGui
             g.TotalLabel.AutoSize = false;
             g.TotalLabel.Size = new Size(220, 24);
             g.TotalLabel.TextAlign = ContentAlignment.MiddleRight;
-            g.TotalLabel.Location = new Point(450, 9);
+            g.TotalLabel.Location = new Point(400, 9);
             g.TotalLabel.BackColor = Theme.Card;
             g.Card.Controls.Add(g.TotalLabel);
 
@@ -1055,7 +1059,7 @@ namespace ClearCGui
         private void RelayoutGroups()
         {
             if (_listPanel == null) return;
-            int w = Math.Max(420, _listPanel.ClientSize.Width - 30);
+            int w = Math.Max(360, _listPanel.ClientSize.Width - 22);
             foreach (AppGroup g in _groups)
             {
                 g.Card.Width = w;
@@ -1063,9 +1067,9 @@ namespace ClearCGui
                 foreach (RowBinding r in g.Rows)
                 {
                     r.Row.Width = w - 16;
-                    r.PathLabel.Width = Math.Max(80, r.Row.Width - 36 - 196);
-                    r.SizeLabel.Location = new Point(Math.Max(120, r.Row.Width - 156), 5);
-                    r.TierLabel.Location = new Point(Math.Max(60, r.Row.Width - 58), 11);
+                    r.PathLabel.Width = Math.Max(70, r.Row.Width - 36 - 184);
+                    r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 146), 5);
+                    r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 58), 11);
                 }
             }
         }

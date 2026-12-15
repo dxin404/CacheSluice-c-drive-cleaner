@@ -174,6 +174,23 @@ try {
     try { [void](Get-ClearCAppRuleDb -RuleFile $badFile) } catch { $threw = $true }
     Check $threw 'Rule DB rejects .. traversal in cache path'
 
+    # 10b. expanded seed rule database covers many families and passes schema validation
+    $seedDb = Get-ClearCAppRuleDb -RuleFile (Join-Path $scriptRoot 'config\app-rules.json')
+    $seedRules = (@($seedDb.Apps) | ForEach-Object { @($_.cacheRules).Count } | Measure-Object -Sum).Sum
+    Check (@($seedDb.Apps).Count -ge 30) ('Seed rule database has at least 30 app families (' + @($seedDb.Apps).Count + ')')
+    Check ($seedRules -ge 90) ('Seed rule database has at least 90 cache rules (' + $seedRules + ')')
+
+    # 10c. generic bounded fallback only creates medium candidates and respects never names
+    $genericRoot = Join-Path $env:LOCALAPPDATA 'UnknownVendor\Cache'
+    Write-File (Join-Path $genericRoot 'data.bin') ('g' * 1024)
+    Write-File (Join-Path $genericRoot 'Cookies') 'keep'
+    $genScan = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory @() -Now $now
+    $gen = @($genScan.Items | Where-Object { $_.RuleId -eq 'generic' -and $_.Path.EndsWith('\UnknownVendor\Cache', [System.StringComparison]::OrdinalIgnoreCase) })
+    Check ($gen.Count -eq 1 -and $gen[0].Tier -eq 'medium' -and $gen[0].Detected -eq 'generic') 'Generic fallback yields medium-only candidate'
+    Check ($genScan.Stats.GenericCount -ge 1) 'Generic candidate count is reported'
+    $genDel = Invoke-ClearCCacheDelete -RuleFile $ruleFile -Inventory @() -Now $now -Keys @($gen[0].Key) -Apply
+    Check ($genDel.DeletedFiles -ge 1) 'Generic medium candidate can be explicitly deleted'
+    Check (Test-Path -LiteralPath (Join-Path $genericRoot 'Cookies')) 'Generic never-list Cookies is preserved'
     # 11. no user/host identity in scan output
     $json = $scan | ConvertTo-Json -Depth 12
     Check (($json.IndexOf($env:USERPROFILE, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) -and ($json.IndexOf($env:COMPUTERNAME, [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) 'Scan JSON does not contain USERPROFILE or COMPUTERNAME'

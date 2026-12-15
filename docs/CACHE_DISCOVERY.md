@@ -19,10 +19,11 @@ Move ClearC beyond a fixed list of app paths: inventory installed software, find
    - A path pattern is expanded segment by segment; only `*` wildcards in the pattern are enumerated, with a per-rule cap (64 directories).
    - **No full-drive scan, no recursive scan of user directory roots, no project/Documents/Desktop scanning, no reparse-point traversal.**
    - Each candidate directory is checked against `PathGuard` and existing protected paths.
+   - **Generic fallback (medium only)**: bounded BFS (max depth 3, 2 s budget, 60 candidates) under `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%` for cache-like directory names (`Cache`, `Code Cache`, `GPUCache`, `DawnCache`, `ShaderCache`, `GrShaderCache`, `CacheStorage`, `Crashpad`, `Media Cache`, `webcache`, `cache2`). It skips `Microsoft`, `Packages`, `Programs`, `Temp`, reparse points and protected paths. Generic candidates are always medium and never default-selected; a global never-list (Cookies/Login Data/History/Local Storage/IndexedDB/etc.) applies.
 3. **Confidence**
    - **High**: strong app identity + reviewed exact rule + rule not expired + markers (when the rule declares them) + not running + safe path. High items are selected by default, but still require a confirmation dialog before deletion.
    - **Medium**: weak identity, no installed-app match (leftover cache), missing structure marker, expired rule, rule ceiling medium, or running app. Medium is optional and unchecked by default. Running items are disabled.
-   - **Low**: unknown apps, no matching rule, self-written/portable/nonstandard apps. Not shown and not prompted; only counted in the summary.
+   - **Low**: unknown apps with no rule and no generic cache-name match, self-written/portable/nonstandard apps. Not shown and not prompted; only counted in the summary.
 4. **Deletion**
    - The GUI sends only candidate keys. The backend re-runs discovery, verifies the key/tier/safety/running state and re-checks the path before deleting.
    - Deletion uses the existing `Invoke-ClearCDirContents` with each rule's `never` list; e.g. Chrome/Edge `Cookies`, `Login Data`, `History`, `Local Storage`, `IndexedDB` are never deleted.
@@ -30,12 +31,18 @@ Move ClearC beyond a fixed list of app paths: inventory installed software, find
 
 ## Current rule library
 
-`config/app-rules.json` — schemaVersion 1, dbVersion `2026.12.15.1`, published 2026-12-15.
+`config/app-rules.json` — schemaVersion 1, dbVersion `2026.12.15.2`, published 2026-12-15.
 
-- 8 app families: Google Chrome, Microsoft Edge, Mozilla Firefox, Discord, Slack, Visual Studio Code, Steam, Microsoft Teams (classic).
-- 33 cache rules.
+- **35 app families / 106 cache rules**:
+  - browsers: Chrome, Edge, Brave, Vivaldi, Opera, Firefox, Thunderbird;
+  - communication: Discord, Slack, Teams classic, Zoom, Notion, Obsidian, Postman;
+  - development: VS Code, npm, pip, NuGet, Yarn, pnpm, Go build, JetBrains, Composer;
+  - games: Steam, Epic, Battle.net, Ubisoft;
+  - GPU/system: NVIDIA, AMD, Intel, D3DSCache;
+  - media: CapCut, Jianying, Spotify, Adobe Acrobat.
+- Many long-tail families use `ceiling: "medium"` so they are optional and unchecked by default; high rules remain limited to reviewed patterns.
 - Each rule carries `root`, `path`, `markers`, `never`, `ceiling`, `reviewedAt`, `expiresAt`.
-- **The seed rules have only been exercised against synthetic fixtures, not every app/version.** Real-machine spot checks on this development machine found Steam `htmlcache` and Edge profile caches; other rules must be validated before relying on them. High-confidence items always require user confirmation.
+- **All seed rules are schema-validated and fixture-tested, not proven on every app/version.** Real-machine spot checks on this development machine found pip, Steam, Edge, NVIDIA, D3DSCache, AMD, Jianying and others; other rules must be validated before relying on them. High-confidence items always require user confirmation.
 
 ## GUI
 
@@ -46,7 +53,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Versi
 # dist\ClearC.Gui.exe
 ```
 
-Layout follows the requested Steamcommunity 302 reference: dark maroon theme, custom title bar, left sidebar (logo, app name, navigation), middle grouped cache cards with checkboxes and tier badges, right control/summary/safety cards.
+Layout follows the requested Steamcommunity 302 reference: dark maroon theme, custom title bar, left sidebar (logo, app name, navigation), middle grouped cache cards with checkboxes and tier badges, right control/summary/safety cards. The GUI is DPI-aware (`PerMonitorV2` manifest) and defaults to ~1120x720 physical, resizable; fonts are rendered by GDI/clear-type rather than bitmap-scaled.
 
 Current prototype limitations:
 
@@ -65,7 +72,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.p
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
 ```
 
-Discovery tests use a synthetic fixture under `%TEMP%`; they never touch real user caches. They cover high/medium/low tiers, markers, expiry, running apps, never-list preservation, explicit selection deletion and rule path traversal rejection.
+Discovery tests use a synthetic fixture under `%TEMP%`; they never touch real user caches. They cover high/medium/low tiers, markers, expiry, running apps, never-list preservation, explicit selection deletion, rule path traversal rejection, seed rule DB size (>=30 families / >=90 rules), and generic fallback behavior. Current suite: 27 tests.
 
 ## Next steps
 
