@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use CacheSluice in research, benchmarks, or tooling comparisons, please cite it using this metadata."
+title: "CacheSluice: a safe, rule-driven C drive cache cleaner for Windows"
+abstract: >-
+  CacheSluice is an open-source Windows utility that frees space on the C: drive
+  by inventorying installed applications (registry, Start Menu, AppX), matching a
+  versioned cache-rule library, grading candidates by identity and structure, and
+  deleting only user-confirmed regenerable cache directories. It supports a
+  WinForms GUI with high/medium/low confidence tiers, running-app detection, safe
+  never-lists, no full-disk scan, no telemetry, and no network access in the
+  current build. Formerly named ClearC; the legacy ClearC 1.0.0 Store submission
+  is separate.
+type: software
+version: "1.2.0"
+date-released: "2026-12-15"
+license: MIT
+authors:
+  - family-names: "dxin404"
+    alias: "dxin404"
+    website: "https://github.com/dxin404"
+repository-code: "https://github.com/dxin404/CacheSluice-c-drive-cleaner"
+url: "https://github.com/dxin404/CacheSluice-c-drive-cleaner"
+keywords:
+  - C drive cleaner
+  - C盘清理
+  - cache cleaner
+  - Windows utility
+  - disk cleanup
+  - open source
+  - PowerShell
+  - WinForms
+  - software cache discovery

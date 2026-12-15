@@ -22,4 +22,4 @@ The only external service involved in distributing CacheSluice is GitHub (source
 
 ## Contact
 
-Open an issue or a private security report in the repository: <https://github.com/dxin404/CacheSluice>.
+Open an issue or a private security report in the repository: <https://github.com/dxin404/CacheSluice-c-drive-cleaner>.

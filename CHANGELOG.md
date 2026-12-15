@@ -5,7 +5,7 @@
 Renamed the project and GUI preview from **ClearC** to **CacheSluice** to avoid confusion with an existing ClearC product. The legacy Microsoft Store submission (`ClearC` 1.0.0, Store ID `9NJPMG5780LS`) remains in certification and is not modified.
 
 - CacheSluice GUI preview: cache discovery GUI with 35 app families / 106 rules, bounded generic medium fallback, grouped collapsible list, dark custom scrollbar, DPI-aware resizable window, scan/cleanup progress, running-item recheck, prominent selected/released size, inline cleanup results, dark info pages, rounded checkboxes, and a legal disclaimer in Settings.
-- Executables and embedded resources renamed to `CacheSluice.exe` / `CacheSluice.Gui.exe`; repository renamed to `dxin404/CacheSluice`.
+- Executables and embedded resources renamed to `CacheSluice.exe` / `CacheSluice.Gui.exe`; repository renamed to `dxin404/CacheSluice-c-drive-cleaner`.
 - Store documentation clarifies that the current Store product is legacy `ClearC` 1.0.0; a `CacheSluice` Store reservation/submission has not been started.
 
 ## 1.0.0 — 2026-12-15

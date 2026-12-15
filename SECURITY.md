@@ -4,7 +4,7 @@
 
 Please report security issues **privately** through GitHub's Private Vulnerability Reporting on the repository:
 
-<https://github.com/dxin404/CacheSluice/security/advisories/new>
+<https://github.com/dxin404/CacheSluice-c-drive-cleaner/security/advisories/new>
 
 Do not open a public issue for an exploitable problem. Include the CacheSluice version, Windows build, actions performed, the rule ID (if relevant), and the observed behavior. Do not attach personal files or chat/draft data; a redacted path or synthetic reproduction is preferred.
 
