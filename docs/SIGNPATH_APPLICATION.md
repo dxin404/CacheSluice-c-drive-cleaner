@@ -1,6 +1,6 @@
 # SignPath Foundation application — working draft
 
-Repository: <https://github.com/dxin404/CacheSluice>  
+Repository: <https://github.com/dxin404/CacheSluice-c-drive-cleaner>  
 License: MIT  
 Maintainer: dxin404 ([@dxin404](https://github.com/dxin404))  
 Application: <https://signpath.org/apply> (submitted by the maintainer; fields verified against the live form at submission time)
@@ -14,11 +14,11 @@ Application: <https://signpath.org/apply> (submitted by the maintainer; fields v
 | Field | Value |
 |---|---|
 | Project Name | `CacheSluice` |
-| Repository URL | `https://github.com/dxin404/CacheSluice` |
-| Homepage URL | `https://github.com/dxin404/CacheSluice` |
-| Download URL | `https://github.com/dxin404/CacheSluice/releases` |
-| Privacy Policy URL | `https://github.com/dxin404/CacheSluice/blob/main/PRIVACY.md` |
-| Code signing policy URL | `https://github.com/dxin404/CacheSluice/blob/main/CODE_SIGNING.md` |
+| Repository URL | `https://github.com/dxin404/CacheSluice-c-drive-cleaner` |
+| Homepage URL | `https://github.com/dxin404/CacheSluice-c-drive-cleaner` |
+| Download URL | `https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases` |
+| Privacy Policy URL | `https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/PRIVACY.md` |
+| Code signing policy URL | `https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/CODE_SIGNING.md` |
 | Wikipedia URL | (empty) |
 | Tagline | Open-source Windows cache cleaner with read-only preview, hard-coded data protections, and no telemetry |
 | Category | Utilities |

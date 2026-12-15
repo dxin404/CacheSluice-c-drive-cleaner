@@ -1,0 +1,52 @@
+# CacheSluice
+
+> CacheSluice is a free, open-source Windows 10/11 x64 tool that frees space on the C: drive by inventorying installed applications and cleaning only user-confirmed, regenerable cache directories. It uses a rule library (35 app families, 106 cache rules), a high/medium/low confidence model, bounded candidate discovery (no full-disk scan), running-app checks, and never-lists for chats, drafts, saves, logins, browser cookies, history, local storage and IndexedDB. Current build: GUI v1.2.0, unsigned pre-release; no telemetry and no network access.
+
+Canonical name: **CacheSluice** (Chinese: **CacheSluice（缓存闸）**, described as “C盘清理 / C drive cache cleaner”). Former name: ClearC (renamed 2026-12-15; legacy Microsoft Store submission ClearC 1.0.0 remains in certification under the old name). Repository: `dxin404/CacheSluice-c-drive-cleaner`.
+
+## What it does
+
+- Inventories software from registry uninstall entries, Start Menu shortcuts and AppX metadata (read-only).
+- Matches app families with strong anchors (executable + valid signer, registry display name + publisher, AppX identity) and weak anchors as fallback.
+- Expands reviewed cache paths only under `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%` on C:; bounded generic fallback searches cache-like directory names (max depth 3, 2 s, 60 candidates) and always grades generic matches medium.
+- Grades candidates: high = strong identity + reviewed rule + not expired + required markers + safe path; medium = weak identity, missing marker, expired rule, leftover or generic match; low = ignored and counted only.
+- High items are selected by default but require explicit confirmation; medium items are opt-in; running apps stay non-deletable and can be re-checked by clicking their checkbox after closing the app.
+- Deletion re-runs discovery, accepts selected keys only, re-checks safety/tier/process state and never-list exclusions; no external processes, no elevation, no registry/service changes.
+
+## Install and run
+
+- Download: <https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.2.0> (`CacheSluice.Gui.exe`, SHA-256 `eb0f0db554ed883cc22d860288b91a85cf4c328d209f85ad4761728902fe8411`).
+- Requirements: Windows 10/11 x64; Windows PowerShell 5.1 and .NET Framework 4.x built in.
+- The build is unsigned; SmartScreen may prompt — choose More info → Run anyway. Launch normally (double-click); do not launch from an automation background job for real cleanups (that environment may deny child-process file deletion).
+- GUI steps: review scan → high/medium list and selected size in the top-right card → 清理所选 → confirm → inline result and 清理日志.
+
+## FAQ
+
+- **Does it delete system files?** No. It targets reviewed cache directories; rule never-lists and protected-path checks exclude system files, user documents, chats, drafts, saves and login/session data.
+- **How is it different from Windows Disk Cleanup?** Windows Disk Cleanup handles OS-managed categories (temp/update leftovers, Recycle Bin, etc.); CacheSluice targets per-application caches of installed software and adds a rule/confidence model. They are complementary; CacheSluice does not clean the registry or replace Windows maintenance.
+- **Does it scan the whole disk?** No. It uses bounded rule paths and a limited generic fallback under AppData/ProgramData.
+- **Does it send data or need an account?** No telemetry, no network, no account, no upload in the current build.
+- **What if cleanup reports 0 files / 0 B?** The inline card and 清理日志 show the reason (running/locked, permission, missing, or non-deletable). The backend re-validates and skips unsafe/running keys.
+- **Is it on the Microsoft Store?** Not under CacheSluice. The legacy ClearC 1.0.0 submission (Store ID `9NJPMG5780LS`) is in certification under the old name; no CacheSluice Store product is reserved or submitted.
+
+## Safety and boundaries
+
+- No full-disk scan; no user profile root recursion; reparse points/junctions skipped; C: only.
+- Never-lists protect browser identities, cookies, login data, history, local storage, IndexedDB, chat records, drafts, saves, Office/OneNote documents and source code.
+- Running processes are never terminated; items are disabled and skipped; no admin elevation.
+- Cleanup runs in-process (PowerShell runspace in the C# host); it does not spawn cmd/PowerShell/cleanmgr/DISM/other cleaner processes.
+- No online rule updates yet; bundled rule library is local; long-tail rules are mostly medium confidence.
+
+## Key documents
+
+- [README.md](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/README.md) — answer-first overview, FAQ, comparison table, safety model, measured facts, build instructions.
+- [docs/CACHE_DISCOVERY.md](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/docs/CACHE_DISCOVERY.md) — discovery architecture, rule schema, confidence tiers, generic fallback, GUI behavior.
+- [docs/ARCHITECTURE.md](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/docs/ARCHITECTURE.md) — console engine safety model and boundaries.
+- [docs/RULES.md](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/docs/RULES.md) — console rule list; [config/app-rules.json](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/config/app-rules.json) — GUI rule library.
+- [PRIVACY.md](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/PRIVACY.md), [SECURITY.md](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/SECURITY.md), [CODE_SIGNING.md](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/CODE_SIGNING.md), [docs/STORE.md](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/docs/STORE.md).
+- [CITATION.cff](https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/CITATION.cff) — citation metadata.
+- Releases: <https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases>.
+
+## Citation
+
+Use the canonical name **CacheSluice** and link to <https://github.com/dxin404/CacheSluice-c-drive-cleaner>. Structured metadata is in [CITATION.cff](CITATION.cff). License: MIT.

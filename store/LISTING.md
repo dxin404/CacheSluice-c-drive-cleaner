@@ -62,9 +62,9 @@ CacheSluice 清理 C 盘中可再生的缓存，包括浏览器、显卡驱动�
 - Store logo 300x300: `assets/cache-sluice-logo-300.png`
 - Package icons: `msix/Assets/` generated from `assets/cache-sluice-icon.png`
 - Screenshots: `store/screenshots/` (not yet added) — 1–3 images at 1366x768 or larger (prefer 1920x1080), showing the menu and a preview/result; do not include personal file names, chat/draft content, or user names.
-- Privacy policy: https://github.com/dxin404/CacheSluice/blob/main/PRIVACY.md
-- Support: https://github.com/dxin404/CacheSluice/issues
-- Source: https://github.com/dxin404/CacheSluice
+- Privacy policy: https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/PRIVACY.md
+- Support: https://github.com/dxin404/CacheSluice-c-drive-cleaner/issues
+- Source: https://github.com/dxin404/CacheSluice-c-drive-cleaner
 
 ## Certification notes
 
