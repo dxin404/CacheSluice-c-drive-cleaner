@@ -1,0 +1,2373 @@
+{
+    "schemaVersion":  1,
+    "rules":  [
+                  {
+                      "id":  "A1",
+                      "name":  "用户临时目录（≥7 天；Deep 为 ≥3 天）",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "temp",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\Temp"
+                                                    ],
+                                          "minAgeDays":  7,
+                                          "deepMinAgeDays":  3
+                                      }
+                                  ],
+                      "notes":  "只清顶层条目；活跃目录、当前会话 TEMP、重解析点、锁定文件跳过；不删 Temp 根。"
+                  },
+                  {
+                      "id":  "A2",
+                      "name":  "Windows / 服务 Temp",
+                      "tier":  "S",
+                      "admin":  true,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%WINDIR%\\Temp",
+                                                        "%WINDIR%\\ServiceProfiles\\LocalService\\AppData\\Local\\Temp",
+                                                        "%WINDIR%\\ServiceProfiles\\NetworkService\\AppData\\Local\\Temp",
+                                                        "%WINDIR%\\System32\\config\\systemprofile\\AppData\\Local\\Temp"
+                                                    ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "管理员；不碰 SystemTemp；更新挂起时管理员规则自动跳过；不删根。"
+                  },
+                  {
+                      "id":  "A3",
+                      "name":  "INetCache（≥7 天）",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\Microsoft\\Windows\\INetCache"
+                                                    ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删缓存文件；不碰 INetCookies / WebCache；跳过锁定。"
+                  },
+                  {
+                      "id":  "A4",
+                      "name":  "WER 错误报告（≥30 天）",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportArchive",
+                                                        "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportQueue",
+                                                        "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\Temp"
+                                                    ],
+                                          "minAgeDays":  30,
+                                          "tier":  "S"
+                                      },
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%PROGRAMDATA%\\Microsoft\\Windows\\WER\\ReportArchive",
+                                                        "%PROGRAMDATA%\\Microsoft\\Windows\\WER\\ReportQueue",
+                                                        "%PROGRAMDATA%\\Microsoft\\Windows\\WER\\Temp"
+                                                    ],
+                                          "minAgeDays":  30,
+                                          "tier":  "S",
+                                          "admin":  true
+                                      }
+                                  ],
+                      "notes":  "只清旧报告；跳过 24 小时内/占用；排障期建议保留。"
+                  },
+                  {
+                      "id":  "A5",
+                      "name":  "用户崩溃转储 CrashDumps（\u003e30 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\CrashDumps"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.dmp"
+                                                       ],
+                                          "minAgeDays":  30
+                                      }
+                                  ],
+                      "notes":  "仅 \u003e30 天的 .dmp；排障期保留；删除后不可重建。"
+                  },
+                  {
+                      "id":  "A6",
+                      "name":  "系统转储 Minidump / LiveKernelReports（\u003e30 天）",
+                      "tier":  "D",
+                      "admin":  true,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%WINDIR%\\Minidump",
+                                                        "%WINDIR%\\LiveKernelReports"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.dmp",
+                                                           "*.dmp.*",
+                                                           "*.etl"
+                                                       ],
+                                          "minAgeDays":  30
+                                      }
+                                  ],
+                      "notes":  "管理员；不碰 MEMORY.DMP（仅 R 指引）；排障期保留。"
+                  },
+                  {
+                      "id":  "A9",
+                      "name":  "Windows Update 下载缓存（\u003e30 天）",
+                      "tier":  "D",
+                      "admin":  true,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%WINDIR%\\SoftwareDistribution\\Download"
+                                                    ],
+                                          "minAgeDays":  30,
+                                          "wuStopped":  true
+                                      }
+                                  ],
+                      "notes":  "管理员；要求无挂起更新/重启且 wuauserv 已停止；不删 DataStore；不停止服务。"
+                  },
+                  {
+                      "id":  "C1",
+                      "name":  "NVIDIA DXCache（Local + LocalLow + PerDriverVersion）",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\NVIDIA\\DXCache",
+                                                        "%USERPROFILE%\\AppData\\LocalLow\\NVIDIA\\DXCache",
+                                                        "%USERPROFILE%\\AppData\\LocalLow\\NVIDIA\\PerDriverVersion\\DXCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭游戏/启动器；只删内容；锁定跳过；首次启动会重新编译。"
+                  },
+                  {
+                      "id":  "C2",
+                      "name":  "NVIDIA GLCache / 旧 NV_Cache",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\NVIDIA\\GLCache",
+                                                        "%LOCALAPPDATA%\\NVIDIA Corporation\\NV_Cache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      },
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%PROGRAMDATA%\\NVIDIA Corporation\\NV_Cache"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "admin":  true
+                                      }
+                                  ],
+                      "notes":  "旧/新路径都探测；存在才处理。"
+                  },
+                  {
+                      "id":  "C3",
+                      "name":  "NVIDIA ComputeCache / OptiXCache（Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\NVIDIA\\ComputeCache",
+                                                        "%LOCALAPPDATA%\\NVIDIA\\OptixCache",
+                                                        "%LOCALAPPDATA%\\NVIDIA\\ComputeCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "CUDA/AI/OptiX JIT 缓存；关闭相关程序；重编译耗时；非游戏场景可不清理。"
+                  },
+                  {
+                      "id":  "C4",
+                      "name":  "NVIDIA App / Overlay CEF 缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "NVIDIA App",
+                                        "NVIDIA Overlay",
+                                        "NVIDIA Share"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache",
+                                                        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "纯 Chromium 缓存；关闭 NVIDIA App/Overlay；运行中整条跳过。"
+                  },
+                  {
+                      "id":  "C5",
+                      "name":  "NVIDIA App / FrameView 旧日志（\u003e7 天）",
+                      "tier":  "D",
+                      "admin":  true,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%PROGRAMDATA%\\NVIDIA Corporation\\NVIDIA App\\Logs",
+                                                        "%PROGRAMDATA%\\NVIDIA Corporation\\NVIDIA App\\SessionLogs",
+                                                        "%PROGRAMDATA%\\NVIDIA Corporation\\FrameViewSDK",
+                                                        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\NvBackend"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*",
+                                                           "*.bak"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "管理员；日志/诊断，不是缓存；不影响写放大修复；跳过占用。"
+                  },
+                  {
+                      "id":  "C6",
+                      "name":  "NVIDIA 安装/OTA/Installer2 残留（\u003e30 天）",
+                      "tier":  "D",
+                      "admin":  true,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%SYSTEMDRIVE%\\\\NVIDIA",
+                                                        "%PROGRAMDATA%\\\\NVIDIA Corporation\\\\NVIDIA App\\\\UpdateFramework\\\\ota-artifacts",
+                                                        "%PROGRAMDATA%\\\\NVIDIA Corporation\\\\Installer2",
+                                                        "%PROGRAMDATA%\\\\NVIDIA Corporation\\\\Downloader"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.exe",
+                                                           "*.msi",
+                                                           "*.zip",
+                                                           "*.7z",
+                                                           "*.cab"
+                                                       ],
+                                          "minAgeDays":  30
+                                      }
+                                  ],
+                      "notes":  "管理员；仅删除旧安装包；安装/更新/回滚中跳过；不碰驱动运行库/NGX；ProgramData 路径存在才处理。"
+                  },
+                  {
+                      "id":  "C7",
+                      "name":  "AMD 着色器缓存（Local + LocalLow）",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\AMD\\DxCache",
+                                                        "%LOCALAPPDATA%\\AMD\\DxcCache",
+                                                        "%LOCALAPPDATA%\\AMD\\VkCache",
+                                                        "%LOCALAPPDATA%\\AMD\\GLCache",
+                                                        "%LOCALAPPDATA%\\AMD\\DX9Cache",
+                                                        "%LOCALAPPDATA%\\AMD\\OglCache",
+                                                        "%USERPROFILE%\\AppData\\LocalLow\\AMD\\DxCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭游戏/Adrenalin；只删内容；首次启动重编译。"
+                  },
+                  {
+                      "id":  "C8",
+                      "name":  "AMD 安装/更新残留（\u003e30 天）",
+                      "tier":  "D",
+                      "admin":  true,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "C:\\AMD",
+                                                        "%PROGRAMDATA%\\AMD\\Setup"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.exe",
+                                                           "*.msi",
+                                                           "*.zip"
+                                                       ],
+                                          "minAgeDays":  30
+                                      }
+                                  ],
+                      "notes":  "管理员；无更新需求时；ProgramData 路径为社区证据，存在才处理。"
+                  },
+                  {
+                      "id":  "C9",
+                      "name":  "Intel 着色器缓存（存在 Intel GPU 时）",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%USERPROFILE%\\AppData\\LocalLow\\Intel\\ShaderCache",
+                                                        "%LOCALAPPDATA%\\Intel\\ShaderCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      },
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%PROGRAMDATA%\\Intel\\ShaderCache"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "admin":  true
+                                      }
+                                  ],
+                      "notes":  "仅在存在 Intel 显卡/缓存时生效；不处理未核实的 GraphicsCache。"
+                  },
+                  {
+                      "id":  "C10",
+                      "name":  "Windows DirectX Shader Cache",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\D3DSCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭应用；锁定跳过；与厂商 DXCache 是两套。"
+                  },
+                  {
+                      "id":  "C11",
+                      "name":  "Steam 游戏 shadercache（默认仅 C 盘库）",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "steam",
+                                        "steamwebhelper"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "steam-shadercache",
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "只处理 C 盘默认/已注册 Steam 库；其他库不自动处理；关闭 Steam；不删 appmanifest/userdata/workshop；appcache/logs/dumps 见 C13。"
+                  },
+                  {
+                      "id":  "C12",
+                      "name":  "Steam htmlcache",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "steam",
+                                        "steamwebhelper"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\steam\\htmlcache\\Default\\Cache",
+                                                        "%LOCALAPPDATA%\\steam\\htmlcache\\Default\\Code Cache",
+                                                        "%LOCALAPPDATA%\\steam\\htmlcache\\Default\\GPUCache",
+                                                        "%LOCALAPPDATA%\\steam\\htmlcache\\Default\\DawnWebGPUCache",
+                                                        "%LOCALAPPDATA%\\steam\\htmlcache\\Default\\DawnGraphiteCache",
+                                                        "%LOCALAPPDATA%\\steam\\htmlcache\\GrShaderCache",
+                                                        "%LOCALAPPDATA%\\steam\\htmlcache\\ShaderCache",
+                                                        "%LOCALAPPDATA%\\steam\\htmlcache\\GraphiteDawnCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "当前 Steam/steamwebhelper 运行中；关闭后可清；不删 History/Network/IndexedDB。"
+                  },
+                  {
+                      "id":  "D1",
+                      "name":  "Edge 基础缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "msedge"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Cache",
+                                                                "Code Cache",
+                                                                "GPUCache",
+                                                                "DawnCache",
+                                                                "DawnGraphiteCache",
+                                                                "DawnWebGPUCache",
+                                                                "ShaderCache",
+                                                                "GrShaderCache",
+                                                                "GraphiteDawnCache"
+                                                            ],
+                                          "baseCaches":  [
+                                                             "GrShaderCache",
+                                                             "ShaderCache",
+                                                             "GPUPersistentCache",
+                                                             "DawnCache",
+                                                             "DawnGraphiteCache",
+                                                             "DawnWebGPUCache",
+                                                             "GraphiteDawnCache"
+                                                         ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭 Edge；不删身份/扩展/站点数据；当前运行中会跳过。"
+                  },
+                  {
+                      "id":  "D2",
+                      "name":  "Edge 深清（SW CacheStorage/ScriptCache + 组件缓存）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "msedge"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Service Worker\\CacheStorage",
+                                                                "Service Worker\\ScriptCache"
+                                                            ],
+                                          "baseCaches":  [
+                                                             "component_crx_cache",
+                                                             "extensions_crx_cache"
+                                                         ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "不删 Service Worker\\Database 与整个 Service Worker；会丢离线/PWA 缓存；组件需重下。"
+                  },
+                  {
+                      "id":  "D3",
+                      "name":  "夸克基础缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "Quark",
+                                        "QuarkBrowser"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\Quark\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Cache",
+                                                                "Code Cache",
+                                                                "GPUCache",
+                                                                "DawnWebGPUCache",
+                                                                "DawnGraphiteCache"
+                                                            ],
+                                          "baseCaches":  [
+                                                             "GrShaderCache",
+                                                             "ShaderCache"
+                                                         ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭夸克；只删缓存；不动 quark-agent/remote_resource_cache/pdf-viewer。"
+                  },
+                  {
+                      "id":  "D4",
+                      "sensitive":  true,
+                      "name":  "夸克深清（PDF 缓存 + remote_resource + 组件缓存）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Quark",
+                                        "QuarkBrowser"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\Quark\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "remote_resource_cache"
+                                                            ],
+                                          "baseCaches":  [
+                                                             "component_crx_cache",
+                                                             "extensions_crx_cache",
+                                                             "pdf-viewer"
+                                                         ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "pdf-viewer 为 1.25 GB 不透明缓存，建议首次 dry-run 后用 -Exclude D4 或单独确认；不删 quark-agent。"
+                  },
+                  {
+                      "id":  "D5",
+                      "name":  "Chrome / Brave / Vivaldi / Chromium 基础缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Google\\\\Chrome\\\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Cache",
+                                                                "Code Cache",
+                                                                "GPUCache",
+                                                                "DawnCache",
+                                                                "DawnGraphiteCache",
+                                                                "DawnWebGPUCache",
+                                                                "ShaderCache",
+                                                                "GrShaderCache",
+                                                                "GraphiteDawnCache"
+                                                            ],
+                                          "baseCaches":  [
+                                                             "GrShaderCache",
+                                                             "ShaderCache",
+                                                             "GPUPersistentCache",
+                                                             "DawnCache",
+                                                             "DawnGraphiteCache",
+                                                             "DawnWebGPUCache",
+                                                             "GraphiteDawnCache"
+                                                         ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "chrome"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\BraveSoftware\\\\Brave-Browser\\\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Cache",
+                                                                "Code Cache",
+                                                                "GPUCache",
+                                                                "DawnCache",
+                                                                "DawnGraphiteCache",
+                                                                "DawnWebGPUCache",
+                                                                "ShaderCache",
+                                                                "GrShaderCache",
+                                                                "GraphiteDawnCache"
+                                                            ],
+                                          "baseCaches":  [
+                                                             "GrShaderCache",
+                                                             "ShaderCache",
+                                                             "GPUPersistentCache",
+                                                             "DawnCache",
+                                                             "DawnGraphiteCache",
+                                                             "DawnWebGPUCache",
+                                                             "GraphiteDawnCache"
+                                                         ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "brave"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Vivaldi\\\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Cache",
+                                                                "Code Cache",
+                                                                "GPUCache",
+                                                                "DawnCache",
+                                                                "DawnGraphiteCache",
+                                                                "DawnWebGPUCache",
+                                                                "ShaderCache",
+                                                                "GrShaderCache",
+                                                                "GraphiteDawnCache"
+                                                            ],
+                                          "baseCaches":  [
+                                                             "GrShaderCache",
+                                                             "ShaderCache",
+                                                             "GPUPersistentCache",
+                                                             "DawnCache",
+                                                             "DawnGraphiteCache",
+                                                             "DawnWebGPUCache",
+                                                             "GraphiteDawnCache"
+                                                         ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "vivaldi"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Chromium\\\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Cache",
+                                                                "Code Cache",
+                                                                "GPUCache",
+                                                                "DawnCache",
+                                                                "DawnGraphiteCache",
+                                                                "DawnWebGPUCache",
+                                                                "ShaderCache",
+                                                                "GrShaderCache",
+                                                                "GraphiteDawnCache"
+                                                            ],
+                                          "baseCaches":  [
+                                                             "GrShaderCache",
+                                                             "ShaderCache",
+                                                             "GPUPersistentCache",
+                                                             "DawnCache",
+                                                             "DawnGraphiteCache",
+                                                             "DawnWebGPUCache",
+                                                             "GraphiteDawnCache"
+                                                         ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "chromium"
+                                                        ]
+                                      }
+                                  ],
+                      "notes":  "关闭对应浏览器；不删身份/扩展/站点数据；各浏览器独立进程跳过；Opera 见 D7。"
+                  },
+                  {
+                      "id":  "D6",
+                      "name":  "Firefox 缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "firefox"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "firefox",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "cache2",
+                                                                "startupCache",
+                                                                "thumbnails",
+                                                                "jumpListCache",
+                                                                "safebrowsing"
+                                                            ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "只清缓存目录；不删 Roaming 下的 storage/cookies.sqlite/places.sqlite/logins.json。"
+                  },
+                  {
+                      "id":  "E1",
+                      "name":  "剪映主缓存 User Data\\Cache",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "JianyingPro"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\JianyingPro\\User Data\\Cache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭剪映；保留 Projects/Config/MMKV/ComponentStore/Apps；首次打开可能重新下载素材。"
+                  },
+                  {
+                      "id":  "E2",
+                      "name":  "剪映 CEF/GPU 缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "JianyingPro"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\JianyingPro\\User Data\\CEF\\Cache",
+                                                        "%LOCALAPPDATA%\\JianyingPro\\User Data\\CEF\\GrShaderCache",
+                                                        "%LOCALAPPDATA%\\JianyingPro\\User Data\\CEF\\ShaderCache"
+                                                    ],
+                                          "excludeNames":  [
+                                                               "Service Worker"
+                                                           ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "排除 Service Worker（保留 Database 与离线数据）；不删 Projects。"
+                  },
+                  {
+                      "id":  "E3",
+                      "sensitive":  true,
+                      "name":  "剪映旧版本程序（Apps 下旧版本）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "JianyingPro"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "old-versions",
+                                          "appsPath":  "%LOCALAPPDATA%\\JianyingPro\\Apps",
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删低于当前最高版本的旧版本目录；保留当前版本；关闭剪映。"
+                  },
+                  {
+                      "id":  "E4",
+                      "sensitive":  true,
+                      "name":  "剪映 CEF Service Worker CacheStorage + 旧日志",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "JianyingPro"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\JianyingPro\\User Data\\CEF\\Cache\\Service Worker\\CacheStorage"
+                                                    ],
+                                          "minAgeDays":  0
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\JianyingPro\\User Data\\Log"
+                                                    ],
+                                          "patterns":  [
+                                                           "*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删 CacheStorage 与 \u003e7 天日志；不删 Service Worker\\Database。"
+                  },
+                  {
+                      "id":  "E7",
+                      "name":  "哔哩哔哩客户端缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "bilibili"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\bilibili\\Cache",
+                                                        "%APPDATA%\\bilibili\\Code Cache",
+                                                        "%APPDATA%\\bilibili\\GPUCache",
+                                                        "%APPDATA%\\bilibili\\DawnCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭客户端；不删 IndexedDB/Local Storage/Network。"
+                  },
+                  {
+                      "id":  "E8",
+                      "name":  "哔哩哔哩深清（SW CacheStorage + 旧日志）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "bilibili"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\bilibili\\Service Worker\\CacheStorage"
+                                                    ],
+                                          "minAgeDays":  0
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%APPDATA%\\bilibili\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删 CacheStorage/旧日志；不删 Database、IndexedDB。"
+                  },
+                  {
+                      "id":  "E9",
+                      "name":  "哔哩哔哩直播姬缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "bililive",
+                                        "livehime"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\bililive\\User Data\\Cache",
+                                                        "%LOCALAPPDATA%\\bililive\\User Data\\Browser Cache 3770\\Cache",
+                                                        "%LOCALAPPDATA%\\bililive\\User Data\\Browser Cache 3770\\Code Cache",
+                                                        "%LOCALAPPDATA%\\bililive\\User Data\\Browser Cache 3770\\GPUCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭直播姬；只删缓存目录；不动用户数据/设置。"
+                  },
+                  {
+                      "id":  "E10",
+                      "name":  "KOOK 基础缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "KOOK"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\KOOK\\Cache",
+                                                        "%APPDATA%\\KOOK\\Code Cache",
+                                                        "%APPDATA%\\KOOK\\GPUCache",
+                                                        "%APPDATA%\\KOOK\\DawnWebGPUCache",
+                                                        "%APPDATA%\\KOOK\\DawnGraphiteCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭 KOOK（含托盘）；不删 IndexedDB/Network。"
+                  },
+                  {
+                      "id":  "E11",
+                      "name":  "KOOK 旧日志（\u003e7 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "KOOK"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%APPDATA%\\KOOK\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删旧日志；诊断数据。"
+                  },
+                  {
+                      "id":  "E13",
+                      "sensitive":  true,
+                      "name":  "微信 WebView 缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Weixin",
+                                        "WeChat",
+                                        "WeChatAppEx"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "profile-caches",
+                                          "base":  "%APPDATA%\\Tencent\\xwechat\\radium\\web\\profiles",
+                                          "profileGlob":  "*",
+                                          "caches":  [
+                                                         "Cache",
+                                                         "Code Cache",
+                                                         "GPUCache"
+                                                     ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "只清 profiles\\\\* 下的 Cache/Code Cache/GPUCache；不动聊天库/XPlugin/radium 其他内容/接收文件/IndexedDB/SW Database。"
+                  },
+                  {
+                      "id":  "E14",
+                      "name":  "腾讯会议 + Androws WebView/CEF 缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "wemeetapp",
+                                        "WeMeet",
+                                        "WeMeetApp",
+                                        "Androws",
+                                        "AndrowsApp"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\Tencent\\WeMeet\\Global\\Data\\WebkitCacheData"
+                                                    ],
+                                          "minAgeDays":  0
+                                      },
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\Tencent\\Androws\\cef",
+                                                        "%APPDATA%\\Tencent\\Androws\\ams_cache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭腾讯会议/Androws；只清 WebView/CEF 缓存；不删用户数据/下载。"
+                  },
+                  {
+                      "id":  "E15",
+                      "name":  "腾讯游戏启动器轮转旧日志（\u003e7 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%APPDATA%\\Tencent\\Logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.tlg.*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删 .tlg.N 轮转旧日志；保留当前 .tlg；诊断数据。"
+                  },
+                  {
+                      "id":  "E18",
+                      "name":  "OneDrive 旧日志（\u003e7 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "OneDrive"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\Microsoft\\OneDrive\\logs",
+                                                        "%LOCALAPPDATA%\\Microsoft\\OneDrive\\setup\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删旧日志；先暂停同步/退出 OneDrive；不动 settings/ListSync/同步目录。"
+                  },
+                  {
+                      "id":  "E19",
+                      "name":  "EA App CEF 缓存 + 旧日志",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "EADesktop",
+                                        "EA",
+                                        "EABackgroundService"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\Electronic Arts\\EA Desktop\\CEF"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "tier":  "S"
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\Electronic Arts\\EA Desktop\\Logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*"
+                                                       ],
+                                          "minAgeDays":  7,
+                                          "tier":  "D"
+                                      }
+                                  ],
+                      "notes":  "CEF 为 S；旧日志为 D；关闭 EA App；不删游戏/账号数据。"
+                  },
+                  {
+                      "id":  "E20",
+                      "name":  "Adobe Media Cache（存在 Adobe 应用时）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Premiere Pro",
+                                        "AfterFX",
+                                        "Adobe Media Encoder"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\Adobe\\Common\\Media Cache",
+                                                        "%APPDATA%\\Adobe\\Common\\Media Cache Files"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭 Premiere/AE/AME；只清 Media Cache；AE 磁盘缓存用应用内；不删项目/首选项。"
+                  },
+                  {
+                      "id":  "E21",
+                      "sensitive":  true,
+                      "name":  "Electron 白名单缓存（Discord / Slack）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\discord\\Cache",
+                                                        "%APPDATA%\\discord\\Code Cache",
+                                                        "%APPDATA%\\discord\\GPUCache",
+                                                        "%APPDATA%\\discord\\DawnCache",
+                                                        "%APPDATA%\\discord\\DawnGraphiteCache",
+                                                        "%APPDATA%\\discord\\ShaderCache",
+                                                        "%APPDATA%\\discord\\GrShaderCache",
+                                                        "%APPDATA%\\discord\\Service Worker\\CacheStorage"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "Discord"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\Slack\\Cache",
+                                                        "%APPDATA%\\Slack\\Code Cache",
+                                                        "%APPDATA%\\Slack\\GPUCache",
+                                                        "%APPDATA%\\Slack\\DawnCache",
+                                                        "%APPDATA%\\Slack\\DawnGraphiteCache",
+                                                        "%APPDATA%\\Slack\\ShaderCache",
+                                                        "%APPDATA%\\Slack\\GrShaderCache",
+                                                        "%APPDATA%\\Slack\\Service Worker\\CacheStorage"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "slack"
+                                                        ]
+                                      }
+                                  ],
+                      "notes":  "仅 Discord/Slack；完全退出应用（含托盘）；不删 User/扩展/workspaceStorage/IndexedDB/Local Storage/Service Worker Database；VS Code 见 F15。"
+                  },
+                  {
+                      "id":  "E22",
+                      "name":  "UWP TempState（白名单外系统包跳过）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "uwp-tempstate",
+                                          "base":  "%LOCALAPPDATA%\\Packages",
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "只清 Packages\\*\\TempState；不碰 LocalCache/LocalState/Settings/AC\\INetCookies；Microsoft 系统包跳过。"
+                  },
+                  {
+                      "id":  "E23",
+                      "sensitive":  true,
+                      "name":  "应用更新器旧安装包（\u003e30 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Discord",
+                                        "slack",
+                                        "Teams",
+                                        "ms-teams"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Discord\\\\Update",
+                                                        "%LOCALAPPDATA%\\\\slack\\\\Update",
+                                                        "%LOCALAPPDATA%\\\\Microsoft\\\\Teams\\\\Update"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.exe"
+                                                       ],
+                                          "minAgeDays":  30
+                                      }
+                                  ],
+                      "notes":  "只删 \u003e30 天的 exe 安装包；保留 update-info.json、依赖文件与当前待安装文件（\u003c30 天天然保留）；关闭对应应用；敏感项仅 Deep。"
+                  },
+                  {
+                      "id":  "F1",
+                      "name":  "pip 下载缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\pip\\Cache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "纯下载/wheel 缓存；关闭正在执行的 pip；不删项目/虚拟环境。"
+                  },
+                  {
+                      "id":  "F2",
+                      "name":  "npm / Yarn 全局缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\npm-cache",
+                                                        "%APPDATA%\\\\npm-cache",
+                                                        "%LOCALAPPDATA%\\\\Yarn\\\\Cache",
+                                                        "%LOCALAPPDATA%\\\\Yarn\\\\Berry\\\\cache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "全局下载缓存；不删 node_modules、%APPDATA%\\\\npm 全局包、项目 .yarn/cache；Yarn Berry 自定义 cacheFolder 未覆盖。"
+                  },
+                  {
+                      "id":  "F3",
+                      "name":  "Cargo / Go build / PyTorch 下载缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%USERPROFILE%\\.cargo\\registry\\cache",
+                                                        "%USERPROFILE%\\.cargo\\registry\\src",
+                                                        "%USERPROFILE%\\.cargo\\git\\db",
+                                                        "%USERPROFILE%\\.cargo\\git\\checkouts",
+                                                        "%LOCALAPPDATA%\\go-build",
+                                                        "%USERPROFILE%\\.cache\\torch\\hub\\checkpoints"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭构建；不删 .cargo\\bin、go\\bin、配置/凭据；离线环境保留；Go modcache 仅指引。"
+                  },
+                  {
+                      "id":  "D7",
+                      "name":  "Opera 全系列基础缓存（Stable/GX/Beta/Developer）",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "opera"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "profile-caches",
+                                          "base":  "%LOCALAPPDATA%\\\\Opera Software",
+                                          "profileGlob":  "*",
+                                          "caches":  [
+                                                         "Cache",
+                                                         "Code Cache",
+                                                         "GPUCache",
+                                                         "ShaderCache",
+                                                         "GrShaderCache",
+                                                         "DawnCache",
+                                                         "DawnGraphiteCache",
+                                                         "DawnWebGPUCache",
+                                                         "GraphiteDawnCache"
+                                                     ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "关闭 Opera（含 GX/Beta/Developer）；只清缓存子目录；不碰书签/历史/登录/IndexedDB。"
+                  },
+                  {
+                      "id":  "D10",
+                      "name":  "浏览器 Crashpad 崩溃转储（\u003e7 天，Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Microsoft\\\\Edge\\\\User Data"
+                                                    ],
+                                          "baseCaches":  [
+                                                             "Crashpad\\\\reports",
+                                                             "Crashpad\\\\completed"
+                                                         ],
+                                          "minAgeDays":  7,
+                                          "processes":  [
+                                                            "msedge"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Google\\\\Chrome\\\\User Data"
+                                                    ],
+                                          "baseCaches":  [
+                                                             "Crashpad\\\\reports",
+                                                             "Crashpad\\\\completed"
+                                                         ],
+                                          "minAgeDays":  7,
+                                          "processes":  [
+                                                            "chrome"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\BraveSoftware\\\\Brave-Browser\\\\User Data"
+                                                    ],
+                                          "baseCaches":  [
+                                                             "Crashpad\\\\reports",
+                                                             "Crashpad\\\\completed"
+                                                         ],
+                                          "minAgeDays":  7,
+                                          "processes":  [
+                                                            "brave"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Vivaldi\\\\User Data"
+                                                    ],
+                                          "baseCaches":  [
+                                                             "Crashpad\\\\reports",
+                                                             "Crashpad\\\\completed"
+                                                         ],
+                                          "minAgeDays":  7,
+                                          "processes":  [
+                                                            "vivaldi"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Chromium\\\\User Data"
+                                                    ],
+                                          "baseCaches":  [
+                                                             "Crashpad\\\\reports",
+                                                             "Crashpad\\\\completed"
+                                                         ],
+                                          "minAgeDays":  7,
+                                          "processes":  [
+                                                            "chromium"
+                                                        ]
+                                      }
+                                  ],
+                      "notes":  "只删报告/已完成转储中 \u003e7 天的文件；不删 Crashpad settings/metadata；崩溃现场不可恢复，排障期保留。"
+                  },
+                  {
+                      "id":  "D11",
+                      "name":  "浏览器组件/扩展 CRX 缓存（Chrome/Brave/Vivaldi/Chromium，Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Google\\\\Chrome\\\\User Data"
+                                                    ],
+                                          "baseCaches":  [
+                                                             "component_crx_cache",
+                                                             "extensions_crx_cache"
+                                                         ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "chrome"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\BraveSoftware\\\\Brave-Browser\\\\User Data"
+                                                    ],
+                                          "baseCaches":  [
+                                                             "component_crx_cache",
+                                                             "extensions_crx_cache"
+                                                         ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "brave"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Vivaldi\\\\User Data"
+                                                    ],
+                                          "baseCaches":  [
+                                                             "component_crx_cache",
+                                                             "extensions_crx_cache"
+                                                         ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "vivaldi"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Chromium\\\\User Data"
+                                                    ],
+                                          "baseCaches":  [
+                                                             "component_crx_cache",
+                                                             "extensions_crx_cache"
+                                                         ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "chromium"
+                                                        ]
+                                      }
+                                  ],
+                      "notes":  "Edge 由 D2 覆盖；清后组件需重新下载；不删扩展目录/扩展设置；关闭浏览器。"
+                  },
+                  {
+                      "id":  "D12",
+                      "name":  "浏览器 Service Worker 缓存（Chrome/Brave/Vivaldi/Chromium，Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Google\\\\Chrome\\\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Service Worker\\\\CacheStorage",
+                                                                "Service Worker\\\\ScriptCache"
+                                                            ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "chrome"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\BraveSoftware\\\\Brave-Browser\\\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Service Worker\\\\CacheStorage",
+                                                                "Service Worker\\\\ScriptCache"
+                                                            ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "brave"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Vivaldi\\\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Service Worker\\\\CacheStorage",
+                                                                "Service Worker\\\\ScriptCache"
+                                                            ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "vivaldi"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "chromium",
+                                          "bases":  [
+                                                        "%LOCALAPPDATA%\\\\Chromium\\\\User Data"
+                                                    ],
+                                          "profileCaches":  [
+                                                                "Service Worker\\\\CacheStorage",
+                                                                "Service Worker\\\\ScriptCache"
+                                                            ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "chromium"
+                                                        ]
+                                      }
+                                  ],
+                      "notes":  "只删 CacheStorage/ScriptCache；绝不删 Service Worker\\\\Database、IndexedDB、Local Storage；会丢离线/PWA 缓存；Edge 由 D2 覆盖。"
+                  },
+                  {
+                      "id":  "D13",
+                      "name":  "浏览器更新器下载缓存（\u003e30 天，Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "GoogleUpdate",
+                                        "MicrosoftEdgeUpdate"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Google\\\\Update\\\\Download",
+                                                        "%LOCALAPPDATA%\\\\Microsoft\\\\EdgeUpdate\\\\Download"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.exe",
+                                                           "*.msi",
+                                                           "*.7z",
+                                                           "*.cab",
+                                                           "*.tmp"
+                                                       ],
+                                          "minAgeDays":  30
+                                      }
+                                  ],
+                      "notes":  "只删下载缓存中的旧安装包；不碰 Install/pending 安装目录与更新策略；更新进程运行时跳过。"
+                  },
+                  {
+                      "id":  "D15",
+                      "name":  "Firefox 崩溃报告/旧日志（\u003e7 天，Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "firefox"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%APPDATA%\\\\Mozilla\\\\Firefox\\\\Crash Reports",
+                                                        "%LOCALAPPDATA%\\\\Mozilla\\\\Firefox\\\\Crash Reports"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.dmp",
+                                                           "*.extra",
+                                                           "*.log"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删旧崩溃报告/日志；不碰 profile 下 storage/cookies.sqlite/places.sqlite/logins.json/key4.db。"
+                  },
+                  {
+                      "id":  "F8",
+                      "name":  "Go module 缓存（默认 GOMODCACHE）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "go"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%USERPROFILE%\\\\go\\\\pkg\\\\mod"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "只删模块下载/解压缓存；保留 go\\\\bin、go\\\\env；自定义 GOPATH/GOMODCACHE 未覆盖；可用 go clean -modcache。"
+                  },
+                  {
+                      "id":  "F9",
+                      "name":  "NuGet HTTP 缓存（v3-cache / plugins-cache）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "dotnet",
+                                        "msbuild",
+                                        "devenv"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\NuGet\\\\v3-cache",
+                                                        "%LOCALAPPDATA%\\\\NuGet\\\\plugins-cache"
+                                                    ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "纯 HTTP/插件缓存；保留 .nuget\\\\packages 全局包仓库与 NuGet.Config；官方 dotnet nuget locals http-cache --clear。"
+                  },
+                  {
+                      "id":  "F10",
+                      "name":  "Gradle 用户缓存（仅 daemon 停止时）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "java",
+                                        "gradle"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%USERPROFILE%\\\\.gradle\\\\caches"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "进程含 java 时保守跳过；先 gradle --stop；保留 gradle.properties/init.d/wrapper；重建需重新下载。"
+                  },
+                  {
+                      "id":  "F11",
+                      "name":  "Composer 下载缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "php",
+                                        "composer"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Composer\\\\files",
+                                                        "%LOCALAPPDATA%\\\\Composer\\\\repo"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "保留 %APPDATA%\\\\Composer 配置/全局 vendor；自定义 COMPOSER_CACHE_DIR 未覆盖。"
+                  },
+                  {
+                      "id":  "F12",
+                      "name":  "Bundler gem 下载缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "ruby",
+                                        "bundle"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%USERPROFILE%\\\\.bundle\\\\cache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "保留项目 vendor/cache、.bundle\\\\config、Gemfile.lock；仅全局 gem 缓存。"
+                  },
+                  {
+                      "id":  "F13",
+                      "name":  "Rustup 下载/临时缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "rustup",
+                                        "cargo",
+                                        "rustc"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%USERPROFILE%\\\\.rustup\\\\downloads",
+                                                        "%USERPROFILE%\\\\.rustup\\\\tmp"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "保留 toolchains/settings；旧工具链见 F22，不自动卸载。"
+                  },
+                  {
+                      "id":  "F14",
+                      "name":  "JetBrains IDE 索引/缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "idea64",
+                                        "pycharm64",
+                                        "webstorm64",
+                                        "goland64",
+                                        "clion64",
+                                        "rider64",
+                                        "datagrip64",
+                                        "phpstorm64",
+                                        "rubymine64",
+                                        "rustrover64",
+                                        "aqua64",
+                                        "fleet"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "profile-caches",
+                                          "base":  "%LOCALAPPDATA%\\\\JetBrains",
+                                          "profileGlob":  "*",
+                                          "caches":  [
+                                                         "caches",
+                                                         "index",
+                                                         "tmp",
+                                                         "compile-server"
+                                                     ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "只清缓存/索引/编译缓存；保留 LocalHistory 与 %APPDATA%\\\\JetBrains 配置/插件；重建索引耗时。"
+                  },
+                  {
+                      "id":  "F15",
+                      "sensitive":  true,
+                      "name":  "VS Code 家族缓存（Code / Insiders / VSCodium / Cursor；敏感 Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\\\Code\\\\Cache",
+                                                        "%APPDATA%\\\\Code\\\\Code Cache",
+                                                        "%APPDATA%\\\\Code\\\\GPUCache",
+                                                        "%APPDATA%\\\\Code\\\\CachedData",
+                                                        "%APPDATA%\\\\Code\\\\CachedExtensions",
+                                                        "%APPDATA%\\\\Code\\\\CachedExtensionVSIXs"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "Code"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\\\Code - Insiders\\\\Cache",
+                                                        "%APPDATA%\\\\Code - Insiders\\\\Code Cache",
+                                                        "%APPDATA%\\\\Code - Insiders\\\\GPUCache",
+                                                        "%APPDATA%\\\\Code - Insiders\\\\CachedData",
+                                                        "%APPDATA%\\\\Code - Insiders\\\\CachedExtensions",
+                                                        "%APPDATA%\\\\Code - Insiders\\\\CachedExtensionVSIXs"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "Code - Insiders"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\\\VSCodium\\\\Cache",
+                                                        "%APPDATA%\\\\VSCodium\\\\Code Cache",
+                                                        "%APPDATA%\\\\VSCodium\\\\GPUCache",
+                                                        "%APPDATA%\\\\VSCodium\\\\CachedData",
+                                                        "%APPDATA%\\\\VSCodium\\\\CachedExtensions",
+                                                        "%APPDATA%\\\\VSCodium\\\\CachedExtensionVSIXs"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "VSCodium"
+                                                        ]
+                                      },
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\\\Cursor\\\\Cache",
+                                                        "%APPDATA%\\\\Cursor\\\\Code Cache",
+                                                        "%APPDATA%\\\\Cursor\\\\GPUCache",
+                                                        "%APPDATA%\\\\Cursor\\\\CachedData",
+                                                        "%APPDATA%\\\\Cursor\\\\CachedExtensions",
+                                                        "%APPDATA%\\\\Cursor\\\\CachedExtensionVSIXs"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "processes":  [
+                                                            "Cursor"
+                                                        ]
+                                      }
+                                  ],
+                      "notes":  "从 E21 拆出；保留 User、User\\\\workspaceStorage、globalStorage、History、Backups、extensions；敏感项仅 Deep。"
+                  },
+                  {
+                      "id":  "F16",
+                      "name":  "Visual Studio 组件/设计器缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "devenv"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "profile-caches",
+                                          "base":  "%LOCALAPPDATA%\\\\Microsoft\\\\VisualStudio",
+                                          "profileGlob":  "*",
+                                          "caches":  [
+                                                         "ComponentModelCache",
+                                                         "DesignerCache"
+                                                     ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "只清缓存目录，保留扩展/设置；VS Installer Packages 为 X 不自动。"
+                  },
+                  {
+                      "id":  "F17",
+                      "name":  "Unity 全局下载/包缓存",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Unity",
+                                        "Unity Hub",
+                                        "UnityPackageManager"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Unity\\\\cache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "只清全局缓存；保留项目 Library/Assets 与 Asset Store 缓存；项目级缓存为 R。"
+                  },
+                  {
+                      "id":  "F18",
+                      "name":  "Unreal Engine DDC（派生数据缓存）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "UnrealEditor",
+                                        "UnrealBuildTool",
+                                        "ShaderCompileWorker"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\UnrealEngine\\\\Common\\\\DerivedDataCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "不碰项目 Content/Saved/Intermediate；DDC 重建昂贵，不放 S 档；只清全局 DDC。"
+                  },
+                  {
+                      "id":  "F19",
+                      "name":  "Docker Desktop 旧日志（\u003e7 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Docker Desktop",
+                                        "com.docker.backend",
+                                        "com.docker.build"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Docker\\\\log",
+                                                        "%APPDATA%\\\\Docker\\\\log"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*",
+                                                           "*.txt"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "绝不碰 %LOCALAPPDATA%\\\\Docker\\\\wsl（vhdx）、settings-store.json、daemon.json；先退出 Docker；Docker 内部缓存用 docker system prune。"
+                  },
+                  {
+                      "id":  "F20",
+                      "name":  "Scoop 下载缓存（\u003e7 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "scoop",
+                                        "7z"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%USERPROFILE%\\\\scoop\\\\cache"
+                                                    ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删下载的安装包缓存；保留 scoop\\\\apps、scoop\\\\persist；自定义 SCOOP 环境变量未覆盖。"
+                  },
+                  {
+                      "id":  "F21",
+                      "name":  "Chocolatey 旧日志（\u003e7 天，管理员）",
+                      "tier":  "D",
+                      "admin":  true,
+                      "processes":  [
+                                        "choco"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%PROGRAMDATA%\\\\chocolatey\\\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只清旧日志，不碰 lib/tools；非管理员跳过。"
+                  },
+                  {
+                      "id":  "C13",
+                      "name":  "Steam 默认库 HTTP 缓存/旧日志（Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "steam",
+                                        "steamwebhelper"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%PROGRAMFILES(X86)%\\\\Steam\\\\appcache\\\\httpcache",
+                                                        "%PROGRAMFILES%\\\\Steam\\\\appcache\\\\httpcache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%PROGRAMFILES(X86)%\\\\Steam\\\\logs",
+                                                        "%PROGRAMFILES%\\\\Steam\\\\logs",
+                                                        "%PROGRAMFILES(X86)%\\\\Steam\\\\dumps",
+                                                        "%PROGRAMFILES%\\\\Steam\\\\dumps"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*",
+                                                           "*.dmp",
+                                                           "*.txt"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "仅默认 Steam 安装目录；不处理其他库；不碰 steamapps\\\\common、userdata、workshop、appmanifest；downloading/temp/depotcache 见指引 C14。"
+                  },
+                  {
+                      "id":  "C17",
+                      "name":  "Epic Games Launcher webcache / 旧日志",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "EpicGamesLauncher",
+                                        "EpicWebHelper"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\EpicGamesLauncher\\\\Saved\\\\webcache"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "tier":  "S"
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\EpicGamesLauncher\\\\Saved\\\\Logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log"
+                                                       ],
+                                          "minAgeDays":  7,
+                                          "tier":  "D"
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\EpicGamesLauncher\\\\Saved\\\\Crashes"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.dmp"
+                                                       ],
+                                          "minAgeDays":  7,
+                                          "tier":  "D"
+                                      }
+                                  ],
+                      "notes":  "只清 webcache/旧日志；保留 Saved\\\\Config、SaveGames、LauncherInstalled.dat；路径存在才处理。"
+                  },
+                  {
+                      "id":  "C18",
+                      "name":  "Battle.net 缓存 / 旧日志",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "Battle.net",
+                                        "Battle.net Launcher"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Blizzard Entertainment\\\\Battle.net\\\\Cache",
+                                                        "%LOCALAPPDATA%\\\\Battle.net\\\\Cache"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "tier":  "S"
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Blizzard Entertainment\\\\Battle.net\\\\Logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*"
+                                                       ],
+                                          "minAgeDays":  7,
+                                          "tier":  "D"
+                                      }
+                                  ],
+                      "notes":  "只清缓存/旧日志，不清整个 Battle.net 目录或账号配置；路径存在才处理。"
+                  },
+                  {
+                      "id":  "C19",
+                      "name":  "Riot Client 缓存 / 旧日志",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "RiotClientServices",
+                                        "RiotClientUx"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Riot Games\\\\Riot Client\\\\Cache"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "tier":  "S"
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Riot Games\\\\Riot Client\\\\Logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*"
+                                                       ],
+                                          "minAgeDays":  7,
+                                          "tier":  "D"
+                                      }
+                                  ],
+                      "notes":  "保留 Riot Client\\\\Data、游戏安装；只清 Cache/旧日志；路径存在才处理。"
+                  },
+                  {
+                      "id":  "C20",
+                      "name":  "Ubisoft Connect 缓存 / 旧日志",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "UbisoftConnect",
+                                        "upc"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Ubisoft Game Launcher\\\\cache"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "tier":  "S"
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Ubisoft Game Launcher\\\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*"
+                                                       ],
+                                          "minAgeDays":  7,
+                                          "tier":  "D"
+                                      }
+                                  ],
+                      "notes":  "保留存档/游戏安装/账号配置；只清 cache/旧 logs；路径存在才处理。"
+                  },
+                  {
+                      "id":  "C21",
+                      "name":  "GOG GALAXY 缓存 / 旧日志",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "GalaxyClient",
+                                        "GalaxyCommunication"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\GOG.com\\\\Galaxy\\\\webcache"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "tier":  "S"
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\GOG.com\\\\Galaxy\\\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*"
+                                                       ],
+                                          "minAgeDays":  7,
+                                          "tier":  "D"
+                                      }
+                                  ],
+                      "notes":  "保留 storage（用户/云端数据）、游戏安装、存档；只清 webcache/旧 logs；路径存在才处理。"
+                  },
+                  {
+                      "id":  "C22",
+                      "name":  "WeGame 缓存 / 旧日志",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "WeGame"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Tencent\\\\WeGame\\\\Cache",
+                                                        "%LOCALAPPDATA%\\\\Tencent\\\\WeGame\\\\WebViewCache"
+                                                    ],
+                                          "minAgeDays":  0,
+                                          "tier":  "S"
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Tencent\\\\WeGame\\\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*"
+                                                       ],
+                                          "minAgeDays":  7,
+                                          "tier":  "D"
+                                      }
+                                  ],
+                      "notes":  "保留游戏安装、截图、账号数据；不扩大到整个 Tencent 目录；路径存在才处理。"
+                  },
+                  {
+                      "id":  "E27",
+                      "sensitive":  true,
+                      "name":  "Microsoft Teams 缓存（经典 + 新版 MSIX WebView2；敏感 Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Teams",
+                                        "ms-teams"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "minAgeDays":  0,
+                                          "paths":  [
+                                                        "%APPDATA%\\\\Microsoft\\\\Teams\\\\Cache",
+                                                        "%APPDATA%\\\\Microsoft\\\\Teams\\\\Code Cache",
+                                                        "%APPDATA%\\\\Microsoft\\\\Teams\\\\GPUCache",
+                                                        "%APPDATA%\\\\Microsoft\\\\Teams\\\\DawnCache",
+                                                        "%APPDATA%\\\\Microsoft\\\\Teams\\\\DawnGraphiteCache",
+                                                        "%APPDATA%\\\\Microsoft\\\\Teams\\\\ShaderCache",
+                                                        "%APPDATA%\\\\Microsoft\\\\Teams\\\\GrShaderCache",
+                                                        "%APPDATA%\\\\Microsoft\\\\Teams\\\\Service Worker\\\\CacheStorage",
+                                                        "%LOCALAPPDATA%\\\\Packages\\\\MSTeams_8wekyb3d8bbwe\\\\LocalCache\\\\Local\\\\Microsoft\\\\TeamsMSTeams\\\\EBWebView\\\\Default\\\\Cache",
+                                                        "%LOCALAPPDATA%\\\\Packages\\\\MSTeams_8wekyb3d8bbwe\\\\LocalCache\\\\Local\\\\Microsoft\\\\TeamsMSTeams\\\\EBWebView\\\\Default\\\\Code Cache",
+                                                        "%LOCALAPPDATA%\\\\Packages\\\\MSTeams_8wekyb3d8bbwe\\\\LocalCache\\\\Local\\\\Microsoft\\\\TeamsMSTeams\\\\EBWebView\\\\Default\\\\GPUCache",
+                                                        "%LOCALAPPDATA%\\\\Packages\\\\MSTeams_8wekyb3d8bbwe\\\\LocalCache\\\\Local\\\\Microsoft\\\\TeamsMSTeams\\\\EBWebView\\\\Default\\\\ShaderCache",
+                                                        "%LOCALAPPDATA%\\\\Packages\\\\MSTeams_8wekyb3d8bbwe\\\\LocalCache\\\\Local\\\\Microsoft\\\\TeamsMSTeams\\\\EBWebView\\\\Default\\\\GrShaderCache",
+                                                        "%LOCALAPPDATA%\\\\Packages\\\\MSTeams_8wekyb3d8bbwe\\\\LocalCache\\\\Local\\\\Microsoft\\\\TeamsMSTeams\\\\EBWebView\\\\Default\\\\Service Worker\\\\CacheStorage"
+                                                    ]
+                                      }
+                                  ],
+                      "notes":  "不碰 IndexedDB、Local Storage、Cookies/Login、Service Worker\\\\Database、LocalCache 其他内容；只清明确缓存子目录；敏感项仅 Deep。"
+                  },
+                  {
+                      "id":  "E28",
+                      "name":  "Zoom 旧日志（\u003e7 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Zoom"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%APPDATA%\\\\Zoom\\\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只清旧日志；保留 Zoom\\\\data（登录/本地数据）与 bin；不自动清缓存。"
+                  },
+                  {
+                      "id":  "E29",
+                      "sensitive":  true,
+                      "name":  "Telegram Desktop 媒体缓存（敏感 Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Telegram"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%APPDATA%\\\\Telegram Desktop\\\\tdata\\\\user_data\\\\cache",
+                                                        "%APPDATA%\\\\Telegram Desktop\\\\tdata\\\\user_data\\\\media_cache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "只清 tdata\\\\user_data 下 cache/media_cache；绝不删整个 tdata（含账号/加密会话/设置）；清后媒体需重新下载。"
+                  },
+                  {
+                      "id":  "E30",
+                      "sensitive":  true,
+                      "name":  "钉钉缓存/旧日志（敏感 Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "DingTalk"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\DingTalk\\\\Cache",
+                                                        "%LOCALAPPDATA%\\\\DingTalk\\\\Code Cache",
+                                                        "%LOCALAPPDATA%\\\\DingTalk\\\\GPUCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\DingTalk\\\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "保留其他 DingTalk 数据目录/AppData 数据；只清缓存目录与旧日志；敏感项仅 Deep。"
+                  },
+                  {
+                      "id":  "E31",
+                      "name":  "CapCut 主缓存/CEF 缓存",
+                      "tier":  "S",
+                      "admin":  false,
+                      "processes":  [
+                                        "CapCut"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "contents",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\CapCut\\\\User Data\\\\Cache",
+                                                        "%LOCALAPPDATA%\\\\CapCut\\\\User Data\\\\CEF\\\\Cache",
+                                                        "%LOCALAPPDATA%\\\\CapCut\\\\User Data\\\\CEF\\\\GrShaderCache",
+                                                        "%LOCALAPPDATA%\\\\CapCut\\\\User Data\\\\CEF\\\\ShaderCache"
+                                                    ],
+                                          "minAgeDays":  0
+                                      }
+                                  ],
+                      "notes":  "不删 Projects/Config/MMKV/ComponentStore/Apps；路径存在才处理；首次打开可能重下素材。"
+                  },
+                  {
+                      "id":  "E32",
+                      "sensitive":  true,
+                      "name":  "CapCut 旧版本 + 旧日志（敏感 Deep）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "CapCut"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "old-versions",
+                                          "appsPath":  "%LOCALAPPDATA%\\\\CapCut\\\\Apps",
+                                          "minAgeDays":  7
+                                      },
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\CapCut\\\\User Data\\\\Log"
+                                                    ],
+                                          "patterns":  [
+                                                           "*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只删低于最高版本的旧版本目录 + \u003e7 天日志；不删当前版本/Projects；路径存在才处理；敏感项仅 Deep。"
+                  },
+                  {
+                      "id":  "E33",
+                      "name":  "DaVinci Resolve 旧日志（\u003e7 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "Resolve"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%LOCALAPPDATA%\\\\Blackmagic Design\\\\DaVinci Resolve\\\\Support\\\\logs"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.log*"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "只清旧日志；项目/优化媒体/代理/缓存由应用内管理，不自动。"
+                  },
+                  {
+                      "id":  "E34",
+                      "name":  "OBS Studio 日志/崩溃转储（\u003e7 天）",
+                      "tier":  "D",
+                      "admin":  false,
+                      "processes":  [
+                                        "obs64",
+                                        "obs32"
+                                    ],
+                      "targets":  [
+                                      {
+                                          "kind":  "aged-files",
+                                          "paths":  [
+                                                        "%APPDATA%\\\\obs-studio\\\\logs",
+                                                        "%APPDATA%\\\\obs-studio\\\\crashes"
+                                                    ],
+                                          "patterns":  [
+                                                           "*.txt",
+                                                           "*.log",
+                                                           "*.dmp"
+                                                       ],
+                                          "minAgeDays":  7
+                                      }
+                                  ],
+                      "notes":  "保留 basic/profiles/scenes 配置；只删旧日志/崩溃文件。"
+                  }
+              ]
+}

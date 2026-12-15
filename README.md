@@ -1,0 +1,97 @@
+# ClearC
+
+**ClearC** is an open-source Windows C: drive cache cleaner with a read-only preview, hard-coded user-data protections, and no telemetry. It is a single portable executable: press `1` to preview, `2` for a standard cleanup, `3` for deep cleanup (including opt-in sensitive caches), `4` to exit.
+
+> **Signing status: application pending.** The repository is being prepared for a SignPath Foundation code-signing application. Until an approved signed release exists, downloadable builds are **unsigned** and are marked `unsigned` in the release notes. See [CODE_SIGNING.md](CODE_SIGNING.md).
+
+## What it does
+
+ClearC removes **regenerable caches** from common Windows applications. It is not a "delete everything large" tool.
+
+- **Standard (2):** main browser caches, shader caches, temporary files, crash dump limits, major application caches (e.g. video editors, chat/meeting WebViews), old logs, package-manager download caches.
+- **Deep (3):** additionally includes sensitive caches such as PDF-viewer caches, old application versions, WebView Service Worker caches, updater installers, and other opt-in items. Sensitive items are listed with `*` in the preview.
+- **Guidance only:** system protection features (hibernation, page file, WinSxS, Windows.old, restore points, drivers, event logs), Steam download-in-progress data, Xbox/Store data, and things that should be handled by the app itself are reported for information only — never auto-deleted.
+
+### What it never automatically deletes
+
+- Chat histories and received files (QQ, WeChat, etc.)
+- Editing drafts/projects (Jianying/CapCut, Adobe, DaVinci Resolve, etc.)
+- Game saves, screenshots, workshop content, and game installations
+- Browser cookies, logins, history, bookmarks, local storage, IndexedDB, and Service Worker `Database`
+- Office/OneNote documents and unsynchronized files
+- Windows installation/repair data, installer caches, `WinSxS`, `Windows.old`, recovery images
+- System settings, registry, services, scheduled tasks; ClearC never kills processes or elevates automatically
+
+Rules that could touch app-adjacent data are marked **sensitive** and are only included in Deep cleanup. Protected paths and all of the above are enforced in code (`lib/PathGuard.ps1`) and covered by tests.
+
+## Safety model
+
+- **Read-only by default:** no deletion without choosing `2`/`3` or passing `-Apply`.
+- **One-key confirmation:** the menu only accepts `1`/`2`/`3`/`4`; no y/n prompts, no mouse input, no extra typing.
+- **Run-aware:** if a relevant application is running, its rule is skipped; locked files are skipped; nothing is force-unlocked or force-killed.
+- **Path guard:** protected roots, reparse-point/junction protection, hard-coded protected user directories, and C: drive boundary checks.
+- **No external cleaners:** the engine runs in-process. It does not call DISM, cleanmgr, powercfg, vssadmin, pnputil, wevtutil, nvidia-smi, or download anything.
+- **No system modification:** no registry writes, no startup entries, no services, no scheduled tasks, no automatic elevation.
+- **Auditable:** optional JSON reports, logs, and CSV manifests; the temporary report directory of the single-file exe is removed on exit.
+
+Deletion of cache files is irreversible. Caches are rebuilt by the applications; protected user data is excluded by design.
+
+## Usage
+
+Download the Windows x64 executable from [Releases](https://github.com/dxin404/ClearC/releases), verify its SHA-256, and double-click it:
+
+```
+1  Preview cleanable items (read-only)
+2  Standard cleanup
+3  Deep cleanup (includes sensitive caches)
+4  Exit
+```
+
+Only press `1`–`4`; `2`/`3` execute immediately after the menu choice. Administrator-only items are skipped unless you start the executable as administrator ("Run as administrator"). Running processes are never terminated; close the app and rerun to clean its cache.
+
+Requirements: Windows 10/11 x64 with Windows PowerShell 5.1 and .NET Framework 4.x (both are built into supported Windows versions). No installer, no network access.
+
+### Script mode (development / advanced)
+
+For per-file manifests, custom include/exclude, audit mode and scheduled use:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1                    # Standard preview
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Profile deep      # Deep preview
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Apply            # interactive once, then clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Apply -Yes -Manifest
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Audit            # read-only large-directory audit
+```
+
+`-Yes` skips sensitive rules unless they are explicitly listed with `-Include`; sensitive rules may be excluded with `-Exclude`.
+
+## Build and test
+
+From a Windows machine (PowerShell 5.1, .NET Framework 4.x):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.0.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
+```
+
+The build embeds the PowerShell engine, menu and JSON rule files into a single C# host executable at `dist\ClearC.exe`; the PE version resource is set to `ClearC` / the requested version. No prebuilt binaries are committed. CI runs the same commands on GitHub-hosted Windows runners; see [docs/BUILDING.md](docs/BUILDING.md) and [.github/workflows/](.github/workflows/).
+
+Current coverage: **81 executable rules** (30 Standard, 51 Deep; 11 sensitive/opt-in) and **41 guidance-only items**. See [docs/RULES.md](docs/RULES.md) for the full generated list, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the safety model and [docs/TESTING.md](docs/TESTING.md) for verification.
+
+## Privacy
+
+ClearC has no telemetry, no network functionality, and collects no personal data. Reports do not record the computer name or user name. Locally written reports/logs stay on the user's machine; the single-file executable removes its temporary working directory on exit. See [PRIVACY.md](PRIVACY.md).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Authors / Committers: dxin404 ([@dxin404](https://github.com/dxin404))
+- Reviewers: dxin404 ([@dxin404](https://github.com/dxin404))
+- Approvers: dxin404 ([@dxin404](https://github.com/dxin404))
+
+Signing status: **pending application** — releases are unsigned until approved; see [CODE_SIGNING.md](CODE_SIGNING.md). Privacy policy: [PRIVACY.md](PRIVACY.md) — This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+## License
+
+[MIT](LICENSE) © 2026 ClearC Contributors.

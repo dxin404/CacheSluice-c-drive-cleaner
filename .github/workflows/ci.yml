@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-build:
+    runs-on: windows-2025
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run synthetic test suite
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
+
+      - name: Build executable (unsigned)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.0.0
+          if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+
+      - name: Verify PE metadata and hash
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'dist\ClearC.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw 'missing dist\ClearC.exe' }
+          $info = (Get-Item -LiteralPath $exe).VersionInfo
+          if ($info.ProductName -ne 'ClearC') { throw "unexpected ProductName: $($info.ProductName)" }
+          if ($info.ProductVersion -ne '1.0.0') { throw "unexpected ProductVersion: $($info.ProductVersion)" }
+          (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLower() + '  ClearC.exe'
+
+      - name: Upload unsigned CI artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ClearC-ci-unsigned
+          path: dist/ClearC.exe
+          if-no-files-found: error
+          retention-days: 7

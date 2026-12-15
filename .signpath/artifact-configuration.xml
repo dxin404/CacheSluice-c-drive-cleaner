@@ -1,0 +1,10 @@
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <pe-file path="ClearC.exe"
+           product-name="ClearC"
+           product-version="${version}">
+    <authenticode-sign hash-algorithm="sha256" />
+  </pe-file>
+</artifact-configuration>

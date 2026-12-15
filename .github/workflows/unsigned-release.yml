@@ -1,0 +1,108 @@
+name: unsigned-release
+
+# Builds and publishes an UNSIGNED pre-release for evaluation and for the
+# SignPath Foundation "already released" requirement. Signed releases use
+# release.yml after the signing application is approved.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v, e.g. 1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: unsigned-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Validate version and existing tag
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') {
+            throw "version must look like 1.2.3 or 1.2.3-rc.1 (without leading v)"
+          }
+          $existing = git ls-remote --tags origin "refs/tags/v$($env:VERSION)"
+          if ($LASTEXITCODE -ne 0) { throw "git ls-remote failed: $LASTEXITCODE" }
+          if ($existing) { throw "tag v$($env:VERSION) already exists" }
+
+      - name: Run synthetic test suite
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
+
+      - name: Build unsigned executable
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath 'dist\ClearC.exe')) { throw 'build did not produce dist\ClearC.exe' }
+          $info = (Get-Item -LiteralPath 'dist\ClearC.exe').VersionInfo
+          if ($info.ProductName -ne 'ClearC') { throw "unexpected ProductName: $($info.ProductName)" }
+          if ($info.ProductVersion -ne $env:VERSION) { throw "unexpected ProductVersion: $($info.ProductVersion)" }
+
+      - name: Stage unsigned asset and hashes
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = "ClearC-v$($env:VERSION)-win-x64-unsigned.exe"
+          New-Item -ItemType Directory -Force -Path dist/release | Out-Null
+          Copy-Item -LiteralPath 'dist\ClearC.exe' -Destination (Join-Path 'dist/release' $asset)
+          $hash = (Get-FileHash -LiteralPath (Join-Path 'dist/release' $asset) -Algorithm SHA256).Hash.ToLower()
+          "$hash  $asset" | Set-Content -LiteralPath 'dist/release/SHA256SUMS.txt' -Encoding ascii
+          "UNSIGNED_SHA256=$hash" | Write-Output
+
+      - name: Create unsigned pre-release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = "ClearC-v$($env:VERSION)-win-x64-unsigned.exe"
+          $notes = @"
+          ClearC v$($env:VERSION) — UNSIGNED evaluation build
+
+          This release is UNSIGNED. It is published to satisfy the SignPath Foundation
+          "released" requirement and to gather real-world feedback while the code-signing
+          application is pending. Windows SmartScreen may show an "unrecognized app"
+          warning; choose More info -> Run anyway only if you trust this repository and
+          have verified the SHA-256 below.
+
+          - Asset: $asset (unsigned)
+          - Source commit: $($env:GITHUB_SHA)
+          - SHA-256: see SHA256SUMS.txt
+          - Signing status: pending SignPath Foundation application (see CODE_SIGNING.md)
+          - Privacy: no telemetry, no network, no user data collection (PRIVACY.md)
+
+          Free code signing (future signed releases) provided by SignPath.io, certificate by SignPath Foundation.
+          "@
+          $notes | Set-Content -LiteralPath 'release-notes.md' -Encoding utf8
+          $ghArgs = @(
+            'release', 'create', "v$($env:VERSION)",
+            "dist/release/$asset",
+            'dist/release/SHA256SUMS.txt',
+            '--target', $env:GITHUB_SHA,
+            '--title', "ClearC v$($env:VERSION) (unsigned)",
+            '--notes-file', 'release-notes.md',
+            '--prerelease'
+          )
+          & gh @ghArgs
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed: $LASTEXITCODE" }

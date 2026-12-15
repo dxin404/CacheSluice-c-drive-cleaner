@@ -1,0 +1,501 @@
+{
+    "schemaVersion":  1,
+    "items":  [
+                  {
+                      "id":  "A7",
+                      "name":  "回收站（需显式开关）",
+                      "tier":  "R",
+                      "paths":  [
+
+                                ],
+                      "measure":  false,
+                      "notes":  "默认关闭；只处理当前用户/C 盘；不可恢复。",
+                      "action":  "在确认要清空时运行：.\\ClearC.ps1 -Apply -EmptyRecycleBin（或系统回收站界面手动清空）。"
+                  },
+                  {
+                      "id":  "A8",
+                      "name":  "缩略图/图标缓存",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer"
+                                ],
+                      "measure":  true,
+                      "notes":  "Explorer 锁定；需要重启/注销 Explorer；重建期图标短暂空白。",
+                      "action":  "关闭资源管理器窗口后重启 Explorer，再让系统重建；本程序不结束进程。"
+                  },
+                  {
+                      "id":  "A10",
+                      "name":  "Delivery Optimization 缓存",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%WINDIR%\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache"
+                                ],
+                      "measure":  false,
+                      "notes":  "需管理员；pinned 状态复杂，不建议原生硬删。",
+                      "action":  "管理员 PowerShell：Delete-DeliveryOptimizationCache -Force；或 Settings → Storage → Temporary files。"
+                  },
+                  {
+                      "id":  "A11",
+                      "name":  "WebCache / INetCookies",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\Microsoft\\Windows\\WebCache",
+                                    "%LOCALAPPDATA%\\Microsoft\\Windows\\INetCookies"
+                                ],
+                      "measure":  true,
+                      "notes":  "含历史/Cookie/登录态；禁止程序清理。",
+                      "action":  "如需清理，使用浏览器“清除浏览数据”并自行选择 Cookie/站点数据。"
+                  },
+                  {
+                      "id":  "A12",
+                      "name":  "Prefetch / 字体缓存 / Windows Search 索引",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%WINDIR%\\Prefetch",
+                                    "%PROGRAMDATA%\\Microsoft\\Search\\Data"
+                                ],
+                      "measure":  false,
+                      "notes":  "Prefetch 删除无益；搜索索引重建可达数小时；字体缓存需停服务。",
+                      "action":  "不建议清理；搜索问题用“索引选项 → 重建”。"
+                  },
+                  {
+                      "id":  "B1",
+                      "name":  "Windows.old 旧系统",
+                      "tier":  "R",
+                      "paths":  [
+                                    "C:\\Windows.old"
+                                ],
+                      "measure":  true,
+                      "notes":  "回滚期保留；升级/回滚中绝不处理；不手动删。",
+                      "action":  "Settings → System → Storage → Temporary files（或 Disk Cleanup），勾选“以前的 Windows 安装”。"
+                  },
+                  {
+                      "id":  "B2",
+                      "name":  "升级/重置暂存",
+                      "tier":  "R",
+                      "paths":  [
+                                    "C:\\$WINDOWS.~BT",
+                                    "C:\\$WINDOWS.~WS",
+                                    "C:\\ESD",
+                                    "C:\\$WinREAgent",
+                                    "C:\\$SysReset"
+                                ],
+                      "measure":  true,
+                      "notes":  "升级/重置进行中、失败回滚、待重启时保留。",
+                      "action":  "升级完成且无回滚需求时，用 Settings → Storage → Temporary files / Disk Cleanup。"
+                  },
+                  {
+                      "id":  "B3",
+                      "name":  "WinSxS 组件存储",
+                      "tier":  "R",
+                      "paths":  [
+                                    "C:\\Windows\\WinSxS"
+                                ],
+                      "measure":  false,
+                      "notes":  "禁止手动删；DISM 会派生进程，本程序只提示。",
+                      "action":  "管理员：DISM /Online /Cleanup-Image /AnalyzeComponentStore，再按需 /StartComponentCleanup；/ResetBase 不可逆，慎用。"
+                  },
+                  {
+                      "id":  "B4",
+                      "name":  "Windows 更新/安装/排障日志",
+                      "tier":  "R",
+                      "paths":  [
+                                    "C:\\Windows\\Logs",
+                                    "C:\\Windows\\Panther"
+                                ],
+                      "measure":  true,
+                      "notes":  "诊断资料，更新失败期间保留；CBS/setupapi 常被占用。",
+                      "action":  "用 Disk Cleanup 的 Setup log files / Windows upgrade log files 或 Storage Sense；本程序不自动删。"
+                  },
+                  {
+                      "id":  "B5",
+                      "name":  "Windows Installer 缓存",
+                      "tier":  "X",
+                      "paths":  [
+                                    "C:\\Windows\\Installer"
+                                ],
+                      "measure":  true,
+                      "notes":  "MSI 修复/卸载/更新依赖；禁止手删。",
+                      "action":  "不要删除；如需减占用，卸载不再使用的软件。"
+                  },
+                  {
+                      "id":  "B6",
+                      "name":  "Package Cache",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%PROGRAMDATA%\\Package Cache"
+                                ],
+                      "measure":  true,
+                      "notes":  "VC++/VS 等安装/修复依赖；禁止手删。",
+                      "action":  "不要删除；通过卸载程序处理。"
+                  },
+                  {
+                      "id":  "B7",
+                      "name":  "旧驱动包 DriverStore",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%WINDIR%\\System32\\DriverStore\\FileRepository"
+                                ],
+                      "measure":  false,
+                      "notes":  "禁止手动删目录；可能影响设备/回滚。",
+                      "action":  "管理员：pnputil /enum-drivers 查看 oemXX.inf；确认后再 pnputil /delete-driver；或用 Disk Cleanup“设备驱动程序包”。"
+                  },
+                  {
+                      "id":  "B8",
+                      "name":  "恢复/备份镜像与厂商救援工具",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%SYSTEMDRIVE%\\Recovery"
+                                ],
+                      "measure":  true,
+                      "notes":  "恢复分区/启动镜像、WinRE、厂商救援工具；不是垃圾；不同厂商目录名不同，默认不删。",
+                      "action":  "保留；如不用一键恢复，请在对应软件/厂商工具中停用或卸载。"
+                  },
+                  {
+                      "id":  "B9",
+                      "name":  "来源不明的根目录项",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%SYSTEMDRIVE%\\PerfLogs",
+                                    "%SYSTEMDRIVE%\\OneDriveTemp"
+                                ],
+                      "measure":  true,
+                      "notes":  "来源未确认的根目录项；只审计，不自动。OneDriveTemp 仅在 OneDrive 未同步时手动清。",
+                      "action":  "人工确认来源后再决定；本程序只报告。"
+                  },
+                  {
+                      "id":  "B10",
+                      "name":  "系统还原点 / 卷影副本",
+                      "tier":  "R",
+                      "paths":  [
+                                    "C:\\System Volume Information"
+                                ],
+                      "measure":  false,
+                      "notes":  "非垃圾；删除不可恢复，可能影响备份。",
+                      "action":  "系统属性 → 系统保护 → 配置；或管理员 vssadmin list shadowstorage 后自行决定；本程序不自动。"
+                  },
+                  {
+                      "id":  "B11",
+                      "name":  "休眠文件 hiberfil.sys",
+                      "tier":  "R",
+                      "paths":  [
+                                    "C:\\hiberfil.sys"
+                                ],
+                      "measure":  true,
+                      "notes":  "非垃圾；关闭会同时失去休眠与快速启动；reduced 只保留快速启动。",
+                      "action":  "管理员：powercfg /h off（或 powercfg /h /type reduced）；本程序不自动。"
+                  },
+                  {
+                      "id":  "B12",
+                      "name":  "页面文件 / 交换文件",
+                      "tier":  "R",
+                      "paths":  [
+                                    "C:\\pagefile.sys",
+                                    "C:\\swapfile.sys"
+                                ],
+                      "measure":  true,
+                      "notes":  "非垃圾；不能直接删；调整需重启。",
+                      "action":  "系统属性 → 高级 → 性能 → 虚拟内存；保留系统管理更稳；本程序不自动。"
+                  },
+                  {
+                      "id":  "C15",
+                      "name":  "游戏存档 / Saved Games / LocalLow 用户数据 / 游戏安装",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%USERPROFILE%\\Saved Games",
+                                    "%USERPROFILE%\\Documents\\My Games",
+                                    "%USERPROFILE%\\AppData\\LocalLow",
+                                    "%PROGRAMFILES(X86)%\\Steam\\steamapps\\common",
+                                    "%LOCALAPPDATA%\\XboxGames"
+                                ],
+                      "measure":  true,
+                      "notes":  "游戏存档/设置/回放/游戏安装；删除会丢进度或导致游戏不可用；属于用户数据，禁止清理。",
+                      "action":  "禁止清理；只审计。如需清理请在对应游戏/平台内管理。"
+                  },
+                  {
+                      "id":  "W1",
+                      "name":  "QQ 聊天记录与接收文件（工作区）",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%USERPROFILE%\\Documents\\Tencent Files",
+                                    "%APPDATA%\\QQ"
+                                ],
+                      "measure":  true,
+                      "notes":  "聊天记录、图片、接收文件、QQ 运行数据；属于用户工作区；程序不自动清理，删除不可恢复。",
+                      "action":  "不自动；如需清理，请在 QQ 设置/聊天管理器中由你确认；本程序只在审计/指引中显示大小。"
+                  },
+                  {
+                      "id":  "W2",
+                      "name":  "微信聊天文件/运行数据（工作区）",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%USERPROFILE%\\Documents\\WeChat Files",
+                                    "%USERPROFILE%\\Documents\\xwechat_files",
+                                    "%APPDATA%\\Tencent\\xwechat"
+                                ],
+                      "measure":  true,
+                      "notes":  "聊天文件、接收文件、XPlugin/运行数据；除 E13 明确列出的 WebView profiles 缓存子目录外，其余都禁止清理。",
+                      "action":  "不自动；聊天文件请在微信内管理；E13 仅清 WebView profiles 下 Cache/Code Cache/GPUCache（敏感 D，需显式确认）。"
+                  },
+                  {
+                      "id":  "D8",
+                      "name":  "浏览器身份与站点数据",
+                      "tier":  "X",
+                      "paths":  [
+
+                                ],
+                      "measure":  false,
+                      "notes":  "Cookies/Login Data/History/Bookmarks/Preferences/Local State/Web Data/Local Storage/IndexedDB/Session Storage/Extensions/Service Worker Database；Firefox storage/cookies.sqlite/places.sqlite/logins.json/key4.db；清缓存不应清身份。",
+                      "action":  "用浏览器“清除浏览数据”自主选择；本程序只清 Cache/Code Cache/GPU/组件/CRX/Crashpad 报告。"
+                  },
+                  {
+                      "id":  "E5",
+                      "name":  "剪映 ComponentStore",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\JianyingPro\\User Data\\ComponentStore"
+                                ],
+                      "measure":  true,
+                      "notes":  "下载组件/素材资源；是否可离线重建未完全确认；不自动。",
+                      "action":  "在剪映设置中管理；或单独确认后手工处理。"
+                  },
+                  {
+                      "id":  "E6",
+                      "name":  "剪映 Projects / Config / MMKV",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\JianyingPro\\User Data\\Projects",
+                                    "%LOCALAPPDATA%\\JianyingPro\\User Data\\Config",
+                                    "%LOCALAPPDATA%\\JianyingPro\\User Data\\MMKV"
+                                ],
+                      "measure":  true,
+                      "notes":  "草稿/工程/设置；删除不可恢复。",
+                      "action":  "禁止清理；只审计。"
+                  },
+                  {
+                      "id":  "E17",
+                      "name":  "Office / OneNote 文档缓存与加载项",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\Microsoft\\Office",
+                                    "%LOCALAPPDATA%\\Microsoft\\OneNote"
+                                ],
+                      "measure":  true,
+                      "notes":  "可能含待上传修改/未同步笔记；不用程序删。",
+                      "action":  "Office：File → Options → Save → Cache Settings；OneNote 用应用内同步/缓存管理；本程序不自动。"
+                  },
+                  {
+                      "id":  "C16",
+                      "name":  "NVIDIA NGX 运行库/模型（ProgramData）",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%PROGRAMDATA%\\NVIDIA\\NGX"
+                                ],
+                      "measure":  true,
+                      "notes":  "DLSS/NGX 模型与组件，不是缓存；删除可能导致游戏/驱动功能异常。",
+                      "action":  "保留；不要清理。"
+                  },
+                  {
+                      "id":  "F4",
+                      "name":  "pnpm / conda / Gradle / Maven / NuGet 仓库",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\pnpm",
+                                    "%LOCALAPPDATA%\\uv\\cache",
+                                    "%USERPROFILE%\\.conda",
+                                    "%USERPROFILE%\\.gradle",
+                                    "%USERPROFILE%\\.m2",
+                                    "%USERPROFILE%\\.nuget"
+                                ],
+                      "measure":  false,
+                      "notes":  "硬链接/软链接风险；非纯缓存；不程序直删。Gradle caches 与 NuGet HTTP 缓存已有安全子目录规则（F10/F9），全局包仓库仍不直删。",
+                      "action":  "用官方命令：pnpm store prune、conda clean、uv cache prune、gradle --stop、NuGet locals、mvn purge；先确认环境。"
+                  },
+                  {
+                      "id":  "F5",
+                      "name":  "Hugging Face 模型缓存",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%USERPROFILE%\\.cache\\huggingface"
+                                ],
+                      "measure":  true,
+                      "notes":  "blobs 被多 revision 共享；直删会破坏快照；私有模型需重新授权。",
+                      "action":  "使用 hf cache delete / huggingface-cli delete-cache 按 revision 清理；本程序不自动。"
+                  },
+                  {
+                      "id":  "F6",
+                      "name":  "Docker / WSL 虚拟磁盘",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\Docker\\wsl",
+                                    "%LOCALAPPDATA%\\Packages"
+                                ],
+                      "measure":  false,
+                      "notes":  "vhdx 不是缓存；删=丢镜像/容器/卷/发行版数据。",
+                      "action":  "Docker/WSL 内用 prune/cleanup 后 compact；不在资源管理器中删 vhdx。"
+                  },
+                  {
+                      "id":  "F7",
+                      "name":  "JetBrains / Unity / Unreal 项目级缓存",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\JetBrains",
+                                    "%LOCALAPPDATA%\\Unity",
+                                    "%LOCALAPPDATA%\\UnrealEngine"
+                                ],
+                      "measure":  true,
+                      "notes":  "索引/构建/DDC；重建耗时；LocalHistory 与项目 Library 属用户数据。",
+                      "action":  "JetBrains: Invalidate Caches；Unity: 重新导入/clean build；UE: 项目内 DDC 管理；本程序不自动。"
+                  },
+                  {
+                      "id":  "C14",
+                      "name":  "Steam 下载/预载缓存（downloading/temp/depotcache）",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%PROGRAMFILES(X86)%\\Steam\\steamapps\\downloading",
+                                    "%PROGRAMFILES(X86)%\\Steam\\steamapps\\temp",
+                                    "%PROGRAMFILES(X86)%\\Steam\\steamapps\\depotcache",
+                                    "%PROGRAMFILES%\\Steam\\steamapps\\downloading",
+                                    "%PROGRAMFILES%\\Steam\\steamapps\\temp",
+                                    "%PROGRAMFILES%\\Steam\\steamapps\\depotcache"
+                                ],
+                      "measure":  true,
+                      "notes":  "删除会重下未完成下载/预载缓存；默认不自动；不碰 steamapps\\common、userdata、workshop、appmanifest。",
+                      "action":  "确认无进行中下载/更新且不需要回滚后，在 Steam 设置→下载中管理，或人工评估。"
+                  },
+                  {
+                      "id":  "C24",
+                      "name":  "Xbox App / Microsoft Store 游戏数据",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\XboxGames",
+                                    "%LOCALAPPDATA%\\Packages\\Microsoft.GamingApp_8wekyb3d8bbwe"
+                                ],
+                      "measure":  false,
+                      "notes":  "XboxGames 为游戏本体；LocalCache 可能含令牌/离线数据；禁止自动清理。",
+                      "action":  "用应用内重置/设置中的应用管理与卸载；不删 LocalCache 或游戏目录。"
+                  },
+                  {
+                      "id":  "D9",
+                      "name":  "Arc 浏览器缓存（MSIX 路径需实测，仅指引）",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\Arc\\User Data"
+                                ],
+                      "measure":  true,
+                      "notes":  "MSIX 安装可能位于 %LOCALAPPDATA%\\Packages\\TheBrowserCompany.Arc_*\\LocalCache\\Local\\Arc\\User Data；路径随版本变化，需实测后再考虑加规则；不删身份/站点数据。",
+                      "action":  "关闭 Arc 后在浏览器内清理缓存；或人工确认路径后仅清 Cache/Code Cache/GPUCache。"
+                  },
+                  {
+                      "id":  "D14",
+                      "name":  "浏览器旧版本程序目录（仅指引）",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\Google\\Chrome\\Application",
+                                    "%PROGRAMFILES%\\Google\\Chrome\\Application",
+                                    "%PROGRAMFILES(X86)%\\Microsoft\\Edge\\Application"
+                                ],
+                      "measure":  true,
+                      "notes":  "Chrome/Edge 可能保留旧版本目录；直接删除有更新/回滚/启动风险，需保留最高版本；本程序不自动处理。",
+                      "action":  "由官方更新器维护；确需清理时先关闭浏览器并确认仅保留最高版本，再人工处理。"
+                  },
+                  {
+                      "id":  "E36",
+                      "name":  "WPS Office 备份与缓存",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%APPDATA%\\Kingsoft"
+                                ],
+                      "measure":  true,
+                      "notes":  "备份/文档属用户数据，缓存布局随版本/OEM 变化；不自动清理。",
+                      "action":  "用 WPS 应用内清理或备份管理；不要直接删除备份目录。"
+                  },
+                  {
+                      "id":  "E37",
+                      "name":  "VLC / PotPlayer / MPV 播放器数据",
+                      "tier":  "R",
+                      "paths":  [
+
+                                ],
+                      "measure":  false,
+                      "notes":  "无统一安全缓存目录；播放记录/最近列表/设置属用户配置；不自动。",
+                      "action":  "需要清理时使用播放器选项/重置设置；不要删除用户视频/音频文件。"
+                  },
+                  {
+                      "id":  "E38",
+                      "name":  "飞书 LarkShell 数据/缓存",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%APPDATA%\\LarkShell"
+                                ],
+                      "measure":  true,
+                      "notes":  "飞书官方删除 LarkShell 文件夹属重置数据，会要求重新登录/丢本地缓存；不自动清理。",
+                      "action":  "用飞书应用内“清除缓存”；确需重置时由用户在应用内操作。"
+                  },
+                  {
+                      "id":  "E39",
+                      "name":  "CapCut 草稿/工程/配置",
+                      "tier":  "X",
+                      "paths":  [
+                                    "%LOCALAPPDATA%\\CapCut\\User Data\\Projects",
+                                    "%LOCALAPPDATA%\\CapCut\\User Data\\Config",
+                                    "%LOCALAPPDATA%\\CapCut\\User Data\\MMKV"
+                                ],
+                      "measure":  true,
+                      "notes":  "草稿/工程/设置；删除不可恢复；禁止自动清理。",
+                      "action":  "禁止清理；只审计。"
+                  },
+                  {
+                      "id":  "W3",
+                      "name":  "QQNT 缓存/日志（工作区内）",
+                      "tier":  "X",
+                      "paths":  [
+
+                                ],
+                      "measure":  false,
+                      "notes":  "QQ 运行数据/聊天记录位于 %APPDATA%\\QQ 与 Documents\\Tencent Files 工作区（W1）；不在自动清理范围。",
+                      "action":  "不自动；如需清理缓存请使用 QQ 应用内清理。"
+                  },
+                  {
+                      "id":  "F22",
+                      "name":  "旧工具链 / 全局包 / 模型缓存（仅指引）",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%USERPROFILE%\\.rustup\\toolchains",
+                                    "%LOCALAPPDATA%\\JetBrains\\Toolbox\\apps",
+                                    "%USERPROFILE%\\scoop\\apps",
+                                    "%LOCALAPPDATA%\\pnpm",
+                                    "%USERPROFILE%\\.conda",
+                                    "%LOCALAPPDATA%\\uv\\cache",
+                                    "%USERPROFILE%\\.m2",
+                                    "%USERPROFILE%\\.nuget\\packages",
+                                    "%USERPROFILE%\\.cache\\huggingface"
+                                ],
+                      "measure":  false,
+                      "notes":  "硬链接/软链接/工具链/模型共享；直删可能破坏环境或快照；不自动。",
+                      "action":  "用官方命令：rustup toolchain uninstall、Toolbox 卸载旧 IDE、pnpm store prune、conda clean、uv cache prune、gradle --stop、dotnet nuget locals、mvn purge、hf cache delete。"
+                  },
+                  {
+                      "id":  "F24",
+                      "name":  "项目目录内缓存（node_modules/.pytest_cache 等）",
+                      "tier":  "X",
+                      "paths":  [
+
+                                ],
+                      "measure":  false,
+                      "notes":  "项目源码/依赖/缓存属项目数据；不在全局规则范围，不扫描用户目录根。",
+                      "action":  "由开发者在项目内自行管理；本程序不自动处理。"
+                  },
+                  {
+                      "id":  "B13",
+                      "name":  "MEMORY.DMP / 完整内存转储",
+                      "tier":  "R",
+                      "paths":  [
+                                    "%WINDIR%\\MEMORY.DMP"
+                                ],
+                      "measure":  true,
+                      "notes":  "排障资料，可能含敏感内存内容；不自动删除。",
+                      "action":  "排障结束且确认不需要后，由管理员在系统属性/手动方式处理。"
+                  }
+              ]
+}

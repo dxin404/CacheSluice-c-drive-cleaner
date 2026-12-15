@@ -1,0 +1,194 @@
+name: release
+
+# Signed release workflow. Requires the SignPath Foundation application to be
+# approved and the repository secrets/variables documented in CODE_SIGNING.md.
+# Each signing request must be approved manually in SignPath.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v, e.g. 1.0.1"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark the GitHub release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    env:
+      VERSION: ${{ inputs.version }}
+      PRERELEASE: ${{ inputs.prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Preflight
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          SIGNPATH_ARTIFACT_CONFIGURATION_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+        run: |
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') {
+            throw "version must look like 1.2.3 or 1.2.3-rc.1 (without leading v)"
+          }
+          foreach ($name in @(
+            'SIGNPATH_API_TOKEN',
+            'SIGNPATH_ORGANIZATION_ID',
+            'SIGNPATH_PROJECT_SLUG',
+            'SIGNPATH_SIGNING_POLICY_SLUG',
+            'SIGNPATH_ARTIFACT_CONFIGURATION_SLUG'
+          )) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "missing SignPath configuration: $name"
+            }
+          }
+          $existing = git ls-remote --tags origin "refs/tags/v$($env:VERSION)"
+          if ($LASTEXITCODE -ne 0) { throw "git ls-remote failed: $LASTEXITCODE" }
+          if ($existing) { throw "tag v$($env:VERSION) already exists" }
+
+      - name: Run synthetic test suite
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
+
+      - name: Build unsigned ClearC.exe
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath 'dist\ClearC.exe')) { throw 'build did not produce dist\ClearC.exe' }
+
+          $info = (Get-Item -LiteralPath 'dist\ClearC.exe').VersionInfo
+          if ($info.ProductName -ne 'ClearC') { throw "PE ProductName is '$($info.ProductName)', expected 'ClearC'" }
+          if ($info.ProductVersion -ne $env:VERSION) { throw "PE ProductVersion is '$($info.ProductVersion)', expected '$($env:VERSION)'" }
+
+          $hash = (Get-FileHash -LiteralPath 'dist\ClearC.exe' -Algorithm SHA256).Hash.ToLower()
+          "UNSIGNED_SHA256=$hash  ClearC.exe" | Tee-Object -FilePath 'dist\unsigned.sha256'
+
+      - name: Upload unsigned artifact for SignPath
+        id: upload-unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/ClearC.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Submit SignPath signing request (manual approval required)
+        id: signpath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: dist/signed
+          skip-decompress: true
+          parameters: |
+            version: "${{ inputs.version }}"
+
+      - name: Verify signature and stage release assets
+        shell: pwsh
+        run: |
+          $signed = 'dist/signed/ClearC.exe'
+          if (-not (Test-Path -LiteralPath $signed)) { throw "signed exe not found at $signed" }
+
+          $sig = Get-AuthenticodeSignature -LiteralPath $signed
+          $sig | Select-Object Status, StatusMessage,
+            @{n = 'Signer'; e = { $_.SignerCertificate.Subject }},
+            @{n = 'Timestamp'; e = { $_.TimeStamperCertificate.Subject }} | Format-List
+          if ($sig.Status -ne 'Valid') {
+            throw "Authenticode signature is not valid: $($sig.Status) $($sig.StatusMessage)"
+          }
+          if ($sig.SignerCertificate.Subject -notmatch 'SignPath Foundation') {
+            throw "unexpected signer: $($sig.SignerCertificate.Subject)"
+          }
+
+          $info = (Get-Item -LiteralPath $signed).VersionInfo
+          if ($info.ProductName -ne 'ClearC') { throw "signed PE ProductName mismatch: $($info.ProductName)" }
+          if ($info.ProductVersion -ne $env:VERSION) { throw "signed PE ProductVersion mismatch: $($info.ProductVersion)" }
+
+          $asset = "ClearC-v$($env:VERSION)-win-x64.exe"
+          $outDir = 'dist/release'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          Copy-Item -LiteralPath $signed -Destination (Join-Path $outDir $asset)
+
+          $hash = (Get-FileHash -LiteralPath (Join-Path $outDir $asset) -Algorithm SHA256).Hash.ToLower()
+          "$hash  $asset" | Set-Content -LiteralPath (Join-Path $outDir 'SHA256SUMS.txt') -Encoding ascii
+          "SIGNED_SHA256=$hash" | Write-Output
+
+      - name: Create release notes
+        shell: pwsh
+        env:
+          SIGNING_REQUEST_URL: ${{ steps.signpath.outputs.signing-request-web-url }}
+          SIGNING_REQUEST_ID: ${{ steps.signpath.outputs.signing-request-id }}
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          @"
+          ClearC v$($env:VERSION)
+
+          - Windows x64 executable (signed): ClearC-v$($env:VERSION)-win-x64.exe
+          - Source commit: $($env:SOURCE_COMMIT)
+          - Signing request: $($env:SIGNING_REQUEST_URL) (ID $($env:SIGNING_REQUEST_ID))
+
+          Verify the signature in PowerShell:
+            Get-AuthenticodeSignature .\ClearC-v$($env:VERSION)-win-x64.exe | Format-List Status, SignerCertificate
+            (Get-Item .\ClearC-v$($env:VERSION)-win-x64.exe).VersionInfo | Select-Object ProductName, ProductVersion
+
+          SHA-256 hashes are attached as SHA256SUMS.txt.
+
+          Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+          See CODE_SIGNING.md for the code signing policy and PRIVACY.md for the privacy policy.
+
+          Note: OV-level signing binds this binary to the public repository and shows
+          "SignPath Foundation" as publisher. Windows SmartScreen may still show a
+          first-download warning until reputation accumulates; this is a platform
+          reputation behavior, not an unsigned build.
+          "@ | Set-Content -LiteralPath release-notes.md -Encoding utf8
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$($env:VERSION)"
+          $asset = "dist/release/ClearC-v$($env:VERSION)-win-x64.exe"
+          $ghArgs = @(
+            'release', 'create', $tag,
+            $asset,
+            'dist/release/SHA256SUMS.txt',
+            '--target', '${{ github.sha }}',
+            '--title', "ClearC $tag",
+            '--notes-file', 'release-notes.md'
+          )
+          if ($env:PRERELEASE -eq 'true') { $ghArgs += '--prerelease' }
+          & gh @ghArgs
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed: $LASTEXITCODE" }

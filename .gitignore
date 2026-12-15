@@ -1,0 +1,30 @@
+# Build outputs
+dist/
+build/ClearCMenu.ps1
+build/AssemblyInfo.generated.cs
+build/ClearCPayload.zip
+build/cmd-stage/
+build/standalone-test/
+*.exe
+!run.cmd
+
+# Local test/report artifacts (never commit real scan data)
+reports/
+logs/
+build/research/
+build/test-output.txt
+build/real-dryrun.txt
+build/menu-smoke.txt
+ClearC-*/
+test-output.txt
+tmp/
+TestResults/
+
+# Editor / OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
