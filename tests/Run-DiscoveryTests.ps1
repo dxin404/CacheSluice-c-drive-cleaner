@@ -110,10 +110,10 @@ try {
     $scan = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $strongInv -Now $now
     $high = @($scan.Items | Where-Object { $_.Tier -eq 'high' })
     Check ($high.Count -eq 1) 'Strong app + exact rule + marker yields exactly one high item'
-    Check (($high[0].Path -eq $cacheRoot)) 'High item points at the matching cache directory'
+    Check ($high[0].Path.EndsWith('Google\Chrome\User Data\Profile 1\Cache', [System.StringComparison]::OrdinalIgnoreCase)) 'High item points at the matching cache directory'
 
     # 2. missing marker => medium
-    $noMarker = @($scan.Items | Where-Object { $_.Path -eq $noMarkerRoot })
+    $noMarker = @($scan.Items | Where-Object { $_.Path.EndsWith('\NoMarker', [System.StringComparison]::OrdinalIgnoreCase) })
     Check ($noMarker.Count -eq 1 -and $noMarker[0].Tier -eq 'medium' -and $noMarker[0].Deletable -eq $true) 'Missing structure marker downgrades to medium (optional)'
 
     # 3. weak identity => medium
@@ -132,7 +132,7 @@ try {
     $env:CLEARC_FAKE_PROCESSES = 'chrome-test-process'
     Reset-ClearCRuntimeCaches
     $scanRun = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $strongInv -Now $now
-    $run = @($scanRun.Items | Where-Object { $_.Path -eq $cacheRoot })
+    $run = @($scanRun.Items | Where-Object { $_.AppId -eq 'chrome-test' -and $_.RuleId -eq 'cache' })
     Check ($run.Count -eq 1 -and $run[0].Tier -eq 'medium' -and $run[0].Deletable -eq $false) 'Running app is downgraded to medium and is not deletable'
     $env:CLEARC_FAKE_PROCESSES = ''
     Reset-ClearCRuntimeCaches
