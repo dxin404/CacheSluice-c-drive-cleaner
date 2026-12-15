@@ -46,6 +46,13 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
           if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
 
+      - name: Run discovery tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "discovery tests failed: $LASTEXITCODE" }
+
       - name: Build executable
         shell: powershell
         run: |

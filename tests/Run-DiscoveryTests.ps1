@@ -1,0 +1,196 @@
+﻿# ClearC discovery tests - synthetic fixture under TEMP; never uses real user caches or real app inventory.
+# Usage (from the project folder):
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
+
+$ErrorActionPreference = 'Stop'
+$scriptRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $scriptRoot 'lib\PathGuard.ps1')
+. (Join-Path $scriptRoot 'lib\Handlers.ps1')
+. (Join-Path $scriptRoot 'lib\Discovery.ps1')
+
+$script:Pass = 0
+$script:Fail = 0
+$script:Failures = New-Object System.Collections.Generic.List[string]
+
+function Check {
+    param([bool]$Condition, [string]$Message)
+    if ($Condition) { $script:Pass++; Write-Output ("PASS  " + $Message) }
+    else { $script:Fail++; [void]$script:Failures.Add($Message); Write-Output ("FAIL  " + $Message) }
+}
+
+function Ensure-Dir { param([string]$Path) [void][System.IO.Directory]::CreateDirectory((ConvertTo-ClearCExtendedPath $Path)) }
+function Write-File { param([string]$Path, [string]$Text = 'x') Ensure-Dir ([System.IO.Path]::GetDirectoryName($Path)); [System.IO.File]::WriteAllText((ConvertTo-ClearCExtendedPath $Path), $Text) }
+function New-FakeApp {
+    param([string]$Name, [string]$Publisher = '', [string]$ExeName = '', [string]$Signer = '', [string]$Source = 'registry')
+    $exe = ''
+    if ($ExeName) { $exe = 'C:\Fixture\Apps\' + $ExeName }
+    return [pscustomobject]@{
+        Name = $Name; Publisher = $Publisher; Version = '1.0'; Source = $Source;
+        ExePath = $exe; ExeName = $ExeName; Signer = $Signer; InstallLocation = '';
+        PackageName = ''; PackageFamilyName = ''
+    }
+}
+
+$fixture = Join-Path $env:TEMP ('ClearCDiscovery-' + [guid]::NewGuid().ToString('N'))
+$saved = @{}
+$envNames = @('LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'USERPROFILE', 'CLEARC_TEST_HARNESS', 'CLEARC_IGNORE_REAL_PROCESSES', 'CLEARC_FAKE_PROCESSES')
+foreach ($n in $envNames) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
+
+try {
+    Ensure-Dir $fixture
+    $env:LOCALAPPDATA = Join-Path $fixture 'Local'
+    $env:APPDATA = Join-Path $fixture 'Roaming'
+    $env:PROGRAMDATA = Join-Path $fixture 'ProgramData'
+    $env:USERPROFILE = Join-Path $fixture 'User'
+    Ensure-Dir $env:LOCALAPPDATA; Ensure-Dir $env:APPDATA; Ensure-Dir $env:PROGRAMDATA; Ensure-Dir $env:USERPROFILE
+    $env:CLEARC_TEST_HARNESS = '1'
+    $env:CLEARC_IGNORE_REAL_PROCESSES = '1'
+    $env:CLEARC_FAKE_PROCESSES = ''
+
+    $ruleFile = Join-Path $fixture 'app-rules.json'
+    $rules = @{
+        schemaVersion = 1; dbVersion = 'test-1'; publishedAt = '2026-12-15'; minEngineVersion = '1.1.0';
+        apps = @(
+            @{
+                id = 'chrome-test'; name = 'Chrome Test'; processNames = @('chrome-test-process');
+                match = @{ exeNames = @('chrome.exe'); signers = @('Google LLC'); registryNames = @('^Chrome Test$'); registryPublishers = @('^Google LLC$'); appxPrefixes = @() };
+                weak = @{ nameKeywords = @('ChromeTestWeak'); exeNames = @('chrome-weak.exe') };
+                cacheRules = @(
+                    @{ id = 'cache'; label = 'Cache'; root = '%LOCALAPPDATA%'; path = 'Google\Chrome\User Data\*\Cache'; markers = @('index'); never = @('Cookies', 'Login Data'); ceiling = 'high'; reviewedAt = '2026-12-15'; expiresAt = '2027-06-30' },
+                    @{ id = 'nocache'; label = 'NoMarker'; root = '%LOCALAPPDATA%'; path = 'Google\Chrome\User Data\*\NoMarker'; markers = @('expected.bin'); never = @(); ceiling = 'high'; reviewedAt = '2026-12-15'; expiresAt = '2027-06-30' }
+                )
+            },
+            @{
+                id = 'weak-app'; name = 'Weak App'; processNames = @('weak-app-process');
+                match = @{ exeNames = @(); signers = @(); registryNames = @('^Not Installed$'); registryPublishers = @(); appxPrefixes = @() };
+                weak = @{ nameKeywords = @('Weak App Name'); exeNames = @() };
+                cacheRules = @(
+                    @{ id = 'weak-cache'; label = 'Weak Cache'; root = '%LOCALAPPDATA%'; path = 'WeakApp\Cache'; markers = @('index'); never = @(); ceiling = 'high'; reviewedAt = '2026-12-15'; expiresAt = '2027-06-30' }
+                )
+            },
+            @{
+                id = 'expired-app'; name = 'Expired App'; processNames = @();
+                match = @{ exeNames = @(); signers = @(); registryNames = @('^Expired App$'); registryPublishers = @('^Expired Publisher$'); appxPrefixes = @() };
+                weak = @{ nameKeywords = @('Expired App'); exeNames = @() };
+                cacheRules = @(
+                    @{ id = 'expired-cache'; label = 'Expired Cache'; root = '%LOCALAPPDATA%'; path = 'ExpiredApp\Cache'; markers = @('index'); never = @(); ceiling = 'high'; reviewedAt = '2020-01-01'; expiresAt = '2020-01-02' }
+                )
+            }
+        )
+    }
+    [System.IO.File]::WriteAllText($ruleFile, ($rules | ConvertTo-Json -Depth 12), (New-Object System.Text.UTF8Encoding($false)))
+
+    $strongInv = @(
+        (New-FakeApp -Name 'Chrome Test' -Publisher 'Google LLC' -ExeName 'chrome.exe' -Signer 'CN=Google LLC')
+    )
+    $weakInv = @(
+        (New-FakeApp -Name 'Weak App Name' -Publisher 'Other' -Source 'shortcut')
+    )
+    $expiredInv = @(
+        (New-FakeApp -Name 'Expired App' -Publisher 'Expired Publisher')
+    )
+
+    $cacheRoot = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data\Profile 1\Cache'
+    $noMarkerRoot = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data\Profile 1\NoMarker'
+    Write-File (Join-Path $cacheRoot 'index') 'cache-index'
+    Write-File (Join-Path $cacheRoot 'data_1') ('x' * 4096)
+    Write-File (Join-Path $cacheRoot 'Cookies') 'do-not-delete'
+    Ensure-Dir $noMarkerRoot
+    Write-File (Join-Path $noMarkerRoot 'other.dat') 'x'
+    $weakRoot = Join-Path $env:LOCALAPPDATA 'WeakApp\Cache'
+    Write-File (Join-Path $weakRoot 'index') 'weak-index'
+    Write-File (Join-Path $weakRoot 'data_0') ('w' * 2048)
+    $expiredRoot = Join-Path $env:LOCALAPPDATA 'ExpiredApp\Cache'
+    Write-File (Join-Path $expiredRoot 'index') 'expired-index'
+    Write-File (Join-Path $expiredRoot 'data_0') 'expired'
+
+    $now = [datetime]'2026-12-15'
+
+    # 1. strong + marker => high
+    $scan = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $strongInv -Now $now
+    $high = @($scan.Items | Where-Object { $_.Tier -eq 'high' })
+    Check ($high.Count -eq 1) 'Strong app + exact rule + marker yields exactly one high item'
+    Check (($high[0].Path -eq $cacheRoot)) 'High item points at the matching cache directory'
+
+    # 2. missing marker => medium
+    $noMarker = @($scan.Items | Where-Object { $_.Path -eq $noMarkerRoot })
+    Check ($noMarker.Count -eq 1 -and $noMarker[0].Tier -eq 'medium' -and $noMarker[0].Deletable -eq $true) 'Missing structure marker downgrades to medium (optional)'
+
+    # 3. weak identity => medium
+    $scanWeak = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $weakInv -Now $now
+    $weak = @($scanWeak.Items | Where-Object { $_.AppId -eq 'weak-app' })
+    Check ($weak.Count -eq 1 -and $weak[0].Tier -eq 'medium' -and $weak[0].Deletable -eq $true) 'Weak identity yields medium'
+    Check ($weak[0].Reason -like '*身份*') 'Weak identity has an explanatory reason'
+
+    # 4. expired rule => medium
+    $scanExp = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $expiredInv -Now $now
+    $exp = @($scanExp.Items | Where-Object { $_.AppId -eq 'expired-app' })
+    Check ($exp.Count -eq 1 -and $exp[0].Tier -eq 'medium' -and $exp[0].Expired -eq $true) 'Expired high rule is capped at medium'
+    Check ($exp[0].Reason -like '*过期*') 'Expired rule has an explanatory reason'
+
+    # 5. running app => not high, not deletable
+    $env:CLEARC_FAKE_PROCESSES = 'chrome-test-process'
+    Reset-ClearCRuntimeCaches
+    $scanRun = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $strongInv -Now $now
+    $run = @($scanRun.Items | Where-Object { $_.Path -eq $cacheRoot })
+    Check ($run.Count -eq 1 -and $run[0].Tier -eq 'medium' -and $run[0].Deletable -eq $false) 'Running app is downgraded to medium and is not deletable'
+    $env:CLEARC_FAKE_PROCESSES = ''
+    Reset-ClearCRuntimeCaches
+
+    # 6. low / unknown inventories are counted and never become candidates
+    $unknownInv = @((New-FakeApp -Name 'My Own Tool' -Publisher 'Me' -ExeName 'mytool.exe'))
+    $scanUnknown = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $unknownInv -Now $now
+    Check (@($scanUnknown.Items | Where-Object { $_.Tier -eq 'high' }).Count -eq 0) 'Unknown app yields no high-confidence candidates'
+    Check (@($scanUnknown.Items | Where-Object { $_.Tier -ne 'medium' }).Count -eq 0) 'Leftover rule paths without app identity are medium at most'
+    Check ($scanUnknown.Stats.IgnoredLowApps -ge 1) 'Unknown app is counted as ignored low-confidence app'
+
+    # 7. read-only scan does not delete anything
+    Check (Test-Path -LiteralPath (Join-Path $cacheRoot 'index')) 'Read-only scan leaves cache files intact'
+    Check (Test-Path -LiteralPath (Join-Path $cacheRoot 'Cookies')) 'Read-only scan leaves Cookies intact'
+
+    # 8. explicit delete: only selected high, never rules respected
+    $sel = Join-Path $fixture 'selection.json'
+    @{ keys = @($high[0].Key) } | ConvertTo-Json | Set-Content -LiteralPath $sel -Encoding UTF8
+    $res = Invoke-ClearCCacheDelete -RuleFile $ruleFile -Inventory $strongInv -Now $now -SelectionFile $sel -Apply
+    Check ($res.Ok -eq $true -and $res.Applied -eq $true -and $res.DeletedFiles -ge 1) 'Explicit selection deletes selected high cache files'
+    Check (-not (Test-Path -LiteralPath (Join-Path $cacheRoot 'data_1'))) 'Selected cache data file is removed'
+    Check (Test-Path -LiteralPath (Join-Path $cacheRoot 'Cookies')) 'Never-list file Cookies is preserved'
+    Check (Test-Path -LiteralPath (Join-Path $weakRoot 'index')) 'Unselected weak cache is not touched'
+    Check (Test-Path -LiteralPath (Join-Path $noMarkerRoot 'other.dat')) 'Unselected medium cache is not touched'
+
+    # 9. deleting a non-deletable/running candidate is refused
+    $env:CLEARC_FAKE_PROCESSES = 'chrome-test-process'
+    Reset-ClearCRuntimeCaches
+    $resRun = Invoke-ClearCCacheDelete -RuleFile $ruleFile -Inventory $strongInv -Now $now -Keys @($high[0].Key) -Apply
+    Check (@($resRun.Items | Where-Object { $_.Status -eq 'skipped-not-deletable' -or $_.Status -eq 'skipped-not-found' }).Count -eq 1) 'Running/unsafe selection is skipped on delete'
+    $env:CLEARC_FAKE_PROCESSES = ''
+    Reset-ClearCRuntimeCaches
+
+    # 10. rule path validation rejects traversal and drive-absolute paths
+    $badRules = @{ schemaVersion = 1; apps = @(@{ id = 'bad'; name = 'Bad'; match = @{}; cacheRules = @(@{ id = 'bad-rule'; label = 'Bad'; root = '%LOCALAPPDATA%'; path = '..\User Data'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-15'; expiresAt = '2027-06-30' }) }) }
+    $badFile = Join-Path $fixture 'bad-rules.json'
+    [System.IO.File]::WriteAllText($badFile, ($badRules | ConvertTo-Json -Depth 12), (New-Object System.Text.UTF8Encoding($false)))
+    $threw = $false
+    try { [void](Get-ClearCAppRuleDb -RuleFile $badFile) } catch { $threw = $true }
+    Check $threw 'Rule DB rejects .. traversal in cache path'
+
+    # 11. no user/host identity in scan output
+    $json = $scan | ConvertTo-Json -Depth 12
+    Check (($json.IndexOf($env:USERPROFILE, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) -and ($json.IndexOf($env:COMPUTERNAME, [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) 'Scan JSON does not contain USERPROFILE or COMPUTERNAME'
+} finally {
+    try { if ([System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $fixture))) { [System.IO.Directory]::Delete((ConvertTo-ClearCExtendedPath $fixture), $true) } } catch { }
+    foreach ($n in $envNames) {
+        if ($null -eq $saved[$n]) { [Environment]::SetEnvironmentVariable($n, $null, 'Process') }
+        else { [Environment]::SetEnvironmentVariable($n, [string]$saved[$n], 'Process') }
+    }
+    Reset-ClearCRuntimeCaches
+}
+
+Write-Output ''
+Write-Output ("RESULT: PASS=$($script:Pass) FAIL=$($script:Fail)")
+if ($script:Fail -gt 0) {
+    Write-Output 'Failures:'
+    foreach ($f in $script:Failures) { Write-Output (" - " + $f) }
+    exit 1
+}
+exit 0

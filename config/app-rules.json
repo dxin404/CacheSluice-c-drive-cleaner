@@ -1,0 +1,515 @@
+{
+  "schemaVersion": 1,
+  "dbVersion": "2026.12.15.1",
+  "publishedAt": "2026-12-15",
+  "minEngineVersion": "1.1.0",
+  "apps": [
+    {
+      "id": "google-chrome",
+      "name": "Google Chrome",
+      "processNames": [ "chrome" ],
+      "match": {
+        "exeNames": [ "chrome.exe" ],
+        "signers": [ "Google LLC" ],
+        "registryNames": [ "^Google Chrome$" ],
+        "registryPublishers": [ "^Google LLC$" ],
+        "appxPrefixes": []
+      },
+      "weak": {
+        "nameKeywords": [ "Google Chrome", "Chrome" ],
+        "exeNames": [ "chrome.exe" ]
+      },
+      "cacheRules": [
+        {
+          "id": "profile-cache",
+          "label": "浏览器缓存 (Cache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Google\\Chrome\\User Data\\*\\Cache",
+          "markers": [ "index" ],
+          "never": [ "Cookies", "Login Data", "History", "Local Storage", "IndexedDB" ],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "profile-code-cache",
+          "label": "代码缓存 (Code Cache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Google\\Chrome\\User Data\\*\\Code Cache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "profile-gpu-cache",
+          "label": "GPU 缓存 (GPUCache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Google\\Chrome\\User Data\\*\\GPUCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "profile-dawn-cache",
+          "label": "图形缓存 (DawnCache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Google\\Chrome\\User Data\\*\\DawnCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "profile-shader-cache",
+          "label": "着色器缓存 (GrShaderCache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Google\\Chrome\\User Data\\*\\GrShaderCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        }
+      ]
+    },
+    {
+      "id": "microsoft-edge",
+      "name": "Microsoft Edge",
+      "processNames": [ "msedge" ],
+      "match": {
+        "exeNames": [ "msedge.exe" ],
+        "signers": [ "Microsoft Corporation" ],
+        "registryNames": [ "^Microsoft Edge$" ],
+        "registryPublishers": [ "^Microsoft Corporation$" ],
+        "appxPrefixes": []
+      },
+      "weak": {
+        "nameKeywords": [ "Microsoft Edge" ],
+        "exeNames": [ "msedge.exe" ]
+      },
+      "cacheRules": [
+        {
+          "id": "profile-cache",
+          "label": "浏览器缓存 (Cache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Microsoft\\Edge\\User Data\\*\\Cache",
+          "markers": [ "index" ],
+          "never": [ "Cookies", "Login Data", "History", "Local Storage", "IndexedDB" ],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "profile-code-cache",
+          "label": "代码缓存 (Code Cache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Microsoft\\Edge\\User Data\\*\\Code Cache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "profile-gpu-cache",
+          "label": "GPU 缓存 (GPUCache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Microsoft\\Edge\\User Data\\*\\GPUCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "profile-dawn-cache",
+          "label": "图形缓存 (DawnCache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Microsoft\\Edge\\User Data\\*\\DawnCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "profile-shader-cache",
+          "label": "着色器缓存 (GrShaderCache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Microsoft\\Edge\\User Data\\*\\GrShaderCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        }
+      ]
+    },
+    {
+      "id": "mozilla-firefox",
+      "name": "Mozilla Firefox",
+      "processNames": [ "firefox" ],
+      "match": {
+        "exeNames": [ "firefox.exe" ],
+        "signers": [ "Mozilla Corporation" ],
+        "registryNames": [ "^Mozilla Firefox" ],
+        "registryPublishers": [ "^Mozilla" ],
+        "appxPrefixes": []
+      },
+      "weak": {
+        "nameKeywords": [ "Firefox" ],
+        "exeNames": [ "firefox.exe" ]
+      },
+      "cacheRules": [
+        {
+          "id": "profile-cache2",
+          "label": "浏览器缓存 (cache2)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Mozilla\\Firefox\\Profiles\\*\\cache2",
+          "markers": [ "entries" ],
+          "never": [ "cookies.sqlite", "logins.json", "places.sqlite", "key4.db" ],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "profile-startup-cache",
+          "label": "启动缓存 (startupCache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Mozilla\\Firefox\\Profiles\\*\\startupCache",
+          "markers": [],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        }
+      ]
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "processNames": [ "Discord" ],
+      "match": {
+        "exeNames": [ "Discord.exe" ],
+        "signers": [ "Discord Inc." ],
+        "registryNames": [ "^Discord$" ],
+        "registryPublishers": [ "^Discord Inc\\.?$" ],
+        "appxPrefixes": []
+      },
+      "weak": {
+        "nameKeywords": [ "Discord" ],
+        "exeNames": [ "Discord.exe" ]
+      },
+      "cacheRules": [
+        {
+          "id": "cache",
+          "label": "应用缓存 (Cache)",
+          "root": "%APPDATA%",
+          "path": "discord\\Cache",
+          "markers": [ "index" ],
+          "never": [ "Cookies", "Local Storage", "IndexedDB" ],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "code-cache",
+          "label": "代码缓存 (Code Cache)",
+          "root": "%APPDATA%",
+          "path": "discord\\Code Cache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "gpu-cache",
+          "label": "GPU 缓存 (GPUCache)",
+          "root": "%APPDATA%",
+          "path": "discord\\GPUCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "dawn-cache",
+          "label": "图形缓存 (DawnCache)",
+          "root": "%APPDATA%",
+          "path": "discord\\DawnCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "shader-cache",
+          "label": "着色器缓存 (ShaderCache)",
+          "root": "%APPDATA%",
+          "path": "discord\\ShaderCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        }
+      ]
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "processNames": [ "slack" ],
+      "match": {
+        "exeNames": [ "slack.exe" ],
+        "signers": [ "Slack Technologies" ],
+        "registryNames": [ "^Slack$" ],
+        "registryPublishers": [ "^Slack Technologies" ],
+        "appxPrefixes": []
+      },
+      "weak": {
+        "nameKeywords": [ "Slack" ],
+        "exeNames": [ "slack.exe" ]
+      },
+      "cacheRules": [
+        {
+          "id": "cache",
+          "label": "应用缓存 (Cache)",
+          "root": "%APPDATA%",
+          "path": "Slack\\Cache",
+          "markers": [ "index" ],
+          "never": [ "Cookies", "Local Storage", "IndexedDB" ],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "code-cache",
+          "label": "代码缓存 (Code Cache)",
+          "root": "%APPDATA%",
+          "path": "Slack\\Code Cache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "gpu-cache",
+          "label": "GPU 缓存 (GPUCache)",
+          "root": "%APPDATA%",
+          "path": "Slack\\GPUCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "dawn-cache",
+          "label": "图形缓存 (DawnCache)",
+          "root": "%APPDATA%",
+          "path": "Slack\\DawnCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "shader-cache",
+          "label": "着色器缓存 (ShaderCache)",
+          "root": "%APPDATA%",
+          "path": "Slack\\ShaderCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        }
+      ]
+    },
+    {
+      "id": "vscode",
+      "name": "Visual Studio Code",
+      "processNames": [ "Code" ],
+      "match": {
+        "exeNames": [ "Code.exe" ],
+        "signers": [ "Microsoft Corporation" ],
+        "registryNames": [ "^Microsoft Visual Studio Code" ],
+        "registryPublishers": [ "^Microsoft Corporation$" ],
+        "appxPrefixes": []
+      },
+      "weak": {
+        "nameKeywords": [ "Visual Studio Code" ],
+        "exeNames": [ "Code.exe" ]
+      },
+      "cacheRules": [
+        {
+          "id": "cache",
+          "label": "应用缓存 (Cache)",
+          "root": "%APPDATA%",
+          "path": "Code\\Cache",
+          "markers": [ "index" ],
+          "never": [ "Cookies", "Local Storage", "IndexedDB" ],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "code-cache",
+          "label": "代码缓存 (Code Cache)",
+          "root": "%APPDATA%",
+          "path": "Code\\Code Cache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "gpu-cache",
+          "label": "GPU 缓存 (GPUCache)",
+          "root": "%APPDATA%",
+          "path": "Code\\GPUCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "dawn-cache",
+          "label": "图形缓存 (DawnCache)",
+          "root": "%APPDATA%",
+          "path": "Code\\DawnCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "cached-data",
+          "label": "旧缓存数据 (CachedData)",
+          "root": "%APPDATA%",
+          "path": "Code\\CachedData",
+          "markers": [],
+          "never": [ "User", "User\\settings.json" ],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        }
+      ]
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "processNames": [ "steam" ],
+      "match": {
+        "exeNames": [ "steam.exe" ],
+        "signers": [ "Valve Corporation" ],
+        "registryNames": [ "^Steam$" ],
+        "registryPublishers": [ "^Valve Corporation$" ],
+        "appxPrefixes": []
+      },
+      "weak": {
+        "nameKeywords": [ "Steam" ],
+        "exeNames": [ "steam.exe" ]
+      },
+      "cacheRules": [
+        {
+          "id": "htmlcache",
+          "label": "Steam 网页缓存 (htmlcache)",
+          "root": "%LOCALAPPDATA%",
+          "path": "Steam\\htmlcache",
+          "markers": [],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "httpcache",
+          "label": "Steam HTTP 缓存",
+          "root": "%LOCALAPPDATA%",
+          "path": "Steam\\appcache\\httpcache",
+          "markers": [],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        }
+      ]
+    },
+    {
+      "id": "microsoft-teams",
+      "name": "Microsoft Teams (classic)",
+      "processNames": [ "Teams" ],
+      "match": {
+        "exeNames": [ "Teams.exe" ],
+        "signers": [ "Microsoft Corporation" ],
+        "registryNames": [ "^Microsoft Teams$" ],
+        "registryPublishers": [ "^Microsoft Corporation$" ],
+        "appxPrefixes": []
+      },
+      "weak": {
+        "nameKeywords": [ "Microsoft Teams" ],
+        "exeNames": [ "Teams.exe" ]
+      },
+      "cacheRules": [
+        {
+          "id": "cache",
+          "label": "应用缓存 (Cache)",
+          "root": "%APPDATA%",
+          "path": "Microsoft\\Teams\\Cache",
+          "markers": [ "index" ],
+          "never": [ "Cookies", "Local Storage", "IndexedDB" ],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "code-cache",
+          "label": "代码缓存 (Code Cache)",
+          "root": "%APPDATA%",
+          "path": "Microsoft\\Teams\\Code Cache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "gpu-cache",
+          "label": "GPU 缓存 (GPUCache)",
+          "root": "%APPDATA%",
+          "path": "Microsoft\\Teams\\GPUCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        },
+        {
+          "id": "dawn-cache",
+          "label": "图形缓存 (DawnCache)",
+          "root": "%APPDATA%",
+          "path": "Microsoft\\Teams\\DawnCache",
+          "markers": [ "index" ],
+          "never": [],
+          "ceiling": "high",
+          "reviewedAt": "2026-12-15",
+          "expiresAt": "2027-06-30"
+        }
+      ]
+    }
+  ]
+}

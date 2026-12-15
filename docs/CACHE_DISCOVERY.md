@@ -1,0 +1,75 @@
+# Software cache discovery (GUI prototype, v1.1.0-dev)
+
+Status: **experimental prototype on the `feature/cache-discovery` branch**. It is not part of the v1.0.0 Store package (which is in certification) and is not published as a Store update yet.
+
+## Goal
+
+Move ClearC beyond a fixed list of app paths: inventory installed software, find cache candidates using a versioned rule library, show them in a dark three-column GUI, and delete only after the user explicitly allows it.
+
+## What the prototype does
+
+1. **Software inventory (read-only)**
+   - Registry uninstall entries: HKLM 64-bit, HKLM WOW6432Node, HKCU.
+   - AppX/MSIX package metadata (`Get-AppxPackage`, list only; no AppX cache rules yet).
+   - Start Menu `.lnk` shortcuts (target executable only).
+   - Signer metadata (`Get-AuthenticodeSignature`) is read only for executables named in the rule library.
+   - Install directories are **not** searched for arbitrary executables; only rule-known exe names at the install root are checked for registry entries without an exe icon.
+2. **Rule-directed cache discovery**
+   - Rule root tokens are restricted to `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%` (C: drive only, via the existing path guard).
+   - A path pattern is expanded segment by segment; only `*` wildcards in the pattern are enumerated, with a per-rule cap (64 directories).
+   - **No full-drive scan, no recursive scan of user directory roots, no project/Documents/Desktop scanning, no reparse-point traversal.**
+   - Each candidate directory is checked against `PathGuard` and existing protected paths.
+3. **Confidence**
+   - **High**: strong app identity + reviewed exact rule + rule not expired + markers (when the rule declares them) + not running + safe path. High items are selected by default, but still require a confirmation dialog before deletion.
+   - **Medium**: weak identity, no installed-app match (leftover cache), missing structure marker, expired rule, rule ceiling medium, or running app. Medium is optional and unchecked by default. Running items are disabled.
+   - **Low**: unknown apps, no matching rule, self-written/portable/nonstandard apps. Not shown and not prompted; only counted in the summary.
+4. **Deletion**
+   - The GUI sends only candidate keys. The backend re-runs discovery, verifies the key/tier/safety/running state and re-checks the path before deleting.
+   - Deletion uses the existing `Invoke-ClearCDirContents` with each rule's `never` list; e.g. Chrome/Edge `Cookies`, `Login Data`, `History`, `Local Storage`, `IndexedDB` are never deleted.
+   - No automatic deletion. No admin elevation; no process termination.
+
+## Current rule library
+
+`config/app-rules.json` — schemaVersion 1, dbVersion `2026.12.15.1`, published 2026-12-15.
+
+- 8 app families: Google Chrome, Microsoft Edge, Mozilla Firefox, Discord, Slack, Visual Studio Code, Steam, Microsoft Teams (classic).
+- 33 cache rules.
+- Each rule carries `root`, `path`, `markers`, `never`, `ceiling`, `reviewedAt`, `expiresAt`.
+- **The seed rules have only been exercised against synthetic fixtures, not every app/version.** Real-machine spot checks on this development machine found Steam `htmlcache` and Edge profile caches; other rules must be validated before relying on them. High-confidence items always require user confirmation.
+
+## GUI
+
+Built as a separate WinForms executable so the v1.0.0 console/Store package is untouched:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
+# dist\ClearC.Gui.exe
+```
+
+Layout follows the requested Steamcommunity 302 reference: dark maroon theme, custom title bar, left sidebar (logo, app name, navigation), middle grouped cache cards with checkboxes and tier badges, right control/summary/safety cards.
+
+Current prototype limitations:
+
+- No online rule-library update yet; updates, signatures and rollback are designed but not implemented. The GUI is offline and makes no network calls.
+- No generic fallback scan for unknown apps; no AppX cache rules; C: drive only.
+- Only high/medium indexed rules; `低` is a count only.
+- No logging to disk; last cleanup summary is kept in memory only for the “清理日志” dialog.
+- GUI is unsigned for local development; a future Store release needs a new MSIX, Store re-signing and re-certification.
+- Launching a locally built unsigned exe may show Windows' “打开文件 - 安全警告”; this is the same unsigned-binary issue as the existing portable release.
+
+## Verification
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
+```
+
+Discovery tests use a synthetic fixture under `%TEMP%`; they never touch real user caches. They cover high/medium/low tiers, markers, expiry, running apps, never-list preservation, explicit selection deletion and rule path traversal rejection.
+
+## Next steps
+
+1. Add more app families with fixtures and verify against real installs; add generic bounded fallback for unknown-cache discovery only if false positives stay acceptable.
+2. Implement signed rule-library updates (default on with clear notice + opt-out), per-rule expiry downgrade, rollback and schema validation; no user data upload.
+3. Add a locale/Chinese-aware rule field and Store listing updates for the new version.
+4. Decide whether the GUI replaces the console for Store distribution (needs `runFullTrust`, new MSIX and certification).

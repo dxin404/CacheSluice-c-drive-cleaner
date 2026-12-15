@@ -1,6 +1,7 @@
 # Build outputs
 dist/
 build/ClearCMenu.ps1
+build/ClearCGui.ps1
 build/AssemblyInfo.generated.cs
 build/ClearCPayload.zip
 build/cmd-stage/

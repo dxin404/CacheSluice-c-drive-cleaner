@@ -23,12 +23,29 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
           if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
 
+      - name: Run discovery test suite
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "discovery tests failed: $LASTEXITCODE" }
+
       - name: Build executable (unsigned)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.0.0
           if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+
+      - name: Build GUI prototype (unsigned, experimental)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
+          if ($LASTEXITCODE -ne 0) { throw "GUI build failed: $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath 'dist\ClearC.Gui.exe')) { throw 'missing dist\ClearC.Gui.exe' }
+          $guiInfo = (Get-Item -LiteralPath 'dist\ClearC.Gui.exe').VersionInfo
+          if ($guiInfo.ProductName -ne 'ClearC') { throw "unexpected GUI ProductName: $($guiInfo.ProductName)" }
 
       - name: Verify PE metadata and hash
         shell: powershell
