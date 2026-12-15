@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   ClearC - safe, auditable C: drive cache cleaner with zero external subprocesses.
 

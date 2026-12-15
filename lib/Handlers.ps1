@@ -1,4 +1,4 @@
-# ClearC - target handlers and file operations.
+﻿# ClearC - target handlers and file operations.
 # Pure in-process PowerShell/.NET. This file never invokes external executables.
 
 Set-StrictMode -Version 2.0

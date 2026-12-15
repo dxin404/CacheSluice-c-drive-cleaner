@@ -1,4 +1,4 @@
-# ClearC - CLI engine, rules, reporting and audit.
+﻿# ClearC - CLI engine, rules, reporting and audit.
 # Pure in-process PowerShell/.NET. No external executables, no dynamic compilation, no self-elevation.
 
 Set-StrictMode -Version 2.0

@@ -1,4 +1,4 @@
-# Interactive menu appended to the combined ClearC script.
+﻿# Interactive menu appended to the combined ClearC script.
 # Only keys 1/2/3/4 are accepted. No confirmation prompts, no Enter needed, no mouse.
 
 $script:MenuReportDir = Join-Path $ScriptRoot 'reports'
