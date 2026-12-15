@@ -72,7 +72,7 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
           if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
 
-      - name: Build unsigned ClearC.exe
+      - name: Build unsigned CacheSluice.exe
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -80,20 +80,20 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version $env:VERSION
           if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
-          if (-not (Test-Path -LiteralPath 'dist\ClearC.exe')) { throw 'build did not produce dist\ClearC.exe' }
+          if (-not (Test-Path -LiteralPath 'dist\CacheSluice.exe')) { throw 'build did not produce dist\CacheSluice.exe' }
 
-          $info = (Get-Item -LiteralPath 'dist\ClearC.exe').VersionInfo
-          if ($info.ProductName -ne 'ClearC') { throw "PE ProductName is '$($info.ProductName)', expected 'ClearC'" }
+          $info = (Get-Item -LiteralPath 'dist\CacheSluice.exe').VersionInfo
+          if ($info.ProductName -ne 'CacheSluice') { throw "PE ProductName is '$($info.ProductName)', expected 'CacheSluice'" }
           if ($info.ProductVersion -ne $env:VERSION) { throw "PE ProductVersion is '$($info.ProductVersion)', expected '$($env:VERSION)'" }
 
-          $hash = (Get-FileHash -LiteralPath 'dist\ClearC.exe' -Algorithm SHA256).Hash.ToLower()
-          "UNSIGNED_SHA256=$hash  ClearC.exe" | Tee-Object -FilePath 'dist\unsigned.sha256'
+          $hash = (Get-FileHash -LiteralPath 'dist\CacheSluice.exe' -Algorithm SHA256).Hash.ToLower()
+          "UNSIGNED_SHA256=$hash  CacheSluice.exe" | Tee-Object -FilePath 'dist\unsigned.sha256'
 
       - name: Upload unsigned artifact for SignPath
         id: upload-unsigned
         uses: actions/upload-artifact@v7
         with:
-          path: dist/ClearC.exe
+          path: dist/CacheSluice.exe
           archive: false
           if-no-files-found: error
           retention-days: 1
@@ -118,7 +118,7 @@ jobs:
       - name: Verify signature and stage release assets
         shell: pwsh
         run: |
-          $signed = 'dist/signed/ClearC.exe'
+          $signed = 'dist/signed/CacheSluice.exe'
           if (-not (Test-Path -LiteralPath $signed)) { throw "signed exe not found at $signed" }
 
           $sig = Get-AuthenticodeSignature -LiteralPath $signed
@@ -133,10 +133,10 @@ jobs:
           }
 
           $info = (Get-Item -LiteralPath $signed).VersionInfo
-          if ($info.ProductName -ne 'ClearC') { throw "signed PE ProductName mismatch: $($info.ProductName)" }
+          if ($info.ProductName -ne 'CacheSluice') { throw "signed PE ProductName mismatch: $($info.ProductName)" }
           if ($info.ProductVersion -ne $env:VERSION) { throw "signed PE ProductVersion mismatch: $($info.ProductVersion)" }
 
-          $asset = "ClearC-v$($env:VERSION)-win-x64.exe"
+          $asset = "CacheSluice-v$($env:VERSION)-win-x64.exe"
           $outDir = 'dist/release'
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           Copy-Item -LiteralPath $signed -Destination (Join-Path $outDir $asset)
@@ -153,15 +153,15 @@ jobs:
           SOURCE_COMMIT: ${{ github.sha }}
         run: |
           @"
-          ClearC v$($env:VERSION)
+          CacheSluice v$($env:VERSION)
 
-          - Windows x64 executable (signed): ClearC-v$($env:VERSION)-win-x64.exe
+          - Windows x64 executable (signed): CacheSluice-v$($env:VERSION)-win-x64.exe
           - Source commit: $($env:SOURCE_COMMIT)
           - Signing request: $($env:SIGNING_REQUEST_URL) (ID $($env:SIGNING_REQUEST_ID))
 
           Verify the signature in PowerShell:
-            Get-AuthenticodeSignature .\ClearC-v$($env:VERSION)-win-x64.exe | Format-List Status, SignerCertificate
-            (Get-Item .\ClearC-v$($env:VERSION)-win-x64.exe).VersionInfo | Select-Object ProductName, ProductVersion
+            Get-AuthenticodeSignature .\CacheSluice-v$($env:VERSION)-win-x64.exe | Format-List Status, SignerCertificate
+            (Get-Item .\CacheSluice-v$($env:VERSION)-win-x64.exe).VersionInfo | Select-Object ProductName, ProductVersion
 
           SHA-256 hashes are attached as SHA256SUMS.txt.
 
@@ -180,13 +180,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v$($env:VERSION)"
-          $asset = "dist/release/ClearC-v$($env:VERSION)-win-x64.exe"
+          $asset = "dist/release/CacheSluice-v$($env:VERSION)-win-x64.exe"
           $ghArgs = @(
             'release', 'create', $tag,
             $asset,
             'dist/release/SHA256SUMS.txt',
             '--target', '${{ github.sha }}',
-            '--title', "ClearC $tag",
+            '--title', "CacheSluice $tag",
             '--notes-file', 'release-notes.md'
           )
           if ($env:PRERELEASE -eq 'true') { $ghArgs += '--prerelease' }

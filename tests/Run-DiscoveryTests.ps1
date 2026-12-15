@@ -1,4 +1,4 @@
-﻿# ClearC discovery tests - synthetic fixture under TEMP; never uses real user caches or real app inventory.
+﻿# CacheSluice discovery tests - synthetic fixture under TEMP; never uses real user caches or real app inventory.
 # Usage (from the project folder):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
 
@@ -18,8 +18,8 @@ function Check {
     else { $script:Fail++; [void]$script:Failures.Add($Message); Write-Output ("FAIL  " + $Message) }
 }
 
-function Ensure-Dir { param([string]$Path) [void][System.IO.Directory]::CreateDirectory((ConvertTo-ClearCExtendedPath $Path)) }
-function Write-File { param([string]$Path, [string]$Text = 'x') Ensure-Dir ([System.IO.Path]::GetDirectoryName($Path)); [System.IO.File]::WriteAllText((ConvertTo-ClearCExtendedPath $Path), $Text) }
+function Ensure-Dir { param([string]$Path) [void][System.IO.Directory]::CreateDirectory((ConvertTo-CacheSluiceExtendedPath $Path)) }
+function Write-File { param([string]$Path, [string]$Text = 'x') Ensure-Dir ([System.IO.Path]::GetDirectoryName($Path)); [System.IO.File]::WriteAllText((ConvertTo-CacheSluiceExtendedPath $Path), $Text) }
 function New-FakeApp {
     param([string]$Name, [string]$Publisher = '', [string]$ExeName = '', [string]$Signer = '', [string]$Source = 'registry')
     $exe = ''
@@ -31,9 +31,9 @@ function New-FakeApp {
     }
 }
 
-$fixture = Join-Path $env:TEMP ('ClearCDiscovery-' + [guid]::NewGuid().ToString('N'))
+$fixture = Join-Path $env:TEMP ('CacheSluiceDiscovery-' + [guid]::NewGuid().ToString('N'))
 $saved = @{}
-$envNames = @('LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'USERPROFILE', 'CLEARC_TEST_HARNESS', 'CLEARC_IGNORE_REAL_PROCESSES', 'CLEARC_FAKE_PROCESSES')
+$envNames = @('LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'USERPROFILE', 'CACHESLUICE_TEST_HARNESS', 'CACHESLUICE_IGNORE_REAL_PROCESSES', 'CACHESLUICE_FAKE_PROCESSES')
 foreach ($n in $envNames) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
 
 try {
@@ -43,9 +43,9 @@ try {
     $env:PROGRAMDATA = Join-Path $fixture 'ProgramData'
     $env:USERPROFILE = Join-Path $fixture 'User'
     Ensure-Dir $env:LOCALAPPDATA; Ensure-Dir $env:APPDATA; Ensure-Dir $env:PROGRAMDATA; Ensure-Dir $env:USERPROFILE
-    $env:CLEARC_TEST_HARNESS = '1'
-    $env:CLEARC_IGNORE_REAL_PROCESSES = '1'
-    $env:CLEARC_FAKE_PROCESSES = ''
+    $env:CACHESLUICE_TEST_HARNESS = '1'
+    $env:CACHESLUICE_IGNORE_REAL_PROCESSES = '1'
+    $env:CACHESLUICE_FAKE_PROCESSES = ''
 
     $ruleFile = Join-Path $fixture 'app-rules.json'
     $rules = @{
@@ -107,7 +107,7 @@ try {
     $now = [datetime]'2026-12-15'
 
     # 1. strong + marker => high
-    $scan = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $strongInv -Now $now
+    $scan = Get-CacheSluiceCacheScan -RuleFile $ruleFile -Inventory $strongInv -Now $now
     $high = @($scan.Items | Where-Object { $_.Tier -eq 'high' })
     Check ($high.Count -eq 1) 'Strong app + exact rule + marker yields exactly one high item'
     Check ($high[0].Path.EndsWith('Google\Chrome\User Data\Profile 1\Cache', [System.StringComparison]::OrdinalIgnoreCase)) 'High item points at the matching cache directory'
@@ -117,29 +117,29 @@ try {
     Check ($noMarker.Count -eq 1 -and $noMarker[0].Tier -eq 'medium' -and $noMarker[0].Deletable -eq $true) 'Missing structure marker downgrades to medium (optional)'
 
     # 3. weak identity => medium
-    $scanWeak = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $weakInv -Now $now
+    $scanWeak = Get-CacheSluiceCacheScan -RuleFile $ruleFile -Inventory $weakInv -Now $now
     $weak = @($scanWeak.Items | Where-Object { $_.AppId -eq 'weak-app' })
     Check ($weak.Count -eq 1 -and $weak[0].Tier -eq 'medium' -and $weak[0].Deletable -eq $true) 'Weak identity yields medium'
     Check ($weak[0].Reason -like '*身份*') 'Weak identity has an explanatory reason'
 
     # 4. expired rule => medium
-    $scanExp = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $expiredInv -Now $now
+    $scanExp = Get-CacheSluiceCacheScan -RuleFile $ruleFile -Inventory $expiredInv -Now $now
     $exp = @($scanExp.Items | Where-Object { $_.AppId -eq 'expired-app' })
     Check ($exp.Count -eq 1 -and $exp[0].Tier -eq 'medium' -and $exp[0].Expired -eq $true) 'Expired high rule is capped at medium'
     Check ($exp[0].Reason -like '*过期*') 'Expired rule has an explanatory reason'
 
     # 5. running app => not high, not deletable
-    $env:CLEARC_FAKE_PROCESSES = 'chrome-test-process'
-    Reset-ClearCRuntimeCaches
-    $scanRun = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $strongInv -Now $now
+    $env:CACHESLUICE_FAKE_PROCESSES = 'chrome-test-process'
+    Reset-CacheSluiceRuntimeCaches
+    $scanRun = Get-CacheSluiceCacheScan -RuleFile $ruleFile -Inventory $strongInv -Now $now
     $run = @($scanRun.Items | Where-Object { $_.AppId -eq 'chrome-test' -and $_.RuleId -eq 'cache' })
     Check ($run.Count -eq 1 -and $run[0].Tier -eq 'high' -and $run[0].Deletable -eq $false) 'Running app keeps tier but is not deletable'
-    $env:CLEARC_FAKE_PROCESSES = ''
-    Reset-ClearCRuntimeCaches
+    $env:CACHESLUICE_FAKE_PROCESSES = ''
+    Reset-CacheSluiceRuntimeCaches
 
     # 6. low / unknown inventories are counted and never become candidates
     $unknownInv = @((New-FakeApp -Name 'My Own Tool' -Publisher 'Me' -ExeName 'mytool.exe'))
-    $scanUnknown = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $unknownInv -Now $now
+    $scanUnknown = Get-CacheSluiceCacheScan -RuleFile $ruleFile -Inventory $unknownInv -Now $now
     Check (@($scanUnknown.Items | Where-Object { $_.Tier -eq 'high' }).Count -eq 0) 'Unknown app yields no high-confidence candidates'
     Check (@($scanUnknown.Items | Where-Object { $_.Tier -ne 'medium' }).Count -eq 0) 'Leftover rule paths without app identity are medium at most'
     Check ($scanUnknown.Stats.IgnoredLowApps -ge 1) 'Unknown app is counted as ignored low-confidence app'
@@ -151,7 +151,7 @@ try {
     # 8. explicit delete: only selected high, never rules respected
     $sel = Join-Path $fixture 'selection.json'
     @{ keys = @($high[0].Key) } | ConvertTo-Json | Set-Content -LiteralPath $sel -Encoding UTF8
-    $res = Invoke-ClearCCacheDelete -RuleFile $ruleFile -Inventory $strongInv -Now $now -SelectionFile $sel -Apply
+    $res = Invoke-CacheSluiceCacheDelete -RuleFile $ruleFile -Inventory $strongInv -Now $now -SelectionFile $sel -Apply
     Check ($res.Ok -eq $true -and $res.Applied -eq $true -and $res.DeletedFiles -ge 1) 'Explicit selection deletes selected high cache files'
     Check (-not (Test-Path -LiteralPath (Join-Path $cacheRoot 'data_1'))) 'Selected cache data file is removed'
     Check (Test-Path -LiteralPath (Join-Path $cacheRoot 'Cookies')) 'Never-list file Cookies is preserved'
@@ -159,23 +159,23 @@ try {
     Check (Test-Path -LiteralPath (Join-Path $noMarkerRoot 'other.dat')) 'Unselected medium cache is not touched'
 
     # 9. deleting a non-deletable/running candidate is refused
-    $env:CLEARC_FAKE_PROCESSES = 'chrome-test-process'
-    Reset-ClearCRuntimeCaches
-    $resRun = Invoke-ClearCCacheDelete -RuleFile $ruleFile -Inventory $strongInv -Now $now -Keys @($high[0].Key) -Apply
+    $env:CACHESLUICE_FAKE_PROCESSES = 'chrome-test-process'
+    Reset-CacheSluiceRuntimeCaches
+    $resRun = Invoke-CacheSluiceCacheDelete -RuleFile $ruleFile -Inventory $strongInv -Now $now -Keys @($high[0].Key) -Apply
     Check (@($resRun.Items | Where-Object { $_.Status -eq 'skipped-not-deletable' -or $_.Status -eq 'skipped-not-found' }).Count -eq 1) 'Running/unsafe selection is skipped on delete'
-    $env:CLEARC_FAKE_PROCESSES = ''
-    Reset-ClearCRuntimeCaches
+    $env:CACHESLUICE_FAKE_PROCESSES = ''
+    Reset-CacheSluiceRuntimeCaches
 
     # 10. rule path validation rejects traversal and drive-absolute paths
     $badRules = @{ schemaVersion = 1; apps = @(@{ id = 'bad'; name = 'Bad'; match = @{}; cacheRules = @(@{ id = 'bad-rule'; label = 'Bad'; root = '%LOCALAPPDATA%'; path = '..\User Data'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-15'; expiresAt = '2027-06-30' }) }) }
     $badFile = Join-Path $fixture 'bad-rules.json'
     [System.IO.File]::WriteAllText($badFile, ($badRules | ConvertTo-Json -Depth 12), (New-Object System.Text.UTF8Encoding($false)))
     $threw = $false
-    try { [void](Get-ClearCAppRuleDb -RuleFile $badFile) } catch { $threw = $true }
+    try { [void](Get-CacheSluiceAppRuleDb -RuleFile $badFile) } catch { $threw = $true }
     Check $threw 'Rule DB rejects .. traversal in cache path'
 
     # 10b. expanded seed rule database covers many families and passes schema validation
-    $seedDb = Get-ClearCAppRuleDb -RuleFile (Join-Path $scriptRoot 'config\app-rules.json')
+    $seedDb = Get-CacheSluiceAppRuleDb -RuleFile (Join-Path $scriptRoot 'config\app-rules.json')
     $seedRules = (@($seedDb.Apps) | ForEach-Object { @($_.cacheRules).Count } | Measure-Object -Sum).Sum
     Check (@($seedDb.Apps).Count -ge 30) ('Seed rule database has at least 30 app families (' + @($seedDb.Apps).Count + ')')
     Check ($seedRules -ge 90) ('Seed rule database has at least 90 cache rules (' + $seedRules + ')')
@@ -184,23 +184,23 @@ try {
     $genericRoot = Join-Path $env:LOCALAPPDATA 'UnknownVendor\Cache'
     Write-File (Join-Path $genericRoot 'data.bin') ('g' * 1024)
     Write-File (Join-Path $genericRoot 'Cookies') 'keep'
-    $genScan = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory @() -Now $now
+    $genScan = Get-CacheSluiceCacheScan -RuleFile $ruleFile -Inventory @() -Now $now
     $gen = @($genScan.Items | Where-Object { $_.RuleId -eq 'generic' -and $_.Path.EndsWith('\UnknownVendor\Cache', [System.StringComparison]::OrdinalIgnoreCase) })
     Check ($gen.Count -eq 1 -and $gen[0].Tier -eq 'medium' -and $gen[0].Detected -eq 'generic') 'Generic fallback yields medium-only candidate'
     Check ($genScan.Stats.GenericCount -ge 1) 'Generic candidate count is reported'
-    $genDel = Invoke-ClearCCacheDelete -RuleFile $ruleFile -Inventory @() -Now $now -Keys @($gen[0].Key) -Apply
+    $genDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleFile -Inventory @() -Now $now -Keys @($gen[0].Key) -Apply
     Check ($genDel.DeletedFiles -ge 1) 'Generic medium candidate can be explicitly deleted'
     Check (Test-Path -LiteralPath (Join-Path $genericRoot 'Cookies')) 'Generic never-list Cookies is preserved'
     # 11. no user/host identity in scan output
     $json = $scan | ConvertTo-Json -Depth 12
     Check (($json.IndexOf($env:USERPROFILE, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) -and ($json.IndexOf($env:COMPUTERNAME, [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) 'Scan JSON does not contain USERPROFILE or COMPUTERNAME'
 } finally {
-    try { if ([System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $fixture))) { [System.IO.Directory]::Delete((ConvertTo-ClearCExtendedPath $fixture), $true) } } catch { }
+    try { if ([System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $fixture))) { [System.IO.Directory]::Delete((ConvertTo-CacheSluiceExtendedPath $fixture), $true) } } catch { }
     foreach ($n in $envNames) {
         if ($null -eq $saved[$n]) { [Environment]::SetEnvironmentVariable($n, $null, 'Process') }
         else { [Environment]::SetEnvironmentVariable($n, [string]$saved[$n], 'Process') }
     }
-    Reset-ClearCRuntimeCaches
+    Reset-CacheSluiceRuntimeCaches
 }
 
 Write-Output ''

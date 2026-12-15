@@ -1,12 +1,12 @@
-# Build the ClearC GUI prototype (single WinForms exe, .NET Framework 4.x + in-process Windows PowerShell runspace).
-# The existing console ClearC.exe / Store package are intentionally untouched.
+# Build the CacheSluice GUI prototype (single WinForms exe, .NET Framework 4.x + in-process Windows PowerShell runspace).
+# The existing console CacheSluice.exe / Store package are intentionally untouched.
 param(
     [string]$Output = '',
     [string]$Version = '1.1.0'
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-if ([string]::IsNullOrWhiteSpace($Output)) { $Output = Join-Path $project 'dist\ClearC.Gui.exe' }
+if ([string]::IsNullOrWhiteSpace($Output)) { $Output = Join-Path $project 'dist\CacheSluice.Gui.exe' }
 if ($Version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') { throw "Version must look like 1.2.3 or 1.2.3-rc.1: $Version" }
 $distDir = Split-Path -Parent $Output
 if (-not [string]::IsNullOrWhiteSpace($distDir)) { [void][System.IO.Directory]::CreateDirectory($distDir) }
@@ -18,18 +18,18 @@ $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Handlers.ps1'),
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Discovery.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'gui.ps1'), [System.Text.Encoding]::UTF8)
 $combined = ($parts -join "`r`n`r`n") + "`r`n"
-$combinedPath = Join-Path $PSScriptRoot 'ClearCGui.ps1'
+$combinedPath = Join-Path $PSScriptRoot 'CacheSluiceGui.ps1'
 [System.IO.File]::WriteAllText($combinedPath, $combined, (New-Object System.Text.UTF8Encoding($false)))
 
 $asm = @"
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("ClearC")]
+[assembly: AssemblyTitle("CacheSluice")]
 [assembly: AssemblyDescription("Open-source Windows drive cache cleaner with read-only preview")]
-[assembly: AssemblyProduct("ClearC")]
-[assembly: AssemblyCompany("ClearC Contributors")]
-[assembly: AssemblyCopyright("Copyright (c) 2026 ClearC Contributors")]
+[assembly: AssemblyProduct("CacheSluice")]
+[assembly: AssemblyCompany("CacheSluice Contributors")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 CacheSluice Contributors")]
 [assembly: AssemblyVersion("$Version.0")]
 [assembly: AssemblyFileVersion("$Version.0")]
 [assembly: AssemblyInformationalVersion("$Version")]
@@ -58,12 +58,12 @@ if (Test-Path -LiteralPath $Output) { Remove-Item -LiteralPath $Output -Force }
 
 & $csc /nologo /target:winexe "/out:$Output" "/win32manifest:$manifest" `
     '/r:System.Windows.Forms.dll' '/r:System.Drawing.dll' '/r:System.Web.Extensions.dll' '/r:System.Core.dll' "/r:$sma" `
-    "/resource:$combinedPath,ClearCGui.ps1" `
+    "/resource:$combinedPath,CacheSluiceGui.ps1" `
     "/resource:$rules,app-rules.json" `
     "$hostCs" "$asmPath"
 if ($LASTEXITCODE -ne 0) { throw "csc failed: $LASTEXITCODE" }
 $info = (Get-Item -LiteralPath $Output).VersionInfo
-if ($info.ProductName -ne 'ClearC') { throw "ProductName is '$($info.ProductName)', expected 'ClearC'" }
+if ($info.ProductName -ne 'CacheSluice') { throw "ProductName is '$($info.ProductName)', expected 'CacheSluice'" }
 if ($info.ProductVersion -ne $Version) { throw "ProductVersion is '$($info.ProductVersion)', expected '$Version'" }
 $size = (Get-Item -LiteralPath $Output).Length
 Write-Output ("Built: $Output")

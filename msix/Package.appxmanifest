@@ -12,12 +12,12 @@
   IgnorableNamespaces="uap uap2 uap3 uap10 desktop desktop6 rescap">
 
   <Identity
-    Name="isana.ClearC"
+    Name="isana.CacheSluice"
     Publisher="CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D"
     Version="1.0.0.0" />
 
   <Properties>
-    <DisplayName>ClearC</DisplayName>
+    <DisplayName>CacheSluice</DisplayName>
     <PublisherDisplayName>isana</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <uap10:PackageIntegrity>
@@ -38,7 +38,7 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="ClearC"
+        DisplayName="CacheSluice"
         Description="Open-source Windows drive cache cleaner with read-only preview"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\MedTile.png"

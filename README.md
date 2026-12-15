@@ -1,12 +1,12 @@
-# ClearC
+# CacheSluice
 
-**ClearC** is an open-source Windows C: drive cache cleaner with a read-only preview, hard-coded user-data protections, and no telemetry. It ships as a single portable executable and as a Microsoft Store MSIX package: press `1` to preview, `2` for a standard cleanup, `3` for deep cleanup (including opt-in sensitive caches), `4` to exit.
+**CacheSluice** is an open-source Windows C: drive cache cleaner with a read-only preview, hard-coded user-data protections, and no telemetry. It ships as a single portable executable and as a Microsoft Store MSIX package: press `1` to preview, `2` for a standard cleanup, `3` for deep cleanup (including opt-in sensitive caches), `4` to exit.
 
-> **Distribution status: Microsoft Store submission is in certification (submitted 2026-12-15).** The Store product is `ClearC` (Store ID `9NJPMG5780LS`); the MSIX package is validated and awaiting certification. There is **no Store link yet** and no approval/publication is claimed. An initial unsigned portable pre-release (`v1.0.0`, for evaluation) remains in [Releases](https://github.com/dxin404/ClearC/releases). The Store signs the MSIX package; no SignPath Foundation application has been submitted. See [docs/STORE.md](docs/STORE.md) and [CODE_SIGNING.md](CODE_SIGNING.md).
+> **Distribution status:** The legacy Microsoft Store submission **`ClearC` 1.0.0** (Store ID `9NJPMG5780LS`, submitted 2026-12-15) is still in certification under the old name; no Store link or approval is claimed. This repository and the portable GUI preview were renamed to **CacheSluice** on 2026-12-15 to avoid conflict with the existing ClearC product. A `CacheSluice` Store product has **not** been reserved or submitted; the existing Store submission is not modified. Unsigned portable releases remain in [Releases](https://github.com/dxin404/CacheSluice/releases) (legacy `v1.0.0` console, old name; `v1.2.0` CacheSluice GUI preview). See [docs/STORE.md](docs/STORE.md) and [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## What it does
 
-ClearC removes **regenerable caches** from common Windows applications. It is not a "delete everything large" tool.
+CacheSluice removes **regenerable caches** from common Windows applications. It is not a "delete everything large" tool.
 
 - **Standard (2):** main browser caches, shader caches, temporary files, crash dump limits, major application caches (e.g. video editors, chat/meeting WebViews), old logs, package-manager download caches.
 - **Deep (3):** additionally includes sensitive caches such as PDF-viewer caches, old application versions, WebView Service Worker caches, updater installers, and other opt-in items. Sensitive items are listed with `*` in the preview.
@@ -20,7 +20,7 @@ ClearC removes **regenerable caches** from common Windows applications. It is no
 - Browser cookies, logins, history, bookmarks, local storage, IndexedDB, and Service Worker `Database`
 - Office/OneNote documents and unsynchronized files
 - Windows installation/repair data, installer caches, `WinSxS`, `Windows.old`, recovery images
-- System settings, registry, services, scheduled tasks; ClearC never kills processes or elevates automatically
+- System settings, registry, services, scheduled tasks; CacheSluice never kills processes or elevates automatically
 
 Rules that could touch app-adjacent data are marked **sensitive** and are only included in Deep cleanup. Protected paths and all of the above are enforced in code (`lib/PathGuard.ps1`) and covered by tests.
 
@@ -38,7 +38,7 @@ Deletion of cache files is irreversible. Caches are rebuilt by the applications;
 
 ## Usage
 
-Download the Windows x64 executable from [Releases](https://github.com/dxin404/ClearC/releases), verify its SHA-256, and double-click it:
+Download the Windows x64 executable from [Releases](https://github.com/dxin404/CacheSluice/releases), verify its SHA-256, and double-click it:
 
 ```
 1  Preview cleanable items (read-only)
@@ -56,11 +56,11 @@ Requirements: Windows 10/11 x64 with Windows PowerShell 5.1 and .NET Framework 4
 For per-file manifests, custom include/exclude, audit mode and scheduled use:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1                    # Standard preview
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Profile deep      # Deep preview
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Apply            # interactive once, then clean
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Apply -Yes -Manifest
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Audit            # read-only large-directory audit
+powershell -NoProfile -ExecutionPolicy Bypass -File .\CacheSluice.ps1                    # Standard preview
+powershell -NoProfile -ExecutionPolicy Bypass -File .\CacheSluice.ps1 -Profile deep      # Deep preview
+powershell -NoProfile -ExecutionPolicy Bypass -File .\CacheSluice.ps1 -Apply            # interactive once, then clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\CacheSluice.ps1 -Apply -Yes -Manifest
+powershell -NoProfile -ExecutionPolicy Bypass -File .\CacheSluice.ps1 -Audit            # read-only large-directory audit
 ```
 
 `-Yes` skips sensitive rules unless they are explicitly listed with `-Include`; sensitive rules may be excluded with `-Exclude`.
@@ -71,7 +71,7 @@ The `v1.1.0` GUI preview (merged into `main` via PR #1, released as an unsigned 
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
-# dist\ClearC.Gui.exe (experimental, unsigned; separate from the v1.0.0 Store package)
+# dist\CacheSluice.Gui.exe (experimental, unsigned; separate from the v1.0.0 Store package)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
 ```
 
@@ -86,13 +86,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
 ```
 
-The build embeds the PowerShell engine, menu and JSON rule files into a single C# host executable at `dist\ClearC.exe`; the PE version resource is set to `ClearC` / the requested version. No prebuilt binaries are committed. CI runs the same commands on GitHub-hosted Windows runners; see [docs/BUILDING.md](docs/BUILDING.md) and [.github/workflows/](.github/workflows/).
+The build embeds the PowerShell engine, menu and JSON rule files into a single C# host executable at `dist\CacheSluice.exe`; the PE version resource is set to `CacheSluice` / the requested version. No prebuilt binaries are committed. CI runs the same commands on GitHub-hosted Windows runners; see [docs/BUILDING.md](docs/BUILDING.md) and [.github/workflows/](.github/workflows/).
 
 Current coverage: **81 executable rules** (30 Standard, 51 Deep; 11 sensitive/opt-in) and **41 guidance-only items**. See [docs/RULES.md](docs/RULES.md) for the full generated list, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the safety model and [docs/TESTING.md](docs/TESTING.md) for verification.
 
 ## Privacy
 
-ClearC has no telemetry, no network functionality, and collects no personal data. Reports do not record the computer name or user name. Locally written reports/logs stay on the user's machine; the single-file executable removes its temporary working directory on exit. See [PRIVACY.md](PRIVACY.md).
+CacheSluice has no telemetry, no network functionality, and collects no personal data. Reports do not record the computer name or user name. Locally written reports/logs stay on the user's machine; the single-file executable removes its temporary working directory on exit. See [PRIVACY.md](PRIVACY.md).
 
 ## Code signing policy
 
@@ -106,4 +106,4 @@ Signing status: **application pending — not yet submitted**; releases are unsi
 
 ## License
 
-[MIT](LICENSE) © 2026 ClearC Contributors.
+[MIT](LICENSE) © 2026 CacheSluice Contributors.

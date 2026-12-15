@@ -1,9 +1,9 @@
-﻿# ClearC - path, permission, process, reparse and update guards.
+﻿# CacheSluice - path, permission, process, reparse and update guards.
 # Pure in-process PowerShell/.NET. No external executables are started from this file.
 
 Set-StrictMode -Version 2.0
 
-function Get-ClearCProp {
+function Get-CacheSluiceProp {
     param($Obj, [string]$Name, $Default = $null)
     if ($null -eq $Obj) { return $Default }
     $p = $Obj.PSObject.Properties[$Name]
@@ -11,14 +11,14 @@ function Get-ClearCProp {
     return $Default
 }
 
-function ConvertTo-ClearCNormalPath {
+function ConvertTo-CacheSluiceNormalPath {
     param([Parameter(Mandatory = $true)][string]$Path)
     $full = [System.IO.Path]::GetFullPath($Path)
     if ($full.Length -gt 3) { $full = $full.TrimEnd('\') }
     return $full
 }
 
-function ConvertTo-ClearCExtendedPath {
+function ConvertTo-CacheSluiceExtendedPath {
     param([Parameter(Mandatory = $true)][string]$Path)
     if ($Path.StartsWith('\\?\')) { return $Path }
     if ($Path.StartsWith('\\')) { return '\\?\UNC\' + $Path.Substring(2) }
@@ -29,14 +29,14 @@ function ConvertTo-ClearCExtendedPath {
     return '\\?\' + $Path
 }
 
-function ConvertFrom-ClearCExtendedPath {
+function ConvertFrom-CacheSluiceExtendedPath {
     param([Parameter(Mandatory = $true)][string]$Path)
     if ($Path.StartsWith('\\?\UNC\')) { return '\\' + $Path.Substring(8) }
     if ($Path.StartsWith('\\?\')) { return $Path.Substring(4) }
     return $Path
 }
 
-function Expand-ClearCRulePath {
+function Expand-CacheSluiceRulePath {
     param([Parameter(Mandatory = $true)][string]$Path)
     $expanded = $Path
     $sysDrive = [Environment]::GetEnvironmentVariable('SystemDrive')
@@ -66,27 +66,27 @@ function Expand-ClearCRulePath {
     }
     $expanded = [Environment]::ExpandEnvironmentVariables($expanded)
     if ($expanded -match '%[A-Za-z0-9_()]+%') { throw "Unresolved environment token in path: $Path" }
-    return (ConvertTo-ClearCNormalPath $expanded)
+    return (ConvertTo-CacheSluiceNormalPath $expanded)
 }
 
-$script:ClearCProtectedCache = $null
-$script:ClearCProtectedCacheKey = ''
-function Get-ClearCProtectedPaths {
+$script:CacheSluiceProtectedCache = $null
+$script:CacheSluiceProtectedCacheKey = ''
+function Get-CacheSluiceProtectedPaths {
     $cacheKey = "$env:USERPROFILE|$env:LOCALAPPDATA|$env:APPDATA|$env:WINDIR|$env:PROGRAMDATA"
-    if ($null -ne $script:ClearCProtectedCache -and $script:ClearCProtectedCacheKey -eq $cacheKey) {
-        return $script:ClearCProtectedCache
+    if ($null -ne $script:CacheSluiceProtectedCache -and $script:CacheSluiceProtectedCacheKey -eq $cacheKey) {
+        return $script:CacheSluiceProtectedCache
     }
     $known = @()
     foreach ($name in @('Desktop', 'MyDocuments', 'MyPictures', 'MyVideos', 'MyMusic')) {
         try {
             $p = [Environment]::GetFolderPath($name)
-            if (-not [string]::IsNullOrWhiteSpace($p)) { $known += (ConvertTo-ClearCNormalPath $p) }
+            if (-not [string]::IsNullOrWhiteSpace($p)) { $known += (ConvertTo-CacheSluiceNormalPath $p) }
         } catch { }
     }
     $user = $env:USERPROFILE
     if (-not [string]::IsNullOrWhiteSpace($user)) {
         foreach ($name in @('Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Music')) {
-            $known += (ConvertTo-ClearCNormalPath (Join-Path $user $name))
+            $known += (ConvertTo-CacheSluiceNormalPath (Join-Path $user $name))
         }
     }
     $local = $env:LOCALAPPDATA
@@ -173,18 +173,18 @@ function Get-ClearCProtectedPaths {
     )
     $exact += @($known)
     $cleanTree = @()
-    foreach ($p in $tree) { if (-not [string]::IsNullOrWhiteSpace($p)) { $cleanTree += (ConvertTo-ClearCNormalPath $p) } }
+    foreach ($p in $tree) { if (-not [string]::IsNullOrWhiteSpace($p)) { $cleanTree += (ConvertTo-CacheSluiceNormalPath $p) } }
     $cleanExact = @()
-    foreach ($p in $exact) { if (-not [string]::IsNullOrWhiteSpace($p)) { $cleanExact += (ConvertTo-ClearCNormalPath $p) } }
-    $script:ClearCProtectedCache = [pscustomobject]@{ Exact = @($cleanExact | Select-Object -Unique); Subtree = @($cleanTree | Select-Object -Unique) }
-    $script:ClearCProtectedCacheKey = $cacheKey
-    return $script:ClearCProtectedCache
+    foreach ($p in $exact) { if (-not [string]::IsNullOrWhiteSpace($p)) { $cleanExact += (ConvertTo-CacheSluiceNormalPath $p) } }
+    $script:CacheSluiceProtectedCache = [pscustomobject]@{ Exact = @($cleanExact | Select-Object -Unique); Subtree = @($cleanTree | Select-Object -Unique) }
+    $script:CacheSluiceProtectedCacheKey = $cacheKey
+    return $script:CacheSluiceProtectedCache
 }
 
-function Test-ClearCProtectedPath {
+function Test-CacheSluiceProtectedPath {
     param([Parameter(Mandatory = $true)][string]$Path)
-    $p = ConvertTo-ClearCNormalPath $Path
-    $prot = Get-ClearCProtectedPaths
+    $p = ConvertTo-CacheSluiceNormalPath $Path
+    $prot = Get-CacheSluiceProtectedPaths
     foreach ($e in $prot.Exact) {
         if ($p.Equals($e, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
     }
@@ -195,12 +195,12 @@ function Test-ClearCProtectedPath {
     return $false
 }
 
-function Test-ClearCReparseInPath {
+function Test-CacheSluiceReparseInPath {
     param([Parameter(Mandatory = $true)][string]$Path)
-    $p = ConvertTo-ClearCNormalPath $Path
+    $p = ConvertTo-CacheSluiceNormalPath $Path
     while ($true) {
         try {
-            $ext = ConvertTo-ClearCExtendedPath $p
+            $ext = ConvertTo-CacheSluiceExtendedPath $p
             if ([System.IO.Directory]::Exists($ext) -or [System.IO.File]::Exists($ext)) {
                 $attr = [System.IO.File]::GetAttributes($ext)
                 if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { return $true }
@@ -219,24 +219,24 @@ function Test-ClearCReparseInPath {
     return $false
 }
 
-function Test-ClearCWithinRoot {
+function Test-CacheSluiceWithinRoot {
     param([string]$Path, [string]$Root)
-    $p = ConvertTo-ClearCNormalPath $Path
-    $r = ConvertTo-ClearCNormalPath $Root
+    $p = ConvertTo-CacheSluiceNormalPath $Path
+    $r = ConvertTo-CacheSluiceNormalPath $Root
     if ($p.Equals($r, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
     return $p.StartsWith($r + '\', [System.StringComparison]::OrdinalIgnoreCase)
 }
 
 # Returns @{ Ok = bool; Reason = string }
-function Test-ClearCPathAllowed {
+function Test-CacheSluicePathAllowed {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][string]$Root,
         [switch]$AllowRoot
     )
     try {
-        $p = ConvertTo-ClearCNormalPath $Path
-        $r = ConvertTo-ClearCNormalPath $Root
+        $p = ConvertTo-CacheSluiceNormalPath $Path
+        $r = ConvertTo-CacheSluiceNormalPath $Root
     } catch {
         return [pscustomobject]@{ Ok = $false; Reason = 'invalid-path' }
     }
@@ -244,18 +244,18 @@ function Test-ClearCPathAllowed {
     if (-not $p.StartsWith('C:\', [System.StringComparison]::OrdinalIgnoreCase)) {
         return [pscustomobject]@{ Ok = $false; Reason = 'not-c-drive' }
     }
-    if (-not (Test-ClearCWithinRoot -Path $p -Root $r)) {
+    if (-not (Test-CacheSluiceWithinRoot -Path $p -Root $r)) {
         return [pscustomobject]@{ Ok = $false; Reason = 'outside-rule-root' }
     }
     if (-not $AllowRoot -and $p.Equals($r, [System.StringComparison]::OrdinalIgnoreCase)) {
         return [pscustomobject]@{ Ok = $false; Reason = 'rule-root-not-deletable' }
     }
-    if (Test-ClearCProtectedPath $p) { return [pscustomobject]@{ Ok = $false; Reason = 'protected-path' } }
-    if (Test-ClearCReparseInPath $p) { return [pscustomobject]@{ Ok = $false; Reason = 'reparse-point' } }
+    if (Test-CacheSluiceProtectedPath $p) { return [pscustomobject]@{ Ok = $false; Reason = 'protected-path' } }
+    if (Test-CacheSluiceReparseInPath $p) { return [pscustomobject]@{ Ok = $false; Reason = 'reparse-point' } }
     return [pscustomobject]@{ Ok = $true; Reason = '' }
 }
 
-function Test-ClearCIsAdmin {
+function Test-CacheSluiceIsAdmin {
     try {
         $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
         $pr = [System.Security.Principal.WindowsPrincipal]::new($id)
@@ -265,17 +265,17 @@ function Test-ClearCIsAdmin {
     }
 }
 
-$script:ClearCProcessCache = $null
-function Reset-ClearCRuntimeCaches {
-    $script:ClearCProcessCache = $null
-    $script:ClearCProtectedCache = $null
-    $script:ClearCProtectedCacheKey = ''
+$script:CacheSluiceProcessCache = $null
+function Reset-CacheSluiceRuntimeCaches {
+    $script:CacheSluiceProcessCache = $null
+    $script:CacheSluiceProtectedCache = $null
+    $script:CacheSluiceProtectedCacheKey = ''
 }
 
-function Get-ClearCRunningProcessNames {
-    if ($null -ne $script:ClearCProcessCache) { return $script:ClearCProcessCache }
+function Get-CacheSluiceRunningProcessNames {
+    if ($null -ne $script:CacheSluiceProcessCache) { return $script:CacheSluiceProcessCache }
     $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $ignoreReal = ($env:CLEARC_TEST_HARNESS -eq '1' -and $env:CLEARC_IGNORE_REAL_PROCESSES -eq '1')
+    $ignoreReal = ($env:CACHESLUICE_TEST_HARNESS -eq '1' -and $env:CACHESLUICE_IGNORE_REAL_PROCESSES -eq '1')
     if (-not $ignoreReal) {
         try {
             foreach ($p in [System.Diagnostics.Process]::GetProcesses()) {
@@ -287,20 +287,20 @@ function Get-ClearCRunningProcessNames {
             }
         } catch { }
     }
-    if ($env:CLEARC_TEST_HARNESS -eq '1' -and -not [string]::IsNullOrWhiteSpace($env:CLEARC_FAKE_PROCESSES)) {
-        foreach ($n in ($env:CLEARC_FAKE_PROCESSES -split ',')) {
+    if ($env:CACHESLUICE_TEST_HARNESS -eq '1' -and -not [string]::IsNullOrWhiteSpace($env:CACHESLUICE_FAKE_PROCESSES)) {
+        foreach ($n in ($env:CACHESLUICE_FAKE_PROCESSES -split ',')) {
             $t = $n.Trim()
             if ($t) { [void]$names.Add($t) }
         }
     }
-    $script:ClearCProcessCache = @($names)
-    return $script:ClearCProcessCache
+    $script:CacheSluiceProcessCache = @($names)
+    return $script:CacheSluiceProcessCache
 }
 
-function Test-ClearCProcessesRunning {
+function Test-CacheSluiceProcessesRunning {
     param([string[]]$Processes)
     if ($null -eq $Processes -or $Processes.Count -eq 0) { return [pscustomobject]@{ Running = $false; Matches = @() } }
-    $running = Get-ClearCRunningProcessNames
+    $running = Get-CacheSluiceRunningProcessNames
     $matches = @()
     foreach ($wanted in $Processes) {
         if ([string]::IsNullOrWhiteSpace($wanted)) { continue }
@@ -314,10 +314,10 @@ function Test-ClearCProcessesRunning {
     return [pscustomobject]@{ Running = ($matches.Count -gt 0); Matches = $matches }
 }
 
-function Test-ClearCPendingReboot {
-    if ($env:CLEARC_TEST_HARNESS -eq '1') {
-        if ($env:CLEARC_FAKE_PENDING -eq '1') { return $true }
-        if ($env:CLEARC_FAKE_PENDING -eq '0') { return $false }
+function Test-CacheSluicePendingReboot {
+    if ($env:CACHESLUICE_TEST_HARNESS -eq '1') {
+        if ($env:CACHESLUICE_FAKE_PENDING -eq '1') { return $true }
+        if ($env:CACHESLUICE_FAKE_PENDING -eq '0') { return $false }
     }
     $keys = @(
         'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired',
@@ -337,7 +337,7 @@ function Test-ClearCPendingReboot {
     return $false
 }
 
-function Test-ClearCServiceStopped {
+function Test-CacheSluiceServiceStopped {
     param([Parameter(Mandatory = $true)][string]$Name)
     try {
         $svc = Get-Service -Name $Name -ErrorAction Stop
@@ -347,7 +347,7 @@ function Test-ClearCServiceStopped {
     }
 }
 
-function Get-ClearCFreeBytes {
+function Get-CacheSluiceFreeBytes {
     try {
         $d = [System.IO.DriveInfo]::new('C:\')
         return [int64]$d.AvailableFreeSpace
@@ -356,7 +356,7 @@ function Get-ClearCFreeBytes {
     }
 }
 
-function Write-ClearCUtf8File {
+function Write-CacheSluiceUtf8File {
     param([string]$Path, [string]$Content)
     $dir = [System.IO.Path]::GetDirectoryName($Path)
     if (-not [string]::IsNullOrWhiteSpace($dir)) { [void][System.IO.Directory]::CreateDirectory($dir) }
@@ -366,19 +366,19 @@ function Write-ClearCUtf8File {
 
 # Recursively collect size/newest info for a directory without following reparse points.
 # Used by Temp active-dir logic and Audit mode.
-function Get-ClearCTreeMeta {
+function Get-CacheSluiceTreeMeta {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [string[]]$ExcludeNames = @()
     )
     $meta = [ordered]@{ Bytes = [int64]0; Files = 0; Dirs = 0; Newest = [datetime]::MinValue; Reparse = $false; Errors = 0 }
-    $root = ConvertTo-ClearCNormalPath $Path
-    if (-not [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $root))) { return [pscustomobject]$meta }
+    $root = ConvertTo-CacheSluiceNormalPath $Path
+    if (-not [System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $root))) { return [pscustomobject]$meta }
     $stack = New-Object System.Collections.Generic.Stack[string]
     $stack.Push($root)
     while ($stack.Count -gt 0) {
         $dir = $stack.Pop()
-        $extDir = ConvertTo-ClearCExtendedPath $dir
+        $extDir = ConvertTo-CacheSluiceExtendedPath $dir
         try { $di = [System.IO.DirectoryInfo]::new($extDir) } catch { $meta.Errors++; continue }
         try { $items = @($di.EnumerateFileSystemInfos()) } catch { $meta.Errors++; continue }
         if ($di.LastWriteTime -gt $meta.Newest) { $meta.Newest = $di.LastWriteTime }
@@ -386,7 +386,7 @@ function Get-ClearCTreeMeta {
             $skip = $false
             foreach ($x in $ExcludeNames) { if ($it.Name -like $x) { $skip = $true; break } }
             if ($skip) { continue }
-            $full = ConvertFrom-ClearCExtendedPath $it.FullName
+            $full = ConvertFrom-CacheSluiceExtendedPath $it.FullName
             if (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
                 $meta.Reparse = $true
                 continue

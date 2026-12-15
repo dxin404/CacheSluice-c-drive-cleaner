@@ -1,29 +1,29 @@
-﻿# ClearC - software/cache discovery.
+﻿# CacheSluice - software/cache discovery.
 # Pure in-process PowerShell/.NET; no external processes.
 # HARD RULE: never scan a whole drive and never follow reparse points.
 # Candidates are generated from explicit rules and bounded wildcard segments only.
 
 Set-StrictMode -Version 2.0
 
-$script:ClearCAppRuleCache = @{}
-$script:ClearCSignerCache = @{}
-$script:ClearCAppRuleAllowedRoots = @('%LOCALAPPDATA%', '%APPDATA%', '%PROGRAMDATA%')
+$script:CacheSluiceAppRuleCache = @{}
+$script:CacheSluiceSignerCache = @{}
+$script:CacheSluiceAppRuleAllowedRoots = @('%LOCALAPPDATA%', '%APPDATA%', '%PROGRAMDATA%')
 
-function Test-ClearCAppRuleRegex {
+function Test-CacheSluiceAppRuleRegex {
     param([string]$Text, [string]$Pattern)
     if ([string]::IsNullOrWhiteSpace($Text) -or [string]::IsNullOrWhiteSpace($Pattern)) { return $false }
     try { return [regex]::IsMatch($Text, $Pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase) } catch { return $false }
 }
 
-function Test-ClearCAppRuleRegexList {
+function Test-CacheSluiceAppRuleRegexList {
     param([string]$Text, $Patterns)
     foreach ($p in @($Patterns)) {
-        if (Test-ClearCAppRuleRegex -Text $Text -Pattern ([string]$p)) { return $true }
+        if (Test-CacheSluiceAppRuleRegex -Text $Text -Pattern ([string]$p)) { return $true }
     }
     return $false
 }
 
-function Test-ClearCAppRuleContainsList {
+function Test-CacheSluiceAppRuleContainsList {
     param([string]$Text, $Values)
     if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
     foreach ($v in @($Values)) {
@@ -33,13 +33,13 @@ function Test-ClearCAppRuleContainsList {
     return $false
 }
 
-function Get-ClearCAppRuleDb {
+function Get-CacheSluiceAppRuleDb {
     param([string]$RuleFile = '')
     if ([string]::IsNullOrWhiteSpace($RuleFile)) {
         $RuleFile = Join-Path (Split-Path -Parent $PSScriptRoot) 'config\app-rules.json'
     }
     $full = [System.IO.Path]::GetFullPath($RuleFile)
-    if ($script:ClearCAppRuleCache.ContainsKey($full)) { return $script:ClearCAppRuleCache[$full] }
+    if ($script:CacheSluiceAppRuleCache.ContainsKey($full)) { return $script:CacheSluiceAppRuleCache[$full] }
     if (-not [System.IO.File]::Exists($full)) { throw "App rule database not found: $full" }
     $raw = [System.IO.File]::ReadAllText($full, [System.Text.Encoding]::UTF8)
     $db = $raw | ConvertFrom-Json
@@ -60,7 +60,7 @@ function Get-ClearCAppRuleDb {
             if ([string]::IsNullOrWhiteSpace([string]$r.root)) { throw "Cache rule '$($r.id)' has no root" }
             if ([string]::IsNullOrWhiteSpace([string]$r.path)) { throw "Cache rule '$($r.id)' has no path" }
             $root = ([string]$r.root).ToUpperInvariant()
-            if ($script:ClearCAppRuleAllowedRoots -notcontains $root) { throw "Cache rule '$($r.id)' root is not allowlisted: $($r.root)" }
+            if ($script:CacheSluiceAppRuleAllowedRoots -notcontains $root) { throw "Cache rule '$($r.id)' root is not allowlisted: $($r.root)" }
             $rel = [string]$r.path
             if ([System.IO.Path]::IsPathRooted($rel)) { throw "Cache rule '$($r.id)' path must be relative" }
             if ($rel.Contains('..') -or $rel.Contains(':') -or $rel.Contains('\\') -or $rel.StartsWith('\')) { throw "Cache rule '$($r.id)' path has forbidden syntax" }
@@ -84,11 +84,11 @@ function Get-ClearCAppRuleDb {
         Apps = $apps
         RuleFile = $full
     }
-    $script:ClearCAppRuleCache[$full] = $result
+    $script:CacheSluiceAppRuleCache[$full] = $result
     return $result
 }
 
-function Get-ClearCAppRuleExeNames {
+function Get-CacheSluiceAppRuleExeNames {
     param($Db)
     $names = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($app in @($Db.Apps)) {
@@ -97,7 +97,7 @@ function Get-ClearCAppRuleExeNames {
     return @($names)
 }
 
-function Get-ClearCAppRuleAppxPrefixes {
+function Get-CacheSluiceAppRuleAppxPrefixes {
     param($Db)
     $names = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($app in @($Db.Apps)) {
@@ -106,11 +106,11 @@ function Get-ClearCAppRuleAppxPrefixes {
     return @($names)
 }
 
-function Get-ClearCExeSigner {
+function Get-CacheSluiceExeSigner {
     param([string]$ExePath)
     if ([string]::IsNullOrWhiteSpace($ExePath)) { return '' }
     $key = $ExePath.ToLowerInvariant()
-    if ($script:ClearCSignerCache.ContainsKey($key)) { return [string]$script:ClearCSignerCache[$key] }
+    if ($script:CacheSluiceSignerCache.ContainsKey($key)) { return [string]$script:CacheSluiceSignerCache[$key] }
     $subject = ''
     try {
         if ([System.IO.File]::Exists($ExePath)) {
@@ -120,11 +120,11 @@ function Get-ClearCExeSigner {
             }
         }
     } catch { $subject = '' }
-    $script:ClearCSignerCache[$key] = $subject
+    $script:CacheSluiceSignerCache[$key] = $subject
     return $subject
 }
 
-function ConvertTo-ClearCExePathFromDisplayIcon {
+function ConvertTo-CacheSluiceExePathFromDisplayIcon {
     param([string]$DisplayIcon)
     if ([string]::IsNullOrWhiteSpace($DisplayIcon)) { return '' }
     $s = $DisplayIcon.Trim()
@@ -137,10 +137,10 @@ function ConvertTo-ClearCExePathFromDisplayIcon {
     }
     try { $s = [Environment]::ExpandEnvironmentVariables($s) } catch { }
     if (-not $s.EndsWith('.exe', [System.StringComparison]::OrdinalIgnoreCase)) { return '' }
-    try { return (ConvertTo-ClearCNormalPath $s) } catch { return $s }
+    try { return (ConvertTo-CacheSluiceNormalPath $s) } catch { return $s }
 }
 
-function Get-ClearCRegistryAppInventory {
+function Get-CacheSluiceRegistryAppInventory {
     param([string[]]$KnownExeNames = @())
     $items = New-Object System.Collections.Generic.List[object]
     $bases = @(
@@ -157,24 +157,24 @@ function Get-ClearCRegistryAppInventory {
             $p = $null
             try { $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue } catch { $p = $null }
             if ($null -eq $p) { continue }
-            $name = [string](Get-ClearCProp -Obj $p -Name 'DisplayName' -Default '')
+            $name = [string](Get-CacheSluiceProp -Obj $p -Name 'DisplayName' -Default '')
             if ([string]::IsNullOrWhiteSpace($name)) { continue }
-            $pub = [string](Get-ClearCProp -Obj $p -Name 'Publisher' -Default '')
-            $ver = [string](Get-ClearCProp -Obj $p -Name 'DisplayVersion' -Default '')
-            $icon = [string](Get-ClearCProp -Obj $p -Name 'DisplayIcon' -Default '')
-            $install = [string](Get-ClearCProp -Obj $p -Name 'InstallLocation' -Default '')
-            $exe = ConvertTo-ClearCExePathFromDisplayIcon -DisplayIcon $icon
+            $pub = [string](Get-CacheSluiceProp -Obj $p -Name 'Publisher' -Default '')
+            $ver = [string](Get-CacheSluiceProp -Obj $p -Name 'DisplayVersion' -Default '')
+            $icon = [string](Get-CacheSluiceProp -Obj $p -Name 'DisplayIcon' -Default '')
+            $install = [string](Get-CacheSluiceProp -Obj $p -Name 'InstallLocation' -Default '')
+            $exe = ConvertTo-CacheSluiceExePathFromDisplayIcon -DisplayIcon $icon
             if ([string]::IsNullOrWhiteSpace($exe) -and -not [string]::IsNullOrWhiteSpace($install)) {
                 # Do not search install directories. Only a rule-known executable name at the install root is checked.
                 foreach ($known in $KnownExeNames) {
                     $cand = Join-Path $install ([string]$known)
-                    try { if ([System.IO.File]::Exists($cand)) { $exe = ConvertTo-ClearCNormalPath $cand; break } } catch { }
+                    try { if ([System.IO.File]::Exists($cand)) { $exe = ConvertTo-CacheSluiceNormalPath $cand; break } } catch { }
                 }
             }
             $exeName = ''
             if (-not [string]::IsNullOrWhiteSpace($exe)) { try { $exeName = [System.IO.Path]::GetFileName($exe) } catch { $exeName = '' } }
             $signer = ''
-            if (-not [string]::IsNullOrWhiteSpace($exeName) -and ($KnownExeNames -contains $exeName)) { $signer = Get-ClearCExeSigner -ExePath $exe }
+            if (-not [string]::IsNullOrWhiteSpace($exeName) -and ($KnownExeNames -contains $exeName)) { $signer = Get-CacheSluiceExeSigner -ExePath $exe }
             $dedupe = $name.ToLowerInvariant() + '|' + $pub.ToLowerInvariant() + '|' + $exe.ToLowerInvariant()
             if (-not $seen.Add($dedupe)) { continue }
             [void]$items.Add([pscustomobject]@{
@@ -194,7 +194,7 @@ function Get-ClearCRegistryAppInventory {
     return $items.ToArray()
 }
 
-function Get-ClearCShortcutAppInventory {
+function Get-CacheSluiceShortcutAppInventory {
     param([string[]]$KnownExeNames = @())
     $items = New-Object System.Collections.Generic.List[object]
     $roots = @()
@@ -217,7 +217,7 @@ function Get-ClearCShortcutAppInventory {
                 $exeName = ''
                 try { $exeName = [System.IO.Path]::GetFileName($target) } catch { $exeName = '' }
                 $signer = ''
-                if ($KnownExeNames -contains $exeName) { $signer = Get-ClearCExeSigner -ExePath $target }
+                if ($KnownExeNames -contains $exeName) { $signer = Get-CacheSluiceExeSigner -ExePath $target }
                 [void]$items.Add([pscustomobject]@{
                     Name = [string]$lnk.BaseName
                     Publisher = ''
@@ -236,7 +236,7 @@ function Get-ClearCShortcutAppInventory {
     return $items.ToArray()
 }
 
-function Get-ClearCAppxInventory {
+function Get-CacheSluiceAppxInventory {
     $items = New-Object System.Collections.Generic.List[object]
     if ($null -eq (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue)) { return @() }
     try {
@@ -260,31 +260,31 @@ function Get-ClearCAppxInventory {
     return $items.ToArray()
 }
 
-function Get-ClearCInstalledApps {
+function Get-CacheSluiceInstalledApps {
     param(
         [string]$RuleFile = '',
         [switch]$SkipRegistry,
         [switch]$SkipShortcuts,
         [switch]$SkipAppx
     )
-    $db = Get-ClearCAppRuleDb -RuleFile $RuleFile
-    $knownExe = Get-ClearCAppRuleExeNames -Db $db
+    $db = Get-CacheSluiceAppRuleDb -RuleFile $RuleFile
+    $knownExe = Get-CacheSluiceAppRuleExeNames -Db $db
     $all = New-Object System.Collections.Generic.List[object]
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if (-not $SkipRegistry) {
-        foreach ($a in @(Get-ClearCRegistryAppInventory -KnownExeNames $knownExe)) {
+        foreach ($a in @(Get-CacheSluiceRegistryAppInventory -KnownExeNames $knownExe)) {
             $k = 'r|' + $a.Name.ToLowerInvariant() + '|' + $a.Publisher.ToLowerInvariant() + '|' + $a.ExePath.ToLowerInvariant()
             if ($seen.Add($k)) { [void]$all.Add($a) }
         }
     }
     if (-not $SkipShortcuts) {
-        foreach ($a in @(Get-ClearCShortcutAppInventory -KnownExeNames $knownExe)) {
+        foreach ($a in @(Get-CacheSluiceShortcutAppInventory -KnownExeNames $knownExe)) {
             $k = 's|' + $a.ExePath.ToLowerInvariant()
             if ($seen.Add($k)) { [void]$all.Add($a) }
         }
     }
     if (-not $SkipAppx) {
-        foreach ($a in @(Get-ClearCAppxInventory)) {
+        foreach ($a in @(Get-CacheSluiceAppxInventory)) {
             $k = 'x|' + $a.Name.ToLowerInvariant()
             if ($seen.Add($k)) { [void]$all.Add($a) }
         }
@@ -292,7 +292,7 @@ function Get-ClearCInstalledApps {
     return $all.ToArray()
 }
 
-function Get-ClearCAppMatch {
+function Get-CacheSluiceAppMatch {
     param($App, $Rule)
     $strong = New-Object System.Collections.Generic.List[string]
     $weak = New-Object System.Collections.Generic.List[string]
@@ -302,7 +302,7 @@ function Get-ClearCAppMatch {
     $exeList = @($m.exeNames)
     if (-not [string]::IsNullOrWhiteSpace($exeName) -and ($exeList -contains $exeName)) {
         $signers = @($m.signers)
-        if ($signers.Count -eq 0 -or (Test-ClearCAppRuleContainsList -Text ([string]$App.Signer) -Values $signers)) {
+        if ($signers.Count -eq 0 -or (Test-CacheSluiceAppRuleContainsList -Text ([string]$App.Signer) -Values $signers)) {
             [void]$strong.Add('exe')
         } else {
             [void]$weak.Add('exe-name')
@@ -311,8 +311,8 @@ function Get-ClearCAppMatch {
     if ([string]$App.Source -eq 'registry') {
         $names = @($m.registryNames)
         $pubs = @($m.registryPublishers)
-        $nameOk = ($names.Count -eq 0) -or (Test-ClearCAppRuleRegexList -Text ([string]$App.Name) -Patterns $names)
-        $pubOk = ($pubs.Count -eq 0) -or (Test-ClearCAppRuleRegexList -Text ([string]$App.Publisher) -Patterns $pubs)
+        $nameOk = ($names.Count -eq 0) -or (Test-CacheSluiceAppRuleRegexList -Text ([string]$App.Name) -Patterns $names)
+        $pubOk = ($pubs.Count -eq 0) -or (Test-CacheSluiceAppRuleRegexList -Text ([string]$App.Publisher) -Patterns $pubs)
         if ($nameOk -and $pubOk -and ($names.Count -gt 0 -or $pubs.Count -gt 0)) {
             [void]$strong.Add('registry')
         } elseif (($names.Count -gt 0 -and $nameOk) -or ($pubs.Count -gt 0 -and $pubOk)) {
@@ -323,7 +323,7 @@ function Get-ClearCAppMatch {
         $prefixes = @($m.appxPrefixes)
         if ($prefixes.Count -gt 0) {
             $idText = ([string]$App.PackageName) + '|' + ([string]$App.PackageFamilyName)
-            if (Test-ClearCAppRuleContainsList -Text $idText -Values $prefixes) { [void]$strong.Add('appx') }
+            if (Test-CacheSluiceAppRuleContainsList -Text $idText -Values $prefixes) { [void]$strong.Add('appx') }
         }
     }
     $kind = 'none'
@@ -332,7 +332,7 @@ function Get-ClearCAppMatch {
     if ($kind -eq 'none') {
         $w = $Rule.weak
         if ($null -ne $w) {
-            if (Test-ClearCAppRuleContainsList -Text ([string]$App.Name) -Values @($w.nameKeywords)) { [void]$weak.Add('name') }
+            if (Test-CacheSluiceAppRuleContainsList -Text ([string]$App.Name) -Values @($w.nameKeywords)) { [void]$weak.Add('name') }
             if (-not [string]::IsNullOrWhiteSpace($exeName) -and (@($w.exeNames) -contains $exeName)) { [void]$weak.Add('exe-name') }
             if ($weak.Count -gt 0) { $kind = 'weak' }
         }
@@ -345,14 +345,14 @@ function Get-ClearCAppMatch {
     }
 }
 
-function Get-ClearCAppFamilyMatch {
+function Get-CacheSluiceAppFamilyMatch {
     param($Db, $Inventory)
     $result = @{}
     foreach ($app in @($Db.Apps)) {
         $strongApps = New-Object System.Collections.Generic.List[object]
         $weakApps = New-Object System.Collections.Generic.List[object]
         foreach ($inv in @($Inventory)) {
-            $m = Get-ClearCAppMatch -App $inv -Rule $app
+            $m = Get-CacheSluiceAppMatch -App $inv -Rule $app
             if ($m.Kind -eq 'strong') { [void]$strongApps.Add($inv) }
             elseif ($m.Kind -eq 'weak') { [void]$weakApps.Add($inv) }
         }
@@ -367,14 +367,14 @@ function Get-ClearCAppFamilyMatch {
     return $result
 }
 
-function Get-ClearCMatchingDirs {
+function Get-CacheSluiceMatchingDirs {
     param(
         [string]$Root,
         [string]$Pattern,
         [int]$MaxDirs = 64
     )
-    $rootFull = Expand-ClearCRulePath -Path $Root
-    if (-not [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $rootFull))) { return @() }
+    $rootFull = Expand-CacheSluiceRulePath -Path $Root
+    if (-not [System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $rootFull))) { return @() }
     $segments = @($Pattern -split '\\' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     if ($segments.Count -eq 0) { return @() }
     $current = New-Object System.Collections.Generic.List[string]
@@ -384,7 +384,7 @@ function Get-ClearCMatchingDirs {
         foreach ($baseDir in $current) {
             if ($seg.Contains('*')) {
                 try {
-                    $ext = ConvertTo-ClearCExtendedPath $baseDir
+                    $ext = ConvertTo-CacheSluiceExtendedPath $baseDir
                     foreach ($d in [System.IO.Directory]::EnumerateDirectories($ext)) {
                         $name = [System.IO.Path]::GetFileName($d)
                         if ([string]::IsNullOrWhiteSpace($name)) { continue }
@@ -393,18 +393,18 @@ function Get-ClearCMatchingDirs {
                             $attr = [System.IO.File]::GetAttributes($d)
                             if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
                         } catch { continue }
-                        $full = ConvertFrom-ClearCExtendedPath $d
-                        [void]$next.Add((ConvertTo-ClearCNormalPath $full))
+                        $full = ConvertFrom-CacheSluiceExtendedPath $d
+                        [void]$next.Add((ConvertTo-CacheSluiceNormalPath $full))
                         if ($next.Count -ge $MaxDirs) { break }
                     }
                 } catch { }
             } else {
                 $cand = Join-Path $baseDir $seg
                 try {
-                    if ([System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $cand))) {
-                        $attr = [System.IO.File]::GetAttributes((ConvertTo-ClearCExtendedPath $cand))
+                    if ([System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $cand))) {
+                        $attr = [System.IO.File]::GetAttributes((ConvertTo-CacheSluiceExtendedPath $cand))
                         if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
-                            [void]$next.Add((ConvertTo-ClearCNormalPath $cand))
+                            [void]$next.Add((ConvertTo-CacheSluiceNormalPath $cand))
                         }
                     }
                 } catch { }
@@ -417,7 +417,7 @@ function Get-ClearCMatchingDirs {
     return @($current.ToArray() | Select-Object -First $MaxDirs)
 }
 
-function Test-ClearCMarkerPresent {
+function Test-CacheSluiceMarkerPresent {
     param([string]$Dir, $Markers)
     $list = @($Markers | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
     if ($list.Count -eq 0) { return $true }
@@ -425,9 +425,9 @@ function Test-ClearCMarkerPresent {
         $m = [string]$marker
         try {
             $cand = Join-Path $Dir $m
-            if ([System.IO.File]::Exists((ConvertTo-ClearCExtendedPath $cand)) -or [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $cand))) { return $true }
+            if ([System.IO.File]::Exists((ConvertTo-CacheSluiceExtendedPath $cand)) -or [System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $cand))) { return $true }
             if ($m.Contains('\') -or $m.Contains('/')) { continue }
-            $subs = @([System.IO.Directory]::EnumerateDirectories((ConvertTo-ClearCExtendedPath $Dir)))
+            $subs = @([System.IO.Directory]::EnumerateDirectories((ConvertTo-CacheSluiceExtendedPath $Dir)))
             $n1 = 0
             foreach ($sub in $subs) {
                 if ($n1 -ge 24) { break }
@@ -435,9 +435,9 @@ function Test-ClearCMarkerPresent {
                 try {
                     $attr = [System.IO.File]::GetAttributes($sub)
                     if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-                    $subNorm = ConvertTo-ClearCNormalPath (ConvertFrom-ClearCExtendedPath $sub)
+                    $subNorm = ConvertTo-CacheSluiceNormalPath (ConvertFrom-CacheSluiceExtendedPath $sub)
                     $nested = Join-Path $subNorm $m
-                    if ([System.IO.File]::Exists((ConvertTo-ClearCExtendedPath $nested)) -or [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $nested))) { return $true }
+                    if ([System.IO.File]::Exists((ConvertTo-CacheSluiceExtendedPath $nested)) -or [System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $nested))) { return $true }
                     $sub2s = @([System.IO.Directory]::EnumerateDirectories($sub))
                     $n2 = 0
                     foreach ($s2 in $sub2s) {
@@ -446,9 +446,9 @@ function Test-ClearCMarkerPresent {
                         try {
                             $a2 = [System.IO.File]::GetAttributes($s2)
                             if (($a2 -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-                            $s2Norm = ConvertTo-ClearCNormalPath (ConvertFrom-ClearCExtendedPath $s2)
+                            $s2Norm = ConvertTo-CacheSluiceNormalPath (ConvertFrom-CacheSluiceExtendedPath $s2)
                             $nested2 = Join-Path $s2Norm $m
-                            if ([System.IO.File]::Exists((ConvertTo-ClearCExtendedPath $nested2)) -or [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $nested2))) { return $true }
+                            if ([System.IO.File]::Exists((ConvertTo-CacheSluiceExtendedPath $nested2)) -or [System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $nested2))) { return $true }
                         } catch { }
                     }
                 } catch { }
@@ -458,7 +458,7 @@ function Test-ClearCMarkerPresent {
     return $false
 }
 
-function Get-ClearCCandidateKey {
+function Get-CacheSluiceCandidateKey {
     param([string]$AppId, [string]$RuleId, [string]$Path)
     $text = $AppId + '|' + $RuleId + '|' + $Path.ToLowerInvariant()
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -469,7 +469,7 @@ function Get-ClearCCandidateKey {
     } finally { $sha.Dispose() }
 }
 
-function Get-ClearCGenericCacheCandidates {
+function Get-CacheSluiceGenericCacheCandidates {
     param(
         [hashtable]$ExistingPaths = @{},
         [int]$MaxCandidates = 60,
@@ -487,8 +487,8 @@ function Get-ClearCGenericCacheCandidates {
     $queue = New-Object 'System.Collections.Generic.Queue[object]'
     foreach ($rd in $roots) {
         try {
-            $r = Expand-ClearCRulePath -Path ([string]$rd.Root)
-            if ([System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $r))) { $queue.Enqueue([pscustomobject]@{ Path = $r; Depth = 0; Root = $r; Skip = @($rd.Skip) }) }
+            $r = Expand-CacheSluiceRulePath -Path ([string]$rd.Root)
+            if ([System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $r))) { $queue.Enqueue([pscustomobject]@{ Path = $r; Depth = 0; Root = $r; Skip = @($rd.Skip) }) }
         } catch { }
     }
     $out = New-Object System.Collections.Generic.List[object]
@@ -500,7 +500,7 @@ function Get-ClearCGenericCacheCandidates {
         $cur = $queue.Dequeue()
         if ($cur.Depth -ge $MaxDepth) { continue }
         $children = @()
-        try { $children = @([System.IO.Directory]::EnumerateDirectories((ConvertTo-ClearCExtendedPath ([string]$cur.Path)))) } catch { continue }
+        try { $children = @([System.IO.Directory]::EnumerateDirectories((ConvertTo-CacheSluiceExtendedPath ([string]$cur.Path)))) } catch { continue }
         foreach ($child in $children) {
             if ($out.Count -ge $MaxCandidates -or $sw.ElapsedMilliseconds -ge $TimeBudgetMs -or $visited -ge 6000) { break }
             $visited++
@@ -512,21 +512,21 @@ function Get-ClearCGenericCacheCandidates {
                 $attr = [System.IO.File]::GetAttributes($child)
                 if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
             } catch { continue }
-            $full = ConvertTo-ClearCNormalPath (ConvertFrom-ClearCExtendedPath $child)
+            $full = ConvertTo-CacheSluiceNormalPath (ConvertFrom-CacheSluiceExtendedPath $child)
             $nextDepth = [int]$cur.Depth + 1
             if ($cacheNames.Contains($name)) {
                 $lower = $full.ToLowerInvariant()
                 if ($ExistingPaths.ContainsKey($lower) -or $seenNew.Contains($lower)) { continue }
-                $allowed = Test-ClearCPathAllowed -Path $full -Root ([string]$cur.Root)
+                $allowed = Test-CacheSluicePathAllowed -Path $full -Root ([string]$cur.Root)
                 if (-not $allowed.Ok) { continue }
-                $meta = Get-ClearCTreeMeta -Path $full
+                $meta = Get-CacheSluiceTreeMeta -Path $full
                 if ($meta.Files -le 0) { continue }
                 $parentName = ''
                 try { $parentName = [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($full)) } catch { $parentName = '' }
                 if ([string]::IsNullOrWhiteSpace($parentName)) { $parentName = $name }
                 $appId = 'generic-' + $parentName.ToLowerInvariant()
                 [void]$out.Add([pscustomobject]@{
-                    Key = Get-ClearCCandidateKey -AppId $appId -RuleId 'generic' -Path $full
+                    Key = Get-CacheSluiceCandidateKey -AppId $appId -RuleId 'generic' -Path $full
                     AppId = $appId
                     AppName = $parentName + '（通用匹配）'
                     RuleId = 'generic'
@@ -552,7 +552,7 @@ function Get-ClearCGenericCacheCandidates {
     }
     return $out.ToArray()
 }
-function Get-ClearCCacheScan {
+function Get-CacheSluiceCacheScan {
     param(
         [string]$RuleFile = '',
         [object[]]$Inventory = $null,
@@ -564,12 +564,12 @@ function Get-ClearCCacheScan {
         [int]$MaxCandidates = 400
     )
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $db = Get-ClearCAppRuleDb -RuleFile $RuleFile
+    $db = Get-CacheSluiceAppRuleDb -RuleFile $RuleFile
     $inv = @($Inventory)
     if ($null -eq $Inventory) {
-        $inv = @(Get-ClearCInstalledApps -RuleFile $RuleFile -SkipRegistry:$SkipRegistry -SkipShortcuts:$SkipShortcuts -SkipAppx:$SkipAppx)
+        $inv = @(Get-CacheSluiceInstalledApps -RuleFile $RuleFile -SkipRegistry:$SkipRegistry -SkipShortcuts:$SkipShortcuts -SkipAppx:$SkipAppx)
     }
-    $family = Get-ClearCAppFamilyMatch -Db $db -Inventory $inv
+    $family = Get-CacheSluiceAppFamilyMatch -Db $db -Inventory $inv
     $candidates = New-Object System.Collections.Generic.List[object]
     $seenPaths = @{}
     $highCount = 0; $mediumCount = 0; $skippedRunning = 0; $truncated = $false; $genericCount = 0
@@ -584,27 +584,27 @@ function Get-ClearCCacheScan {
         if ($fm.Kind -ne 'none') { [void]$matchedAppIds.Add($appId) }
         $procNames = @($app.processNames)
         if (-not $runningCache.ContainsKey($appId)) {
-            $runningCache[$appId] = Test-ClearCProcessesRunning -Processes $procNames
+            $runningCache[$appId] = Test-CacheSluiceProcessesRunning -Processes $procNames
         }
         $proc = $runningCache[$appId]
         foreach ($r in @($app.cacheRules)) {
             $rootFull = ''
-            try { $rootFull = Expand-ClearCRulePath -Path ([string]$r.root) } catch { continue }
-            $dirs = @(Get-ClearCMatchingDirs -Root ([string]$r.root) -Pattern ([string]$r.path))
+            try { $rootFull = Expand-CacheSluiceRulePath -Path ([string]$r.root) } catch { continue }
+            $dirs = @(Get-CacheSluiceMatchingDirs -Root ([string]$r.root) -Pattern ([string]$r.path))
             foreach ($dir in $dirs) {
                 if ($candidates.Count -ge $MaxCandidates) { $truncated = $true; break }
-                $allowed = Test-ClearCPathAllowed -Path $dir -Root $rootFull
+                $allowed = Test-CacheSluicePathAllowed -Path $dir -Root $rootFull
                 if (-not $allowed.Ok) { continue }
                 $lower = $dir.ToLowerInvariant()
                 if ($seenPaths.ContainsKey($lower)) { continue }
-                $meta = Get-ClearCTreeMeta -Path $dir
+                $meta = Get-CacheSluiceTreeMeta -Path $dir
                 if ($meta.Files -le 0) { continue }
                 $expired = $true
                 try {
                     $expDate = [datetime]::ParseExact([string]$r.expiresAt, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
                     $expired = ($expDate.Date -lt $Now.Date)
                 } catch { $expired = $true }
-                $markerOk = Test-ClearCMarkerPresent -Dir $dir -Markers $r.markers
+                $markerOk = Test-CacheSluiceMarkerPresent -Dir $dir -Markers $r.markers
                 $running = [bool]$proc.Running
                 $reason = ''
                 $tier = 'medium'
@@ -624,7 +624,7 @@ function Get-ClearCCacheScan {
                 $deletable = (-not $running) -and ($tier -eq 'high' -or $tier -eq 'medium')
                 $appName = [string]$app.name
                 $candidate = [pscustomobject]@{
-                    Key = Get-ClearCCandidateKey -AppId $appId -RuleId ([string]$r.id) -Path $dir
+                    Key = Get-CacheSluiceCandidateKey -AppId $appId -RuleId ([string]$r.id) -Path $dir
                     AppId = $appId
                     AppName = $appName
                     RuleId = [string]$r.id
@@ -652,7 +652,7 @@ function Get-ClearCCacheScan {
         if ($truncated) { break }
     }
     if (-not $SkipGeneric -and -not $truncated) {
-        foreach ($gc in @(Get-ClearCGenericCacheCandidates -ExistingPaths $seenPaths -MaxCandidates 60)) {
+        foreach ($gc in @(Get-CacheSluiceGenericCacheCandidates -ExistingPaths $seenPaths -MaxCandidates 60)) {
             if ($candidates.Count -ge $MaxCandidates) { $truncated = $true; break }
             [void]$candidates.Add($gc)
             $seenPaths[$gc.Path.ToLowerInvariant()] = $true
@@ -666,7 +666,7 @@ function Get-ClearCCacheScan {
     foreach ($invApp in @($inv)) {
         $any = $false
         foreach ($app in @($db.Apps)) {
-            $m = Get-ClearCAppMatch -App $invApp -Rule $app
+            $m = Get-CacheSluiceAppMatch -App $invApp -Rule $app
             if ($m.Kind -ne 'none') { $any = $true; break }
         }
         if ($any) { $invMatched++ } else { $ignoredLow++ }
@@ -702,7 +702,7 @@ function Get-ClearCCacheScan {
     }
 }
 
-function Invoke-ClearCCacheDelete {
+function Invoke-CacheSluiceCacheDelete {
     param(
         [string]$RuleFile = '',
         [string[]]$Keys = @(),
@@ -718,12 +718,12 @@ function Invoke-ClearCCacheDelete {
     }
     $keys = @($Keys | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique)
     if ($keys.Count -eq 0) { return [pscustomobject]@{ Ok = $true; Applied = [bool]$Apply; Selected = 0; Items = @(); DeletedFiles = 0; DeletedBytes = [int64]0; SkippedFiles = 0; Errors = 0; Notes = @() } }
-    $scan = Get-ClearCCacheScan -RuleFile $RuleFile -Inventory $Inventory -Now $Now
+    $scan = Get-CacheSluiceCacheScan -RuleFile $RuleFile -Inventory $Inventory -Now $Now
     $byKey = @{}
     foreach ($it in @($scan.Items)) { $byKey[[string]$it.Key] = $it }
-    $script:ClearCEvents = New-Object System.Collections.Generic.List[string]
-    $script:ClearCManifestRows = New-Object System.Collections.Generic.List[object]
-    $script:ClearCManifestEnabled = $false
+    $script:CacheSluiceEvents = New-Object System.Collections.Generic.List[string]
+    $script:CacheSluiceManifestRows = New-Object System.Collections.Generic.List[object]
+    $script:CacheSluiceManifestEnabled = $false
     $outItems = New-Object System.Collections.Generic.List[object]
     $totalDeletedFiles = 0; $totalDeletedBytes = [int64]0; $totalSkipped = 0; $totalErrors = 0
     $notes = New-Object System.Collections.Generic.List[string]
@@ -737,7 +737,7 @@ function Invoke-ClearCCacheDelete {
             [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'skipped-not-deletable'; Message = [string]$cand.Reason; DeletedFiles = 0; DeletedBytes = [int64]0; Path = [string]$cand.Path })
             continue
         }
-        $allowed = Test-ClearCPathAllowed -Path ([string]$cand.Path) -Root ([string]$cand.Root)
+        $allowed = Test-CacheSluicePathAllowed -Path ([string]$cand.Path) -Root ([string]$cand.Root)
         if (-not $allowed.Ok) {
             [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'skipped-unsafe'; Message = [string]$allowed.Reason; DeletedFiles = 0; DeletedBytes = [int64]0; Path = [string]$cand.Path })
             continue
@@ -746,12 +746,12 @@ function Invoke-ClearCCacheDelete {
             [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'planned'; Message = ''; DeletedFiles = 0; DeletedBytes = [int64]0; Path = [string]$cand.Path })
             continue
         }
-        $stats = New-ClearCStats
+        $stats = New-CacheSluiceStats
         try {
-            Invoke-ClearCDirContents -Dir ([string]$cand.Path) -Root ([string]$cand.Root) -Apply $true -Cutoff (Get-Date) -MinAge 0 -ExcludeNames ([string[]]@($cand.Never)) -Stats $stats -RuleId ([string]$cand.RuleId)
+            Invoke-CacheSluiceDirContents -Dir ([string]$cand.Path) -Root ([string]$cand.Root) -Apply $true -Cutoff (Get-Date) -MinAge 0 -ExcludeNames ([string[]]@($cand.Never)) -Stats $stats -RuleId ([string]$cand.RuleId)
         } catch {
             $stats['Errors'] = [int64]$stats['Errors'] + 1
-            Add-ClearCNote -Stats $stats -Message ('删除失败: ' + [string]$cand.Path + ' (' + $_.Exception.Message + ')')
+            Add-CacheSluiceNote -Stats $stats -Message ('删除失败: ' + [string]$cand.Path + ' (' + $_.Exception.Message + ')')
         }
         $totalDeletedFiles += [int64]$stats['DeletedFiles']
         $totalDeletedBytes += [int64]$stats['DeletedBytes']

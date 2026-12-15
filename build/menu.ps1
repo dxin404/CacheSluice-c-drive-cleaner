@@ -1,10 +1,10 @@
-﻿# Interactive menu appended to the combined ClearC script.
+﻿# Interactive menu appended to the combined CacheSluice script.
 # Only keys 1/2/3/4 are accepted. No confirmation prompts, no Enter needed, no mouse.
 
 $script:MenuReportDir = Join-Path $ScriptRoot 'reports'
 $script:MenuLogDir = Join-Path $ScriptRoot 'logs'
 
-function Read-ClearCMenuChoice {
+function Read-CacheSluiceMenuChoice {
     while ($true) {
         $ch = -1
         if ([Console]::IsInputRedirected) {
@@ -24,9 +24,9 @@ function Read-ClearCMenuChoice {
     }
 }
 
-function Invoke-ClearCMenuEngine {
+function Invoke-CacheSluiceMenuEngine {
     param([hashtable]$Parameters)
-    $raw = @(Invoke-ClearCMain @Parameters)
+    $raw = @(Invoke-CacheSluiceMain @Parameters)
     $code = 0
     if ($raw.Count -gt 0) {
         $last = $raw[$raw.Count - 1]
@@ -43,12 +43,12 @@ function Invoke-ClearCMenuEngine {
     return [pscustomobject]@{ Code = $code; Json = $json; Text = $text }
 }
 
-function Show-ClearCMenu {
-    $admin = Test-ClearCIsAdmin
-    $free = Get-ClearCFreeBytes
+function Show-CacheSluiceMenu {
+    $admin = Test-CacheSluiceIsAdmin
+    $free = Get-CacheSluiceFreeBytes
     [Console]::WriteLine('')
-    [Console]::WriteLine('================ ClearC · C盘缓存清理 ================')
-    [Console]::WriteLine('C: 可用 ' + (Format-ClearCBytes $free) + ' | 管理员: ' + $(if ($admin) { '是' } else { '否（系统项跳过）' }))
+    [Console]::WriteLine('================ CacheSluice · C盘缓存清理 ================')
+    [Console]::WriteLine('C: 可用 ' + (Format-CacheSluiceBytes $free) + ' | 管理员: ' + $(if ($admin) { '是' } else { '否（系统项跳过）' }))
     [Console]::WriteLine('  1  查看可清理项（只读）')
     [Console]::WriteLine('  2  清理标准缓存（推荐）')
     [Console]::WriteLine('  3  深度清理（含敏感项：夸克PDF/剪映旧版/微信WebView/更新器）')
@@ -56,12 +56,12 @@ function Show-ClearCMenu {
     [Console]::WriteLine('只按 1/2/3/4 键，无需回车。QQ/微信聊天记录、剪映草稿、游戏存档不会清理。')
 }
 
-function Show-ClearCMenuPreview {
+function Show-CacheSluiceMenuPreview {
     $base = @{ ScriptRoot = $ScriptRoot; Json = $true; ReportDir = $script:MenuReportDir; LogDir = $script:MenuLogDir }
     $pStd = $base + @{ Profile = 'standard' }
     $pDeep = $base + @{ Profile = 'deep' }
-    $std = Invoke-ClearCMenuEngine -Parameters $pStd
-    $deep = Invoke-ClearCMenuEngine -Parameters $pDeep
+    $std = Invoke-CacheSluiceMenuEngine -Parameters $pStd
+    $deep = Invoke-CacheSluiceMenuEngine -Parameters $pDeep
     [Console]::WriteLine('')
     [Console]::WriteLine('---- 可清理项（只读，未删除）----')
     if ($null -eq $std.Json -or $null -eq $deep.Json) {
@@ -76,15 +76,15 @@ function Show-ClearCMenuPreview {
     foreach ($r in @($deep.Json.rules)) {
         if ($r.sensitive -eq $true) { $sensBytes += [int64]$r.plannedBytes }
     }
-    [Console]::WriteLine('标准(2): ' + (Format-ClearCBytes $stdBytes) + ' / ' + $stdFiles + ' 文件')
-    [Console]::WriteLine('深度(3): ' + (Format-ClearCBytes $deepBytes) + ' / ' + $deepFiles + ' 文件；其中敏感项 ' + (Format-ClearCBytes $sensBytes))
+    [Console]::WriteLine('标准(2): ' + (Format-CacheSluiceBytes $stdBytes) + ' / ' + $stdFiles + ' 文件')
+    [Console]::WriteLine('深度(3): ' + (Format-CacheSluiceBytes $deepBytes) + ' / ' + $deepFiles + ' 文件；其中敏感项 ' + (Format-CacheSluiceBytes $sensBytes))
     $top = @($deep.Json.rules | Where-Object { $_.plannedFiles -gt 0 } | Sort-Object plannedBytes -Descending | Select-Object -First 8)
     if ($top.Count -gt 0) {
         [Console]::WriteLine('主要项目:')
         foreach ($r in $top) {
             $mark = ''
             if ($r.sensitive -eq $true) { $mark = '*' }
-            [Console]::WriteLine('  ' + $mark + $r.id + ' ' + $r.name + '  ' + (Format-ClearCBytes ([int64]$r.plannedBytes)))
+            [Console]::WriteLine('  ' + $mark + $r.id + ' ' + $r.name + '  ' + (Format-CacheSluiceBytes ([int64]$r.plannedBytes)))
         }
     }
     if ($std.Json.isAdmin -eq $false) {
@@ -93,7 +93,7 @@ function Show-ClearCMenuPreview {
     [Console]::WriteLine('另: 休眠/分页/QQ聊天记录/剪映草稿等不会自动清理；应用运行中会跳过对应项。')
 }
 
-function Show-ClearCMenuResult {
+function Show-CacheSluiceMenuResult {
     param($Run, [string]$Label, [bool]$Deep)
     if ($null -eq $Run.Json) {
         [Console]::WriteLine('')
@@ -103,13 +103,13 @@ function Show-ClearCMenuResult {
     $t = $Run.Json.totals
     [Console]::WriteLine('')
     [Console]::WriteLine('---- ' + $Label + '完成 ----')
-    [Console]::WriteLine('删除 ' + (Format-ClearCBytes ([int64]$t.DeletedBytes)) + ' / ' + $t.DeletedFiles + ' 文件；跳过 ' + $t.SkippedFiles + ' 个；错误 ' + $t.Errors)
-    [Console]::WriteLine('C: 可用 ' + (Format-ClearCBytes ([int64]$Run.Json.freeBeforeBytes)) + ' → ' + (Format-ClearCBytes ([int64]$Run.Json.freeAfterBytes)))
+    [Console]::WriteLine('删除 ' + (Format-CacheSluiceBytes ([int64]$t.DeletedBytes)) + ' / ' + $t.DeletedFiles + ' 文件；跳过 ' + $t.SkippedFiles + ' 个；错误 ' + $t.Errors)
+    [Console]::WriteLine('C: 可用 ' + (Format-CacheSluiceBytes ([int64]$Run.Json.freeBeforeBytes)) + ' → ' + (Format-CacheSluiceBytes ([int64]$Run.Json.freeAfterBytes)))
     $top = @($Run.Json.rules | Where-Object { $_.deletedFiles -gt 0 } | Sort-Object deletedBytes -Descending | Select-Object -First 8)
     if ($top.Count -gt 0) {
         [Console]::WriteLine('已清理:')
         foreach ($r in $top) {
-            [Console]::WriteLine('  ' + $r.id + ' ' + $r.name + '  ' + (Format-ClearCBytes ([int64]$r.deletedBytes)))
+            [Console]::WriteLine('  ' + $r.id + ' ' + $r.name + '  ' + (Format-CacheSluiceBytes ([int64]$r.deletedBytes)))
         }
     } else {
         [Console]::WriteLine('没有实际删除（可能应用运行中、无缓存或权限不足）。')
@@ -122,23 +122,23 @@ function Show-ClearCMenuResult {
     }
 }
 
-function Invoke-ClearCMenuStandard {
+function Invoke-CacheSluiceMenuStandard {
     $p = @{ ScriptRoot = $ScriptRoot; Profile = 'standard'; Apply = $true; Yes = $true; Json = $true; ReportDir = $script:MenuReportDir; LogDir = $script:MenuLogDir }
-    $run = Invoke-ClearCMenuEngine -Parameters $p
-    Show-ClearCMenuResult -Run $run -Label '标准清理' -Deep $false
+    $run = Invoke-CacheSluiceMenuEngine -Parameters $p
+    Show-CacheSluiceMenuResult -Run $run -Label '标准清理' -Deep $false
 }
 
-function Invoke-ClearCMenuDeep {
+function Invoke-CacheSluiceMenuDeep {
     $p = @{ ScriptRoot = $ScriptRoot; Profile = 'deep'; Apply = $true; Yes = $true; Include = @('D4', 'E3', 'E4', 'E13', 'E21', 'E23'); Json = $true; ReportDir = $script:MenuReportDir; LogDir = $script:MenuLogDir }
-    $run = Invoke-ClearCMenuEngine -Parameters $p
-    Show-ClearCMenuResult -Run $run -Label '深度清理' -Deep $true
+    $run = Invoke-CacheSluiceMenuEngine -Parameters $p
+    Show-CacheSluiceMenuResult -Run $run -Label '深度清理' -Deep $true
 }
 
 while ($true) {
-    Show-ClearCMenu
-    $choice = Read-ClearCMenuChoice
-    if ($choice -eq '1') { Show-ClearCMenuPreview }
-    elseif ($choice -eq '2') { Invoke-ClearCMenuStandard }
-    elseif ($choice -eq '3') { Invoke-ClearCMenuDeep }
+    Show-CacheSluiceMenu
+    $choice = Read-CacheSluiceMenuChoice
+    if ($choice -eq '1') { Show-CacheSluiceMenuPreview }
+    elseif ($choice -eq '2') { Invoke-CacheSluiceMenuStandard }
+    elseif ($choice -eq '3') { Invoke-CacheSluiceMenuDeep }
     else { [Console]::WriteLine('已退出。'); break }
 }

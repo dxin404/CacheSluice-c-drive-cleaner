@@ -2,8 +2,8 @@
   <parameters>
     <parameter name="version" required="true" />
   </parameters>
-  <pe-file path="ClearC.exe"
-           product-name="ClearC"
+  <pe-file path="CacheSluice.exe"
+           product-name="CacheSluice"
            product-version="${version}">
     <authenticode-sign hash-algorithm="sha256" />
   </pe-file>

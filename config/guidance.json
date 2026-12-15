@@ -10,7 +10,7 @@
                                 ],
                       "measure":  false,
                       "notes":  "默认关闭；只处理当前用户/C 盘；不可恢复。",
-                      "action":  "在确认要清空时运行：.\\ClearC.ps1 -Apply -EmptyRecycleBin（或系统回收站界面手动清空）。"
+                      "action":  "在确认要清空时运行：.\\CacheSluice.ps1 -Apply -EmptyRecycleBin（或系统回收站界面手动清空）。"
                   },
                   {
                       "id":  "A8",
