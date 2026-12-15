@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -1219,7 +1219,7 @@ namespace CacheSluiceGui
             _selectedSub = MakeLabel("未选择", 8.5f, Theme.Muted, false);
             _selectedSub.AutoSize = false;
             _selectedSub.Size = new Size(256, 20);
-            _selectedSub.Location = new Point(14, 92);
+            _selectedSub.Location = new Point(14, 88);
             _selectedSub.BackColor = Theme.Card;
             _selectedSub.TextAlign = ContentAlignment.MiddleLeft;
             controlCard.Controls.Add(_selectedSub);
@@ -1239,7 +1239,7 @@ namespace CacheSluiceGui
             controlCard.Controls.Add(_cleanStatus);
             right.Controls.Add(controlCard);
 
-            RoundedPanel statsCard = MakeCard("扫描摘要", 236);
+            RoundedPanel statsCard = MakeCard("扫描摘要", 252);
             AddStatRow(statsCard, 42, "software", "软件清单");
             AddStatRow(statsCard, 70, "high", "高置信度");
             AddStatRow(statsCard, 98, "medium", "中置信度");
@@ -1248,8 +1248,8 @@ namespace CacheSluiceGui
             AddStatRow(statsCard, 182, "db", "规则库");
             _scanStatus = MakeLabel("上次扫描：—", 8f, Theme.Muted, false);
             _scanStatus.AutoSize = false;
-            _scanStatus.Size = new Size(256, 20);
-            _scanStatus.Location = new Point(14, 210);
+            _scanStatus.Size = new Size(256, 40);
+            _scanStatus.Location = new Point(14, 208);
             statsCard.Controls.Add(_scanStatus);
             right.Controls.Add(statsCard);
 
@@ -1275,16 +1275,16 @@ namespace CacheSluiceGui
 
         private void AddStatRow(RoundedPanel card, int y, string key, string label)
         {
-            Label l = MakeLabel(label, 9f, Theme.Muted, false);
+            Label l = MakeLabel(label, 8.2f, Theme.Muted, false);
             l.AutoSize = false;
-            l.Size = new Size(124, 22);
+            l.Size = new Size(126, 22);
             l.Location = new Point(12, y);
             l.TextAlign = ContentAlignment.MiddleLeft;
             card.Controls.Add(l);
-            Label v = MakeLabel("—", 9f, Theme.Text, false);
+            Label v = MakeLabel("—", 8.2f, Theme.Text, false);
             v.AutoSize = false;
-            v.Size = new Size(142, 22);
-            v.Location = new Point(132, y);
+            v.Size = new Size(130, 22);
+            v.Location = new Point(142, y);
             v.TextAlign = ContentAlignment.MiddleRight;
             card.Controls.Add(v);
             _statValues[key] = v;
@@ -1304,7 +1304,7 @@ namespace CacheSluiceGui
             _lowLabel.Text = "已忽略 " + res.stats.ignoredLowApps + " 个低置信度应用" +
                 (res.stats.genericCount > 0 ? " · 通用匹配 " + res.stats.genericCount + " 项（中置信度）" : "") +
                 (res.stats.truncated ? " · 已截断" : "");
-            _scanStatus.Text = "上次扫描：" + (res.scannedAt ?? "—") + " · " + res.stats.durationMs + " ms" +
+            _scanStatus.Text = "上次扫描：" + (res.scannedAt ?? "—") + "\n耗时 " + res.stats.durationMs + " ms" +
                 (res.stats.matchedApps > 0 ? " · 匹配 " + res.stats.matchedApps + " 个软件家族" : "");
         }
 
@@ -1443,7 +1443,7 @@ namespace CacheSluiceGui
 
             g.TotalLabel = MakeLabel("", 8.5f, Theme.Muted, false);
             g.TotalLabel.AutoSize = false;
-            g.TotalLabel.Size = new Size(220, 24);
+            g.TotalLabel.Size = new Size(180, 24);
             g.TotalLabel.TextAlign = ContentAlignment.MiddleRight;
             g.TotalLabel.Location = new Point(400, 9);
             g.TotalLabel.BackColor = Theme.Card;
@@ -1479,7 +1479,11 @@ namespace CacheSluiceGui
                 Label nameLabel = MakeLabel(item.label ?? item.ruleId ?? "缓存", 9.5f,
                     item.deletable ? Theme.Text : Theme.Muted, false);
                 nameLabel.BackColor = Theme.Card;
-                nameLabel.Location = new Point(36, 4);
+                nameLabel.AutoSize = false;
+                nameLabel.AutoEllipsis = true;
+                nameLabel.Size = new Size(300, 24);
+                nameLabel.TextAlign = ContentAlignment.MiddleLeft;
+                nameLabel.Location = new Point(36, 3);
                 row.Controls.Add(nameLabel);
 
                 Label pathLabel = MakeLabel(item.path ?? "", 8f, Theme.Muted, false);
@@ -1736,6 +1740,7 @@ namespace CacheSluiceGui
                         r.Row.Width = w - 16;
                         r.PathLabel.Width = Math.Max(70, r.Row.Width - 36 - 184);
                         r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 146), 5);
+                        if (r.NameLabel != null) { r.NameLabel.AutoSize = false; r.NameLabel.AutoEllipsis = true; r.NameLabel.Width = Math.Max(80, r.SizeLabel.Left - 36 - 8); }
                         r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 58), 11);
                     }
                 }
