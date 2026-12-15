@@ -133,7 +133,7 @@ try {
     Reset-ClearCRuntimeCaches
     $scanRun = Get-ClearCCacheScan -RuleFile $ruleFile -Inventory $strongInv -Now $now
     $run = @($scanRun.Items | Where-Object { $_.AppId -eq 'chrome-test' -and $_.RuleId -eq 'cache' })
-    Check ($run.Count -eq 1 -and $run[0].Tier -eq 'medium' -and $run[0].Deletable -eq $false) 'Running app is downgraded to medium and is not deletable'
+    Check ($run.Count -eq 1 -and $run[0].Tier -eq 'high' -and $run[0].Deletable -eq $false) 'Running app keeps tier but is not deletable'
     $env:CLEARC_FAKE_PROCESSES = ''
     Reset-ClearCRuntimeCaches
 

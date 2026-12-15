@@ -21,8 +21,8 @@ Move ClearC beyond a fixed list of app paths: inventory installed software, find
    - Each candidate directory is checked against `PathGuard` and existing protected paths.
    - **Generic fallback (medium only)**: bounded BFS (max depth 3, 2 s budget, 60 candidates) under `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%` for cache-like directory names (`Cache`, `Code Cache`, `GPUCache`, `DawnCache`, `ShaderCache`, `GrShaderCache`, `CacheStorage`, `Crashpad`, `Media Cache`, `webcache`, `cache2`). It skips `Microsoft`, `Packages`, `Programs`, `Temp`, reparse points and protected paths. Generic candidates are always medium and never default-selected; a global never-list (Cookies/Login Data/History/Local Storage/IndexedDB/etc.) applies.
 3. **Confidence**
-   - **High**: strong app identity + reviewed exact rule + rule not expired + markers (when the rule declares them) + not running + safe path. High items are selected by default, but still require a confirmation dialog before deletion.
-   - **Medium**: weak identity, no installed-app match (leftover cache), missing structure marker, expired rule, rule ceiling medium, or running app. Medium is optional and unchecked by default. Running items are disabled.
+   - **High**: strong app identity + reviewed exact rule + rule not expired + markers (direct, or one/two levels nested for Chromium-style `Cache_Data`/`js` layouts) + safe path. A running app keeps its high tier but is shown with a disabled checkbox (`Deletable=false`) and is skipped by cleanup. Rule `ceiling` no longer lowers a strong-identity item; it remains advisory metadata. High items are selected by default, but still require a confirmation dialog before deletion.
+   - **Medium**: weak identity, no installed-app match (leftover cache), missing structure marker, expired rule, or generic fallback. Medium is optional and unchecked by default. Running medium items are disabled.
    - **Low**: unknown apps with no rule and no generic cache-name match, self-written/portable/nonstandard apps. Not shown and not prompted; only counted in the summary.
 4. **Deletion**
    - The GUI sends only candidate keys. The backend re-runs discovery, verifies the key/tier/safety/running state and re-checks the path before deleting.
@@ -40,7 +40,7 @@ Move ClearC beyond a fixed list of app paths: inventory installed software, find
   - games: Steam, Epic, Battle.net, Ubisoft;
   - GPU/system: NVIDIA, AMD, Intel, D3DSCache;
   - media: CapCut, Jianying, Spotify, Adobe Acrobat.
-- Many long-tail families use `ceiling: "medium"` so they are optional and unchecked by default; high rules remain limited to reviewed patterns.
+- Long-tail families carry `ceiling: "medium"` as advisory metadata only; it no longer downgrades a strong-identity item. High requires strong app identity, a reviewed path, required markers, not expired, and a safe path. (Running high items stay high but disabled.)
 - Each rule carries `root`, `path`, `markers`, `never`, `ceiling`, `reviewedAt`, `expiresAt`.
 - **All seed rules are schema-validated and fixture-tested, not proven on every app/version.** Real-machine spot checks on this development machine found pip, Steam, Edge, NVIDIA, D3DSCache, AMD, Jianying and others; other rules must be validated before relying on them. High-confidence items always require user confirmation.
 
@@ -54,6 +54,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Versi
 ```
 
 Layout follows the requested Steamcommunity 302 reference: dark maroon theme, custom title bar, left sidebar (logo, app name, navigation), middle grouped cache cards with checkboxes and tier badges, right control/summary/safety cards. The GUI is DPI-aware (`PerMonitorV2` manifest) and defaults to ~1120x720 physical, resizable; fonts are rendered by GDI/clear-type rather than bitmap-scaled.
+
+List behavior:
+- Groups with high-confidence items are expanded by default; other rule groups are collapsed. Generic candidates are aggregated into one collapsed “通用匹配（中置信度）” group at the end.
+- Click an app name / 收起 / 展开 to toggle one group; use “全部折叠 / 全部展开” to switch the whole list. Collapsed groups keep their selection state.
+- The middle list uses a custom dark scrollbar (not the white native scrollbar); mouse wheel and thumb dragging work. The window is not topmost by default.
+- Header count shows high / medium groups; footer shows ignored low-confidence count and generic count.
 
 Current prototype limitations:
 

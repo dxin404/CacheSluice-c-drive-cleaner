@@ -422,9 +422,37 @@ function Test-ClearCMarkerPresent {
     $list = @($Markers | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
     if ($list.Count -eq 0) { return $true }
     foreach ($marker in $list) {
+        $m = [string]$marker
         try {
-            $cand = Join-Path $Dir ([string]$marker)
+            $cand = Join-Path $Dir $m
             if ([System.IO.File]::Exists((ConvertTo-ClearCExtendedPath $cand)) -or [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $cand))) { return $true }
+            if ($m.Contains('\') -or $m.Contains('/')) { continue }
+            $subs = @([System.IO.Directory]::EnumerateDirectories((ConvertTo-ClearCExtendedPath $Dir)))
+            $n1 = 0
+            foreach ($sub in $subs) {
+                if ($n1 -ge 24) { break }
+                $n1++
+                try {
+                    $attr = [System.IO.File]::GetAttributes($sub)
+                    if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                    $subNorm = ConvertTo-ClearCNormalPath (ConvertFrom-ClearCExtendedPath $sub)
+                    $nested = Join-Path $subNorm $m
+                    if ([System.IO.File]::Exists((ConvertTo-ClearCExtendedPath $nested)) -or [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $nested))) { return $true }
+                    $sub2s = @([System.IO.Directory]::EnumerateDirectories($sub))
+                    $n2 = 0
+                    foreach ($s2 in $sub2s) {
+                        if ($n2 -ge 16) { break }
+                        $n2++
+                        try {
+                            $a2 = [System.IO.File]::GetAttributes($s2)
+                            if (($a2 -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                            $s2Norm = ConvertTo-ClearCNormalPath (ConvertFrom-ClearCExtendedPath $s2)
+                            $nested2 = Join-Path $s2Norm $m
+                            if ([System.IO.File]::Exists((ConvertTo-ClearCExtendedPath $nested2)) -or [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $nested2))) { return $true }
+                        } catch { }
+                    }
+                } catch { }
+            }
         } catch { }
     }
     return $false
@@ -580,9 +608,10 @@ function Get-ClearCCacheScan {
                 $running = [bool]$proc.Running
                 $reason = ''
                 $tier = 'medium'
-                $highEligible = ([string]$r.ceiling -eq 'high') -and ($fm.Kind -eq 'strong') -and (-not $expired) -and $markerOk -and (-not $running)
+                $highEligible = ($fm.Kind -eq 'strong') -and (-not $expired) -and $markerOk
                 if ($highEligible) {
                     $tier = 'high'
+                    if ($running) { $reason = '应用运行中，关闭后重新扫描' }
                 } else {
                     $tier = 'medium'
                     if ($running) { $reason = '应用运行中，关闭后重新扫描' }
@@ -590,7 +619,6 @@ function Get-ClearCCacheScan {
                     elseif ($fm.Kind -eq 'none') { $reason = '未检测到匹配的已安装软件' }
                     elseif ($fm.Kind -eq 'weak') { $reason = '应用身份证据较弱' }
                     elseif (-not $markerOk) { $reason = '缓存结构标记未匹配' }
-                    elseif ([string]$r.ceiling -ne 'high') { $reason = '规则最高置信度为中' }
                     else { $reason = '未满足高置信度条件' }
                 }
                 $deletable = (-not $running) -and ($tier -eq 'high' -or $tier -eq 'medium')

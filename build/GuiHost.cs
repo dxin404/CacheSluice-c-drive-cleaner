@@ -322,6 +322,133 @@ namespace ClearCGui
         }
     }
 
+    internal class DarkScrollBar : Control
+    {
+        public int Maximum { get; private set; }
+        public int Viewport { get; private set; }
+        public int Value { get; private set; }
+        public event EventHandler ValueChanged;
+        private bool _dragging;
+        private int _dragOffset;
+        private bool _hover;
+
+        public DarkScrollBar()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            BackColor = Theme.Bg;
+            Width = 18;
+            TabStop = false;
+            Cursor = Cursors.Default;
+        }
+
+        public void SetRange(int contentHeight, int viewport)
+        {
+            int vp = Math.Max(1, viewport);
+            int max = Math.Max(0, contentHeight - vp);
+            Viewport = vp;
+            Maximum = max;
+            if (Value > max) Value = max;
+            Invalidate();
+        }
+
+        public void SetValueSilent(int v)
+        {
+            int nv = Math.Max(0, Math.Min(Maximum, v));
+            if (nv != Value) { Value = nv; Invalidate(); }
+        }
+
+        private Rectangle TrackRect
+        {
+            get { return new Rectangle(5, 3, Math.Max(6, Width - 10), Math.Max(1, Height - 6)); }
+        }
+
+        private Rectangle ThumbRect()
+        {
+            Rectangle t = TrackRect;
+            if (Maximum <= 0) return new Rectangle(t.X, t.Y, t.Width, t.Height);
+            double ratio = (double)Viewport / (double)Math.Max(1, Viewport + Maximum);
+            int h = Math.Max(30, (int)Math.Round(t.Height * ratio));
+            if (h > t.Height) h = t.Height;
+            int y = t.Y + (int)Math.Round((t.Height - h) * ((double)Value / (double)Maximum));
+            return new Rectangle(t.X, y, t.Width, h);
+        }
+
+        private void SetValueFromUser(int v)
+        {
+            int nv = Math.Max(0, Math.Min(Maximum, v));
+            if (nv == Value) return;
+            Value = nv;
+            Invalidate();
+            EventHandler h = ValueChanged;
+            if (h != null) h(this, EventArgs.Empty);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.Clear(BackColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle track = TrackRect;
+            using (GraphicsPath tp = RoundedPanel.RoundRect(track, track.Width / 2))
+            using (SolidBrush tb = new SolidBrush(Color.FromArgb(48, 31, 35)))
+            {
+                e.Graphics.FillPath(tb, tp);
+            }
+            if (Maximum <= 0) return;
+            Rectangle thumb = ThumbRect();
+            using (GraphicsPath p = RoundedPanel.RoundRect(thumb, thumb.Width / 2))
+            using (SolidBrush b = new SolidBrush(_dragging || _hover ? Theme.Accent : Color.FromArgb(128, 94, 101)))
+            {
+                e.Graphics.FillPath(b, p);
+            }
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || Maximum <= 0) return;
+            Rectangle thumb = ThumbRect();
+            if (thumb.Contains(e.Location))
+            {
+                _dragging = true;
+                _dragOffset = e.Y - thumb.Y;
+                Capture = true;
+            }
+            else
+            {
+                Rectangle track = TrackRect;
+                double frac = (double)(e.Y - track.Y - 15) / (double)Math.Max(1, track.Height - 30);
+                SetValueFromUser((int)Math.Round(Math.Max(0, Math.Min(1, frac)) * Maximum));
+            }
+            Invalidate();
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!_dragging) return;
+            Rectangle track = TrackRect;
+            Rectangle thumb = ThumbRect();
+            int range = Math.Max(1, track.Height - thumb.Height);
+            int y = Math.Max(track.Y, Math.Min(track.Y + range, e.Y - _dragOffset));
+            double frac = (double)(y - track.Y) / (double)range;
+            SetValueFromUser((int)Math.Round(frac * Maximum));
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (_dragging) { _dragging = false; Capture = false; Invalidate(); }
+        }
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (Maximum <= 0) return;
+            SetValueFromUser(Value - Math.Sign(e.Delta) * 96);
+            if (e is HandledMouseEventArgs) ((HandledMouseEventArgs)e).Handled = true;
+        }
+    }
+
     internal class RowBinding
     {
         public CacheItem Item;
@@ -342,18 +469,26 @@ namespace ClearCGui
         public List<RowBinding> Rows = new List<RowBinding>();
         public string AppId;
         public string AppName;
+        public Label Chevron;
+        public Label NameLabel;
+        public bool Expanded = true;
     }
 
-    internal class MainForm : Form
+    internal class MainForm : Form, IMessageFilter
     {
         private const string AppVersion = "1.1.0";
         private readonly string _version = AppVersion;
         private readonly List<AppGroup> _groups = new List<AppGroup>();
         private readonly List<RowBinding> _rows = new List<RowBinding>();
         private readonly Dictionary<string, Label> _statValues = new Dictionary<string, Label>();
-        private FlowLayoutPanel _listPanel;
+        private Panel _listPanel;
+        private int _scrollValue;
+        private Panel _listHost;
+        private DarkScrollBar _listScroll;
+        private bool _syncingScroll;
         private Label _headerCount;
         private Label _lowLabel;
+        private Label _toggleAll;
         private Label _scanStatus;
         private Label _cleanStatus;
         private RoundButton _cleanButton;
@@ -370,7 +505,7 @@ namespace ClearCGui
         {
             Text = "ClearC";
             ClientSize = new Size(1120, 720);
-            MinimumSize = new Size(1000, 660);
+            MinimumSize = new Size(1000, 700);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
             BackColor = Theme.Bg;
@@ -382,7 +517,7 @@ namespace ClearCGui
             BuildUi();
             Shown += delegate { StartScan(); };
             Resize += delegate { RelayoutGroups(); };
-            FormClosing += delegate { PsBridge.Cleanup(); };
+            Application.AddMessageFilter(this);
         }
 
         private static Label MakeLabel(string text, float size, Color color, bool bold)
@@ -631,23 +766,42 @@ namespace ClearCGui
                 UpdateSelectionState();
             };
             _header.Controls.Add(_selectHigh);
+            _toggleAll = MakeLabel("全部折叠", 8.5f, Theme.Muted, false);
+            _toggleAll.Cursor = Cursors.Hand;
+            _toggleAll.Location = new Point(200, 6);
+            _toggleAll.Click += delegate { ToggleAllGroups(); };
+            _header.Controls.Add(_toggleAll);
             _header.Resize += delegate
             {
                 _headerCount.Location = new Point(Math.Max(180, _header.ClientSize.Width - 150), 6);
                 _selectHigh.Location = new Point(Math.Max(160, _header.ClientSize.Width - 150), 34);
+                _toggleAll.Location = new Point(Math.Max(20, _header.ClientSize.Width - 270), 6);
             };
             mid.Controls.Add(_header, 0, 0);
 
-            _listPanel = new FlowLayoutPanel();
+            _listPanel = new Panel();
             _listPanel.Dock = DockStyle.Fill;
-            _listPanel.FlowDirection = FlowDirection.TopDown;
-            _listPanel.WrapContents = false;
-            _listPanel.AutoScroll = true;
             _listPanel.BackColor = Theme.Bg;
-            _listPanel.Padding = new Padding(0, 0, 8, 0);
             _listPanel.Margin = new Padding(0);
+            _listPanel.Padding = new Padding(0);
             _listPanel.Resize += delegate { RelayoutGroups(); };
-            mid.Controls.Add(_listPanel, 0, 1);
+
+            _listHost = new Panel();
+            _listHost.Dock = DockStyle.Fill;
+            _listHost.BackColor = Theme.Bg;
+            _listHost.Margin = new Padding(0);
+            _listHost.Controls.Add(_listPanel);
+            _listScroll = new DarkScrollBar();
+            _listScroll.Visible = false;
+            _listHost.Controls.Add(_listScroll);
+            _listScroll.BringToFront();
+            _listHost.Resize += delegate { PositionListScroll(); };
+            _listScroll.ValueChanged += delegate
+            {
+                if (_syncingScroll) return;
+                ScrollTo(_listScroll.Value);
+            };
+            mid.Controls.Add(_listHost, 0, 1);
 
             _lowLabel = MakeLabel("尚未扫描。", 8.5f, Theme.Muted, false);
             _lowLabel.Dock = DockStyle.Fill;
@@ -849,21 +1003,26 @@ namespace ClearCGui
         {
             ClearGroups();
             List<CacheItem> items = res.items ?? new List<CacheItem>();
-            var grouped = items.GroupBy(x => x.appId ?? x.appName ?? "unknown")
-                .Select(g => new { Key = g.Key, Items = g.ToList() })
+            var grouped = items.GroupBy(x => x.ruleId == "generic" ? "generic" : (x.appId ?? x.appName ?? "unknown"))
+                .Select(g => new { Key = g.Key, Items = g.ToList(), Name = g.Key == "generic" ? "通用匹配（中置信度）" : (g.First().appName ?? g.Key) })
                 .OrderByDescending(g => g.Items.Any(i => i.tier == "high"))
+                .ThenBy(g => g.Key == "generic" ? 1 : 0)
                 .ThenByDescending(g => g.Items.Sum(i => i.sizeBytes))
                 .ToList();
             _syncing = true;
             foreach (var g in grouped)
             {
-                AppGroup group = CreateGroup(g.Key, g.Items[0].appName ?? g.Key, g.Items);
+                AppGroup group = CreateGroup(g.Key, g.Name, g.Items);
                 _groups.Add(group);
                 _listPanel.Controls.Add(group.Card);
             }
             _syncing = false;
             foreach (AppGroup g in _groups) UpdateGroupHeader(g);
+            UpdateToggleAllText();
+            _scrollValue = 0;
+            _listScroll.SetValueSilent(0);
             RelayoutGroups();
+            UpdateScrollBar();
             UpdateSelectionState();
         }
 
@@ -874,7 +1033,8 @@ namespace ClearCGui
             g.AppName = appName;
             g.Card = new RoundedPanel();
             g.Card.Width = 700;
-            g.Card.Height = 48 + items.Count * 46 + 8;
+            g.Expanded = items.Any(i => i.tier == "high");
+            g.Card.Height = g.Expanded ? 48 + items.Count * 46 + 8 : 48;
             g.Card.BackColor = Theme.Card;
             g.Card.BorderColor = Theme.Border;
             g.Card.Radius = 16;
@@ -893,7 +1053,12 @@ namespace ClearCGui
             g.Card.Controls.Add(g.HeaderCheck);
 
             Label name = MakeLabel(appName, 10.5f, Theme.Text, true);
+            name.AutoSize = false;
+            name.AutoEllipsis = true;
+            name.Size = new Size(300, 24);
+            name.TextAlign = ContentAlignment.MiddleLeft;
             name.Location = new Point(44, 9);
+            g.NameLabel = name;
             name.BackColor = Theme.Card;
             g.Card.Controls.Add(name);
 
@@ -905,6 +1070,14 @@ namespace ClearCGui
             g.TotalLabel.BackColor = Theme.Card;
             g.Card.Controls.Add(g.TotalLabel);
 
+            g.Chevron = MakeLabel(g.Expanded ? "收起" : "展开", 8f, Theme.Muted, false);
+            g.Chevron.AutoSize = false;
+            g.Chevron.Size = new Size(42, 24);
+            g.Chevron.TextAlign = ContentAlignment.MiddleRight;
+            g.Chevron.Location = new Point(350, 9);
+            g.Chevron.BackColor = Theme.Card;
+            g.Card.Controls.Add(g.Chevron);
+
             byte[] none = new byte[0];
             int index = 0;
             foreach (CacheItem item in items)
@@ -914,6 +1087,7 @@ namespace ClearCGui
                 row.Width = 684;
                 row.BackColor = Theme.Card;
                 row.Location = new Point(8, 44 + index * 46);
+                row.Visible = g.Expanded;
                 g.Card.Controls.Add(row);
 
                 CheckBox cb = new CheckBox();
@@ -999,7 +1173,52 @@ namespace ClearCGui
                 UpdateGroupHeader(g);
                 UpdateSelectionState();
             };
+            EventHandler toggle = delegate { ToggleGroup(g); };
+            name.Click += toggle;
+            g.Chevron.Click += toggle;
+            g.TotalLabel.Click += toggle;
             return g;
+        }
+
+        private void ToggleGroup(AppGroup g)
+        {
+            SetGroupExpanded(g, !g.Expanded);
+        }
+
+        private void SetGroupExpanded(AppGroup g, bool expanded)
+        {
+            if (g == null || g.Expanded == expanded) return;
+            g.Expanded = expanded;
+            g.Chevron.Text = expanded ? "收起" : "展开";
+            foreach (RowBinding r in g.Rows) r.Row.Visible = expanded;
+            g.Card.Height = expanded ? 48 + g.Rows.Count * 46 + 8 : 48;
+            UpdateToggleAllText();
+            RelayoutGroups();
+            UpdateScrollBar();
+        }
+
+        private void UpdateToggleAllText()
+        {
+            if (_toggleAll == null) return;
+            bool any = _groups.Any(g => g.Expanded);
+            _toggleAll.Text = any ? "全部折叠" : "全部展开";
+        }
+
+        private void ToggleAllGroups()
+        {
+            bool target = !_groups.Any(g => g.Expanded);
+            foreach (AppGroup g in _groups)
+            {
+                g.Expanded = target;
+                if (g.Chevron != null) g.Chevron.Text = target ? "收起" : "展开";
+                foreach (RowBinding r in g.Rows) r.Row.Visible = target;
+                g.Card.Height = target ? 48 + g.Rows.Count * 46 + 8 : 48;
+            }
+            _scrollValue = 0;
+            _listScroll.SetValueSilent(0);
+            UpdateToggleAllText();
+            RelayoutGroups();
+            UpdateScrollBar();
         }
 
         private void UpdateGroupHeader(AppGroup g)
@@ -1064,6 +1283,8 @@ namespace ClearCGui
             {
                 g.Card.Width = w;
                 g.TotalLabel.Location = new Point(Math.Max(120, w - g.TotalLabel.Width - 16), 9);
+                if (g.Chevron != null) g.Chevron.Location = new Point(Math.Max(100, g.TotalLabel.Left - 48), 9);
+                if (g.NameLabel != null && g.Chevron != null) g.NameLabel.Width = Math.Max(70, g.Chevron.Left - 50);
                 foreach (RowBinding r in g.Rows)
                 {
                     r.Row.Width = w - 16;
@@ -1072,6 +1293,78 @@ namespace ClearCGui
                     r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 58), 11);
                 }
             }
+            LayoutGroupPositions();
+            UpdateScrollBar();
+        }
+
+        private void LayoutGroupPositions()
+        {
+            if (_listPanel == null) return;
+            int y = 0;
+            foreach (AppGroup g in _groups)
+            {
+                g.Card.Left = 0;
+                g.Card.Top = y - _scrollValue;
+                y += g.Card.Height + g.Card.Margin.Bottom;
+            }
+        }
+
+        private void ScrollTo(int value)
+        {
+            int content = 0;
+            foreach (AppGroup g in _groups) content += g.Card.Height + g.Card.Margin.Bottom;
+            int viewport = Math.Max(1, _listPanel == null ? 1 : _listPanel.ClientSize.Height);
+            int max = Math.Max(0, content - viewport);
+            int nv = Math.Max(0, Math.Min(max, value));
+            _scrollValue = nv;
+            LayoutGroupPositions();
+            UpdateScrollBar();
+        }
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg == 0x020A && _listHost != null && _listHost.Visible && _listHost.IsHandleCreated)
+            {
+                Point p = Control.MousePosition;
+                Rectangle r = _listHost.RectangleToScreen(_listHost.ClientRectangle);
+                if (r.Contains(p))
+                {
+                    int delta = (short)((long)m.WParam.ToInt64() >> 16);
+                    if (delta != 0)
+                    {
+                        ScrollTo(_scrollValue - Math.Sign(delta) * 96);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private void PositionListScroll()
+        {
+            if (_listHost == null || _listScroll == null) return;
+            _listScroll.Bounds = new Rectangle(Math.Max(0, _listHost.ClientSize.Width - 16), 0, 16, Math.Max(1, _listHost.ClientSize.Height));
+            _listScroll.BringToFront();
+        }
+
+        private void UpdateScrollBar()
+        {
+            if (_listPanel == null || _listScroll == null) return;
+            int content = 0;
+            foreach (AppGroup g in _groups) content += g.Card.Height + g.Card.Margin.Bottom;
+            int viewport = Math.Max(1, _listPanel.ClientSize.Height);
+            int max = Math.Max(0, content - viewport);
+            int current = Math.Max(0, Math.Min(max, _scrollValue));
+            bool old = _syncingScroll;
+            _syncingScroll = true;
+            try
+            {
+                _listScroll.SetRange(content, viewport);
+                _listScroll.SetValueSilent(current);
+                _listScroll.Visible = max > 0;
+                if (_listScroll.Visible) _listScroll.BringToFront();
+            }
+            finally { _syncingScroll = old; }
         }
 
         private async Task CleanSelected()
@@ -1166,6 +1459,8 @@ namespace ClearCGui
             MessageBox.Show(this, s, "设置", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
+        [DllImport("user32.dll")]
+        private static extern bool ShowScrollBar(IntPtr hWnd, int wBar, bool bShow);
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
         [DllImport("user32.dll")]
