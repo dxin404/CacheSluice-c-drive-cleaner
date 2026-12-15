@@ -1,6 +1,6 @@
 # Software cache discovery (GUI prototype, v1.1.0-dev)
 
-Status: **experimental prototype on the `feature/cache-discovery` branch**. It is not part of the v1.0.0 Store package (which is in certification) and is not published as a Store update yet.
+Status: **experimental GUI preview v1.1.0** (merged into `main` via PR #1; published as an unsigned GitHub pre-release). It is not part of the v1.0.0 Store package (which is in certification) and is not published as a Store update yet.
 
 ## Goal
 
