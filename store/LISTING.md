@@ -6,11 +6,11 @@
 
 | Field | Value |
 |---|---|
-| App name reserved | `<TBD>` (preferred: `ClearC`; fallback: `ClearC Cache Cleaner`) |
-| Package/Identity/Name | `<TBD>` (e.g. `12345Publisher.ClearC`) |
-| Publisher | `<TBD>` (e.g. `CN=...`) |
-| Publisher display name | `<TBD>` |
-| Store ID | `<TBD>` |
+| App name reserved | `ClearC` |
+| Package/Identity/Name | `isana.ClearC` |
+| Publisher | `CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D` |
+| Publisher display name | `isana` |
+| Store ID | `9NJPMG5780LS` |
 | Category | Utilities |
 | Pricing | Free |
 | Age rating | Everyone / 3+ (no user-generated content, no ads, no purchases) |

@@ -12,13 +12,13 @@
   IgnorableNamespaces="uap uap2 uap3 uap10 desktop desktop6 rescap">
 
   <Identity
-    Name="ClearC"
-    Publisher="CN=ClearC"
+    Name="isana.ClearC"
+    Publisher="CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D"
     Version="1.0.0.0" />
 
   <Properties>
     <DisplayName>ClearC</DisplayName>
-    <PublisherDisplayName>ClearC</PublisherDisplayName>
+    <PublisherDisplayName>isana</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <uap10:PackageIntegrity>
       <uap10:Content Enforcement="on"/>

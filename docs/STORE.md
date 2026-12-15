@@ -40,6 +40,10 @@ Trade-offs:
 
 ## Current status
 
-- MSIX manifest/assets created and an unsigned test package built locally and in CI.
-- Partner Center app identity not yet provided; submission not started.
+- Partner Center individual account registered and verified by the maintainer.
+- App **ClearC** reserved in Partner Center (Store ID `9NJPMG5780LS`).
+- Product identity: `Package/Identity/Name = isana.ClearC`; `Publisher = CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D`; publisher display name `isana`.
+- `msix/Package.appxmanifest` updated to the assigned identity; assets generated from `assets/clear-c-icon.png`; unsigned MSIX builds locally and in CI (`build/msix.ps1`, `.github/workflows/msix.yml`).
+- Store screenshot `store/screenshots/01-main-menu-1920x1080.png` produced from the real menu (no personal paths/data).
+- Submission not yet started; next: upload MSIX, complete listing/age rating/`runFullTrust` notes, submit for certification.
 - No SignPath application has been submitted; the Store route is the current zero-cost plan.
