@@ -648,9 +648,11 @@ namespace ClearCGui
             MinimumSize = new Size(1000, 700);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
-            BackColor = Theme.Bg;
+            BackColor = Color.FromArgb(18, 11, 13);
             ForeColor = Theme.Text;
             Font = new Font("Microsoft YaHei UI", 9f);
+            Padding = new Padding(6);
+            TopMost = false;
             AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true;
             KeyPreview = true;
@@ -1586,17 +1588,40 @@ namespace ClearCGui
             return 0;
         }
 
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_NCHITTEST = 0x0084;
+            if (m.Msg == WM_NCHITTEST && WindowState != FormWindowState.Maximized && Visible)
+            {
+                base.WndProc(ref m);
+                if ((int)m.Result == 1)
+                {
+                    Point p = PointToClient(Control.MousePosition);
+                    int w = ClientSize.Width;
+                    int h = ClientSize.Height;
+                    int b = 6;
+                    bool left = p.X < b;
+                    bool right = p.X >= w - b;
+                    bool top = p.Y < b;
+                    bool bottom = p.Y >= h - b;
+                    int hit = 0;
+                    if (top && left) hit = 13;
+                    else if (top && right) hit = 14;
+                    else if (bottom && left) hit = 16;
+                    else if (bottom && right) hit = 17;
+                    else if (left) hit = 10;
+                    else if (right) hit = 11;
+                    else if (top) hit = 12;
+                    else if (bottom) hit = 15;
+                    if (hit != 0) m.Result = (IntPtr)hit;
+                }
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
         public bool PreFilterMessage(ref Message m)
         {
-            if (m.Msg == 0x0084)
-            {
-                int hit = HitTestBorder();
-                if (hit != 0)
-                {
-                    m.Result = (IntPtr)hit;
-                    return true;
-                }
-            }
             if (m.Msg == 0x020A && _listHost != null && _listHost.Visible && _listHost.IsHandleCreated)
             {
                 Point p = Control.MousePosition;
