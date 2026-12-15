@@ -147,7 +147,7 @@ function Invoke-ClearCFileAction {
     } catch [System.UnauthorizedAccessException] {
         $Stats['SkippedFiles']++
         $Stats['SkippedBytes'] += $Size
-        Add-ClearCNote -Stats $Stats -Message '部分文件无权限（或受沙箱/安全软件限制），已跳过；请核对是否以正确权限/账户运行'
+        Add-ClearCNote -Stats $Stats -Message '部分缓存文件被占用或无权限，已跳过；请关闭对应程序或检查安全软件后重试'
         Add-ClearCManifestRow -RuleId $RuleId -Path $Path -Size $Size -Status 'skipped-access'
     } catch {
         $Stats['Errors']++

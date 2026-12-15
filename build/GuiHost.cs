@@ -681,6 +681,11 @@ namespace ClearCGui
         private Label _toggleAll;
         private Label _scanStatus;
         private Label _cleanStatus;
+        private Label _selectedBig;
+        private Label _selectedSub;
+        private bool _showCleanResult;
+        private string _cleanResultText = "";
+        private System.Diagnostics.Stopwatch _progressWatch;
         private Panel _scanOverlay;
         private IndeterminateBar _scanBar;
         private Label _scanTitle;
@@ -1084,6 +1089,7 @@ namespace ClearCGui
             _selectHigh.CheckedChanged += delegate
             {
                 if (_syncing) return;
+                _showCleanResult = false;
                 _syncing = true;
                 foreach (RowBinding r in _rows)
                 {
@@ -1186,7 +1192,7 @@ namespace ClearCGui
             right.Padding = new Padding(0, 0, 2, 0);
             right.Margin = new Padding(0);
 
-            RoundedPanel controlCard = MakeCard("清理控制", 146);
+            RoundedPanel controlCard = MakeCard("清理控制", 206);
             _cleanButton = new RoundButton();
             _cleanButton.Text = "清理所选";
             _cleanButton.Location = new Point(14, 40);
@@ -1207,13 +1213,28 @@ namespace ClearCGui
             _refreshButton.ForeColor = Theme.Text;
             _refreshButton.Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold);
             _refreshButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 54, 60);
-            _refreshButton.Click += async (s, e) => { await StartScan(); };
+            _refreshButton.Click += async (s, e) => { _showCleanResult = false; await StartScan(); };
             controlCard.Controls.Add(_refreshButton);
 
-            _cleanStatus = MakeLabel("正在准备扫描…", 8.5f, Theme.Muted, false);
+            _selectedSub = MakeLabel("未选择", 8.5f, Theme.Muted, false);
+            _selectedSub.AutoSize = false;
+            _selectedSub.Size = new Size(256, 20);
+            _selectedSub.Location = new Point(14, 92);
+            _selectedSub.BackColor = Theme.Card;
+            _selectedSub.TextAlign = ContentAlignment.MiddleLeft;
+            controlCard.Controls.Add(_selectedSub);
+            _selectedBig = MakeLabel("0 B", 21f, Theme.Text, true);
+            _selectedBig.AutoSize = false;
+            _selectedBig.Size = new Size(256, 40);
+            _selectedBig.Location = new Point(14, 108);
+            _selectedBig.BackColor = Theme.Card;
+            _selectedBig.TextAlign = ContentAlignment.MiddleLeft;
+            controlCard.Controls.Add(_selectedBig);
+            _cleanStatus = MakeLabel("正在准备扫描…", 8.2f, Theme.Muted, false);
             _cleanStatus.AutoSize = false;
-            _cleanStatus.Size = new Size(256, 48);
-            _cleanStatus.Location = new Point(14, 90);
+            _cleanStatus.Size = new Size(256, 50);
+            _cleanStatus.Location = new Point(14, 150);
+            _cleanStatus.BackColor = Theme.Card;
             _cleanStatus.TextAlign = ContentAlignment.MiddleLeft;
             controlCard.Controls.Add(_cleanStatus);
             right.Controls.Add(controlCard);
@@ -1291,6 +1312,7 @@ namespace ClearCGui
         {
             if (_scanning || _deleting) return;
             _scanning = true;
+            if (!_showCleanResult) { UpdateSelectedDisplay(0, 0); }
             ShowScanProgress();
             _refreshButton.Enabled = false;
             _cleanButton.Enabled = false;
@@ -1333,9 +1355,17 @@ namespace ClearCGui
             _current = res;
             Populate(res);
             UpdateStats(res);
-            _cleanStatus.Text = res.stats.highCount > 0
-                ? "高置信度项已默认选中；中置信度需手动勾选。"
-                : "未发现高置信度项；可展开中置信度后手动选择。";
+            if (_showCleanResult)
+            {
+                _cleanStatus.Text = _cleanResultText;
+            }
+            else
+            {
+                bool anySelected = _rows.Any(r => r.Box.Checked && r.Item.deletable);
+                _cleanStatus.Text = res.stats.highCount > 0
+                    ? (anySelected ? "点击清理后仍需确认" : "高置信度项已默认选中；中置信度需手动勾选。")
+                    : "未发现高置信度项；可展开中置信度后手动选择。";
+            }
             UpdateButtons();
         }
 
@@ -1499,6 +1529,7 @@ namespace ClearCGui
                 cb.CheckedChanged += delegate
                 {
                     if (_syncing) return;
+                    _showCleanResult = false;
                     if (binding.Item.running && cb.Checked)
                     {
                         if (IsProcessStillRunning(binding.Item.processNames))
@@ -1506,6 +1537,8 @@ namespace ClearCGui
                             _syncing = true;
                             cb.Checked = false;
                             _syncing = false;
+                            UpdateGroupHeader(binding.Group);
+                            UpdateSelectionState();
                             _cleanStatus.Text = "应用仍在运行，关闭后再点击复选框即可。";
                             return;
                         }
@@ -1529,6 +1562,7 @@ namespace ClearCGui
             g.HeaderCheck.CheckedChanged += delegate
             {
                 if (_syncing) return;
+                _showCleanResult = false;
                 bool target = (g.HeaderCheck.CheckState == CheckState.Checked);
                 _syncing = true;
                 foreach (RowBinding r in g.Rows)
@@ -1627,10 +1661,52 @@ namespace ClearCGui
             bool allHigh = highs.Count > 0 && highs.All(r => r.Box.Checked);
             _selectHigh.Checked = allHigh;
             _syncing = old;
-            _cleanStatus.Text = selected.Count > 0
-                ? "已选择 " + selected.Count + " 项 · 约 " + Fmt.Bytes(bytes) + "；点击清理后仍需确认。"
-                : (_scanning ? "正在扫描…" : "尚未选择可清理项。高置信度默认选中，中置信度需手动勾选。");
+            if (!_showCleanResult)
+            {
+                UpdateSelectedDisplay(selected.Count, bytes);
+                _cleanStatus.Text = selected.Count > 0
+                    ? "点击清理后仍需确认"
+                    : (_scanning ? "正在扫描…" : "高置信度默认选中；中置信度需手动勾选。");
+            }
+            else
+            {
+                _cleanStatus.Text = _cleanResultText;
+            }
             UpdateButtons();
+        }
+
+        private void UpdateSelectedDisplay(int count, long bytes)
+        {
+            if (_selectedSub == null || _selectedBig == null) return;
+            _selectedSub.Text = count > 0 ? "已选 " + count + " 项" : "未选择";
+            _selectedBig.Text = Fmt.Bytes(bytes);
+            _selectedBig.ForeColor = Theme.Text;
+        }
+
+        private void ShowCleanResult(DeleteResult res)
+        {
+            if (_selectedSub == null || _selectedBig == null) return;
+            _showCleanResult = true;
+            long bytes = res.deletedBytes;
+            if (res.deletedFiles > 0 || bytes > 0)
+            {
+                _selectedSub.Text = "本次清理释放";
+                _selectedBig.Text = Fmt.Bytes(bytes);
+                _selectedBig.ForeColor = Theme.Green;
+                _cleanResultText = "已删除 " + res.deletedFiles + " 个文件，释放 " + Fmt.Bytes(bytes) +
+                    (res.skippedFiles > 0 ? "；跳过 " + res.skippedFiles : "") +
+                    (res.errors > 0 ? "；错误 " + res.errors : "");
+            }
+            else
+            {
+                _selectedSub.Text = "本次清理未删除";
+                _selectedBig.Text = "0 B";
+                _selectedBig.ForeColor = Theme.Muted;
+                _cleanResultText = (res.errors > 0 || res.skippedFiles > 0)
+                    ? "未删除文件：缓存被占用或无权限，关闭对应程序后重试；详见清理日志"
+                    : "未删除文件：所选缓存已不存在或未发生变化";
+            }
+            _cleanStatus.Text = _cleanResultText;
         }
 
         private void UpdateButtons()
@@ -1827,20 +1903,29 @@ namespace ClearCGui
 
         private void ShowScanProgress()
         {
+            ShowProgress("正在扫描软件缓存", "正在读取软件清单、匹配规则并统计缓存大小…");
+        }
+
+        private void ShowProgress(string title, string hint)
+        {
             if (_scanOverlay == null) return;
             PositionListScroll();
+            _scanTitle.Text = title;
+            _scanHint.Text = hint;
             _scanOverlay.Visible = true;
             _scanOverlay.BringToFront();
-            _scanSeconds = 0;
+            _progressWatch = System.Diagnostics.Stopwatch.StartNew();
             _scanElapsed.Text = "已用时 0 秒";
             if (_scanTimer == null)
             {
                 _scanTimer = new Timer();
-                _scanTimer.Interval = 250;
+                _scanTimer.Interval = 200;
                 _scanTimer.Tick += delegate
                 {
-                    _scanSeconds++;
-                    if (_scanElapsed != null && !_scanElapsed.IsDisposed) _scanElapsed.Text = "已用时 " + _scanSeconds + " 秒";
+                    if (_scanElapsed != null && !_scanElapsed.IsDisposed && _progressWatch != null)
+                    {
+                        _scanElapsed.Text = "已用时 " + ((int)_progressWatch.Elapsed.TotalSeconds) + " 秒";
+                    }
                 };
             }
             _scanTimer.Start();
@@ -1848,11 +1933,17 @@ namespace ClearCGui
             if (_listScroll != null) _listScroll.Visible = false;
         }
 
-        private void HideScanProgress()
+        private void HideProgress()
         {
             if (_scanTimer != null) _scanTimer.Stop();
+            if (_progressWatch != null) { _progressWatch.Stop(); _progressWatch = null; }
             if (_scanBar != null) _scanBar.Stop();
             if (_scanOverlay != null) _scanOverlay.Visible = false;
+        }
+
+        private void HideScanProgress()
+        {
+            HideProgress();
         }
 
         private void UpdateScrollBar()
@@ -1910,11 +2001,12 @@ namespace ClearCGui
             string selFile = Path.Combine(PsBridge.WorkDir, "selection-" + Guid.NewGuid().ToString("N") + ".json");
             JavaScriptSerializer ser = new JavaScriptSerializer();
             File.WriteAllText(selFile, ser.Serialize(new Dictionary<string, object> { { "keys", keys } }), new UTF8Encoding(false));
+            _showCleanResult = false;
             _deleting = true;
             _refreshButton.Enabled = false;
             _cleanButton.Enabled = false;
             _selectHigh.Enabled = false;
-            _cleanStatus.Text = "正在清理所选缓存…";
+            ShowProgress("正在清理所选缓存", "正在删除已确认的缓存内容，不会处理未选项目…");
             string error = null;
             DeleteResult res = null;
             try
@@ -1927,12 +2019,14 @@ namespace ClearCGui
             }
             catch (Exception ex) { error = ex.Message; }
             _deleting = false;
+            HideProgress();
             try { File.Delete(selFile); } catch { }
             if (IsDisposed) return;
             if (error != null)
             {
-                _cleanStatus.Text = "清理失败";
-                MessageBox.Show(this, "清理失败：\n" + error, "ClearC", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _showCleanResult = false;
+                _cleanStatus.Text = "清理失败：" + error;
+                _lastLog = "清理失败：" + error + "\r\n时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                 UpdateButtons();
                 return;
             }
@@ -1951,7 +2045,7 @@ namespace ClearCGui
                 }
             }
             _lastLog = sb.ToString() + "\r\n时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-            MessageBox.Show(this, sb.ToString(), "清理结果", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowCleanResult(res);
             await StartScan();
         }
 
@@ -1996,10 +2090,17 @@ namespace ClearCGui
         private void ShowSettings()
         {
             List<InfoBlock> blocks = new List<InfoBlock>();
-            blocks.Add(new InfoBlock("规则库更新", "当前为本地内置规则库；联网更新与签名校验在下一阶段接入。"));
-            blocks.Add(new InfoBlock("运行方式", "本地离线运行；不发起网络请求，无遥测。"));
-            blocks.Add(new InfoBlock("清理规则", "只清理规则命中的缓存目录；运行中的软件跳过；删除前会重新扫描并校验；保留 never 列表。"));
-            blocks.Add(new InfoBlock("界面", "ClearC " + _version + " · GUI 预览版"));
+            blocks.Add(new InfoBlock("运行方式",
+                "ClearC " + _version + " · GUI 预览版。\r\n" +
+                "当前为本地内置规则库；联网更新与签名校验在下一阶段接入。\r\n" +
+                "本地离线运行；不发起网络请求，无遥测。"));
+            blocks.Add(new InfoBlock("清理规则",
+                "只清理规则命中的缓存目录；运行中的软件跳过（关闭后可点击复选框重新检测）；删除前会重新扫描并校验；始终保留 never 列表中的文件。"));
+            blocks.Add(new InfoBlock("免责声明",
+                "1. 本软件按“现状”提供，不作任何明示或默示的保证，包括但不限于适销性、特定用途适用性及不侵权的保证。\r\n" +
+                "2. 缓存识别与清理结果受软件版本、运行状态、权限及系统环境影响。用户应在确认清理范围后自行决定是否执行，并自行承担使用风险。\r\n" +
+                "3. 在适用法律允许的最大范围内，开发者及贡献者不对因使用或无法使用本软件造成的任何直接、间接、偶然、特殊或后果性损失承担责任，包括但不限于数据丢失、业务中断或设备损坏，即使已被告知发生该等损失的可能性。\r\n" +
+                "4. 本软件不构成任何专业、法律或安全建议；用户应遵守其所在地区法律法规及软件许可协议。本声明不排除或限制依法不得排除或限制的责任。"));
             ShowInfoPage("设置", "ClearC " + _version + " · 本地离线", blocks, _navSettings);
         }
 
