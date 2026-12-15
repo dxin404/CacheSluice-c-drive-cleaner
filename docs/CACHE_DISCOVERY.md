@@ -1,0 +1,99 @@
+# Software cache discovery (GUI prototype, v1.1.0-dev)
+
+Status: **experimental prototype on the `feature/cache-discovery` branch**. It is not part of the v1.0.0 Store package (which is in certification) and is not published as a Store update yet.
+
+## Goal
+
+Move ClearC beyond a fixed list of app paths: inventory installed software, find cache candidates using a versioned rule library, show them in a dark three-column GUI, and delete only after the user explicitly allows it.
+
+## What the prototype does
+
+1. **Software inventory (read-only)**
+   - Registry uninstall entries: HKLM 64-bit, HKLM WOW6432Node, HKCU.
+   - AppX/MSIX package metadata (`Get-AppxPackage`, list only; no AppX cache rules yet).
+   - Start Menu `.lnk` shortcuts (target executable only).
+   - Signer metadata (`Get-AuthenticodeSignature`) is read only for executables named in the rule library.
+   - Install directories are **not** searched for arbitrary executables; only rule-known exe names at the install root are checked for registry entries without an exe icon.
+2. **Rule-directed cache discovery**
+   - Rule root tokens are restricted to `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%` (C: drive only, via the existing path guard).
+   - A path pattern is expanded segment by segment; only `*` wildcards in the pattern are enumerated, with a per-rule cap (64 directories).
+   - **No full-drive scan, no recursive scan of user directory roots, no project/Documents/Desktop scanning, no reparse-point traversal.**
+   - Each candidate directory is checked against `PathGuard` and existing protected paths.
+   - **Generic fallback (medium only)**: bounded BFS (max depth 3, 2 s budget, 60 candidates) under `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%` for cache-like directory names (`Cache`, `Code Cache`, `GPUCache`, `DawnCache`, `ShaderCache`, `GrShaderCache`, `CacheStorage`, `Crashpad`, `Media Cache`, `webcache`, `cache2`). It skips `Microsoft`, `Packages`, `Programs`, `Temp`, reparse points and protected paths. Generic candidates are always medium and never default-selected; a global never-list (Cookies/Login Data/History/Local Storage/IndexedDB/etc.) applies.
+3. **Confidence**
+   - **High**: strong app identity + reviewed exact rule + rule not expired + markers (direct, or one/two levels nested for Chromium-style `Cache_Data`/`js` layouts) + safe path. A running app keeps its high tier but is shown with a disabled checkbox (`Deletable=false`) and is skipped by cleanup. Rule `ceiling` no longer lowers a strong-identity item; it remains advisory metadata. High items are selected by default, but still require a confirmation dialog before deletion.
+   - **Medium**: weak identity, no installed-app match (leftover cache), missing structure marker, expired rule, or generic fallback. Medium is optional and unchecked by default. Running medium items are disabled.
+   - **Low**: unknown apps with no rule and no generic cache-name match, self-written/portable/nonstandard apps. Not shown and not prompted; only counted in the summary.
+4. **Deletion**
+   - The GUI sends only candidate keys. The backend re-runs discovery, verifies the key/tier/safety/running state and re-checks the path before deleting.
+   - Deletion uses the existing `Invoke-ClearCDirContents` with each rule's `never` list; e.g. Chrome/Edge `Cookies`, `Login Data`, `History`, `Local Storage`, `IndexedDB` are never deleted.
+   - No automatic deletion. No admin elevation; no process termination.
+
+## Current rule library
+
+`config/app-rules.json` — schemaVersion 1, dbVersion `2026.12.15.2`, published 2026-12-15.
+
+- **35 app families / 106 cache rules**:
+  - browsers: Chrome, Edge, Brave, Vivaldi, Opera, Firefox, Thunderbird;
+  - communication: Discord, Slack, Teams classic, Zoom, Notion, Obsidian, Postman;
+  - development: VS Code, npm, pip, NuGet, Yarn, pnpm, Go build, JetBrains, Composer;
+  - games: Steam, Epic, Battle.net, Ubisoft;
+  - GPU/system: NVIDIA, AMD, Intel, D3DSCache;
+  - media: CapCut, Jianying, Spotify, Adobe Acrobat.
+- Long-tail families carry `ceiling: "medium"` as advisory metadata only; it no longer downgrades a strong-identity item. High requires strong app identity, a reviewed path, required markers, not expired, and a safe path. (Running high items stay high but disabled.)
+- Each rule carries `root`, `path`, `markers`, `never`, `ceiling`, `reviewedAt`, `expiresAt`.
+- **All seed rules are schema-validated and fixture-tested, not proven on every app/version.** Real-machine spot checks on this development machine found pip, Steam, Edge, NVIDIA, D3DSCache, AMD, Jianying and others; other rules must be validated before relying on them. High-confidence items always require user confirmation.
+
+## GUI
+
+Built as a separate WinForms executable so the v1.0.0 console/Store package is untouched:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
+# dist\ClearC.Gui.exe
+```
+
+Layout follows the requested Steamcommunity 302 reference: dark maroon theme, custom title bar, left sidebar (logo, app name, navigation), middle grouped cache cards with checkbox rows and tier badges, right control/summary cards (no safety card). The GUI is DPI-aware (`PerMonitorV2` manifest), defaults to ~1120x720 physical, and is resizable by dragging any window edge/corner (minimum 1000x700, custom title bar); fonts are rendered by GDI/clear-type rather than bitmap-scaled.
+
+Other 2026-12-15 polish:
+- 规则库 / 清理日志 / 设置 now open as dark in-window pages in the middle/right area (same card style as cache scan), keeping the sidebar visible; they no longer use white MessageBox dialogs.
+- Checkboxes are custom rounded controls: checked state is a white rounded box with a black tick; indeterminate is white with a black dash; unchecked is a dark rounded outline.
+- The bottom-right “安全边界” card was removed as requested.
+- Resizing uses a border hit-test filter so all edges/corners work even over child controls; the list, info cards and scrollbar reflow. During a user drag the heavy cache list is hidden behind a lightweight “正在调整窗口大小…” placeholder; layout and scrollbar are recomputed once on mouse release, avoiding per-pixel relayout/repaint stutter.
+- Scanning shows an animated indeterminate progress bar with elapsed seconds and status text in the middle column (the backend scan is a single runspace call, so true per-stage percentages are not available).
+- Running items remain unchecked and non-deletable after a scan. Their row checkbox is clickable: clicking it re-checks process state in-process; if the app is still running the box stays unchecked and a hint is shown; once closed, the click enables and checks the item (and decrements the running count). Deletion still re-scans and rejects keys whose app is running again.
+- The 清理控制 card shows the selected size as a large value (e.g. `213.8 MB`) with “已选 N 项” above it; after cleanup it switches to “本次清理释放 N B” in green. Cleanup results are no longer a MessageBox: the result and error summary appear inline in the card, with full notes in 清理日志. If nothing was deleted, the card says why (occupied/permission/missing).
+- Cleanup uses the same progress overlay as scanning (`正在清理所选缓存` + indeterminate bar + elapsed time). The elapsed timer uses a `Stopwatch` (not a 250 ms tick counter), so it reports real seconds.
+- 设置 includes a 4-clause 免责声明 (as-is, no warranty, user assumes risk, limitation of liability, not professional advice; rights under applicable law preserved).
+
+List behavior:
+- Groups with high-confidence items are expanded by default; other rule groups are collapsed. Generic candidates are aggregated into one collapsed “通用匹配（中置信度）” group at the end.
+- Click an app name / 收起 / 展开 to toggle one group; use “全部折叠 / 全部展开” to switch the whole list. Collapsed groups keep their selection state.
+- The middle list uses a custom dark scrollbar (not the white native scrollbar); mouse wheel and thumb dragging work. The window is not topmost by default.
+- Header count shows high / medium groups; footer shows ignored low-confidence count and generic count.
+
+Current prototype limitations:
+
+- No online rule-library update yet; updates, signatures and rollback are designed but not implemented. The GUI is offline and makes no network calls.
+- No generic fallback scan for unknown apps; no AppX cache rules; C: drive only.
+- Only high/medium indexed rules; `低` is a count only.
+- No logging to disk; last cleanup summary is kept in memory only for the “清理日志” dialog.
+- GUI is unsigned for local development; a future Store release needs a new MSIX, Store re-signing and re-certification.
+- Launching a locally built unsigned exe may show Windows' “打开文件 - 安全警告”; this is the same unsigned-binary issue as the existing portable release.
+
+## Verification
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
+```
+
+Discovery tests use a synthetic fixture under `%TEMP%`; they never touch real user caches. They cover high/medium/low tiers, markers, expiry, running apps, never-list preservation, explicit selection deletion, rule path traversal rejection, seed rule DB size (>=30 families / >=90 rules), and generic fallback behavior. Current suite: 27 tests.
+
+## Next steps
+
+1. Add more app families with fixtures and verify against real installs; add generic bounded fallback for unknown-cache discovery only if false positives stay acceptable.
+2. Implement signed rule-library updates (default on with clear notice + opt-out), per-rule expiry downgrade, rollback and schema validation; no user data upload.
+3. Add a locale/Chinese-aware rule field and Store listing updates for the new version.
+4. Decide whether the GUI replaces the console for Store distribution (needs `runFullTrust`, new MSIX and certification).
