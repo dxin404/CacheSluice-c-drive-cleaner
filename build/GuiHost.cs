@@ -666,7 +666,7 @@ namespace CacheSluiceGui
 
     internal class MainForm : Form, IMessageFilter
     {
-        private const string AppVersion = "1.1.0";
+        private const string AppVersion = "1.2.0";
         private readonly string _version = AppVersion;
         private readonly List<AppGroup> _groups = new List<AppGroup>();
         private readonly List<RowBinding> _rows = new List<RowBinding>();
@@ -887,7 +887,7 @@ namespace CacheSluiceGui
             logo.Margin = new Padding(2, 0, 0, 10);
             nav.Controls.Add(logo);
 
-            Label title = MakeLabel("CacheSluice", 15f, Theme.Text, true);
+            Label title = MakeLabel("CacheSluice", 12.5f, Theme.Text, true);
             title.Margin = new Padding(2, 0, 0, 2);
             nav.Controls.Add(title);
             Label sub = MakeLabel("C 盘缓存清理", 8.5f, Theme.Muted, false);

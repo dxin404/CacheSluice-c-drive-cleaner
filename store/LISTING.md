@@ -1,88 +1,87 @@
-# Microsoft Store listing — working draft
+# Microsoft Store listing — CacheSluice (new product)
 
-> Fill the Partner Center identity values after reserving the app name. Do not submit until the package identity in `msix/Package.appxmanifest` matches the Partner Center product identity.
+> **New product, not an update to legacy ClearC.** The legacy Store submission `ClearC` 1.0.0 (Store ID `9NJPMG5780LS`, identity `isana.ClearC`) is in certification and must not be touched. This listing is for a brand-new product under the name **CacheSluice** (GUI v1.2.0). Identity values below are placeholders until Partner Center reserves the name and shows the product identity.
 
-> **Legacy vs. new name:** Store ID `9NJPMG5780LS` and identity `isana.ClearC` belong to the **legacy `ClearC` 1.0.0 submission currently in certification**. **`CacheSluice` is not yet reserved** in Partner Center; the `isana.CacheSluice` value is a draft only. Do not submit this draft to the legacy product.
-
-## Identity (legacy Store product / draft new product)
+## Identity
 
 | Field | Value |
 |---|---|
-| Legacy Store app name | `ClearC` (in certification, untouched) |
-| Legacy Store ID | `9NJPMG5780LS` |
-| Legacy Package/Identity/Name | `isana.ClearC` |
-| Proposed new name | `CacheSluice` (not yet reserved) |
-| Draft Package/Identity/Name | `isana.CacheSluice` (placeholder, must match Partner Center after reservation) |
+| Product | CacheSluice (new Microsoft Store product) |
+| Legacy product (untouched) | ClearC 1.0.0, Store ID `9NJPMG5780LS`, identity `isana.ClearC` |
+| Proposed Package/Identity/Name | `isana.CacheSluice` (must match Partner Center reservation) |
 | Publisher | `CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D` |
 | Publisher display name | `isana` |
+| Version | 1.2.0.0 |
+| MSIX | `dist/CacheSluice-1.2.0-x64.msix` (unsigned; Store re-signs) |
+| Package executable | `CacheSluice.Gui.exe` (GUI preview, no console window) |
 | Category | Utilities |
 | Pricing | Free |
 | Age rating | Everyone / 3+ (no user-generated content, no ads, no purchases) |
 
 ## Listing text (English)
 
-**Name:** CacheSluice — Cache Cleaner  
-**Short description (≤ 270 chars):** Open-source Windows cache cleaner with read-only preview, protected user data, and no telemetry. Press 1 to preview, 2 for standard cleanup, 3 for deep cleanup, 4 to exit.
+**Name:** CacheSluice — C Drive Cache Cleaner
+
+**Short description (≤ 270 chars):** Free up C drive space safely. CacheSluice finds regenerable caches of installed Windows apps, shows high/medium confidence candidates, and deletes only what you confirm. No full-disk scan, no telemetry, never touches chats, drafts, saves or logins.
 
 **Description:**
 
-CacheSluice frees space on your Windows C: drive by removing regenerable caches from browsers, GPU drivers, development tools, game launchers, communication/media apps, and Windows temporary/diagnostic files.
+CacheSluice is a free, open-source C drive cache cleaner for Windows 10/11. It helps you reclaim space taken by regenerable application caches — browser caches, Electron and communication apps, GPU shader caches, game launchers, developer package managers and media tools — without wiping user data.
 
-It is designed to be conservative:
-- Press 1 to preview, 2 for standard cleanup, 3 for deep cleanup, 4 to exit. Only the number keys are used; there are no ads, upsells, or bundled software.
-- Chat histories, editing drafts/projects, game saves, browser cookies/logins, Office/OneNote documents, project sources, and Windows install/repair data are never automatically deleted.
-- Running applications cause their cache rules to be skipped; locked files are skipped rather than force-unlocked. CacheSluice never kills processes or elevates itself.
-- No network access, no telemetry, no accounts. Reports do not include your computer name or user name.
-- Open source under MIT; the Windows executable is built from the public repository by GitHub Actions.
+How it works:
+1. Inventories installed software from the registry, Start Menu shortcuts and AppX metadata (read-only).
+2. Matches 35 app families / 106 reviewed cache rules and a bounded generic fallback (cache-like names only; max depth 3, 2 seconds, 60 candidates).
+3. Grades candidates:
+   - High: strong app identity, reviewed and unexpired rule, required markers present, safe path. Selected by default, but still requires your confirmation.
+   - Medium: weak identity, missing marker, generic fallback or unmatched leftover. Optional and unchecked.
+   - Low: counted only, never shown or suggested for deletion.
+4. Confirms with you, then re-scans and re-validates before deleting. Running applications are never terminated; their rows can be re-checked by clicking the checkbox after you close the app.
 
-**What it does not do:** it does not install services, change startup entries, edit the registry, run external cleaning tools, or download anything. It only processes the C: drive; administrator-only items are skipped unless the app is elevated by the user (Store apps cannot auto-elevate).
+Safety:
+- C: drive only; searches only %LOCALAPPDATA%, %APPDATA% and %PROGRAMDATA%; no full-disk scan and no recursion through junctions/reparse points.
+- Never-lists protect browser cookies, passwords, history, bookmarks, local storage and IndexedDB; chat records; editing drafts/projects; game saves; Office/OneNote documents; installer/repair data; and system files.
+- No registry cleaning, no background service, no admin elevation, no external cleaner processes.
+- No telemetry, no network requests, no account.
 
-**Permissions:** `runFullTrust` is required because clearing application caches means reading/removing files under the user's AppData and other Windows locations. No network capability is declared.
+Interface:
+- Dark three-column WinForms UI with groups you can collapse/expand.
+- DPI-aware, resizable window; custom dark scrollbar.
+- Prominent selected item count and total size; scan and cleanup progress with real elapsed time.
+- Inline cleanup result and a local cleanup log; legal disclaimer in Settings.
 
-## Listing text (中文)
+Current package: GUI preview v1.2.0 (Windows 10/11 x64). Application caches are rebuilt by the apps. Deletion is irreversible; nothing is deleted until you confirm. Rules are local/bundled; online rule updates are not implemented yet.
 
-**名称：** CacheSluice — 缓存清理  
-**简短描述：** 开源 Windows C 盘缓存清理工具：支持只读预览、保护用户数据、无遥测。按 1 预览、2 标准清理、3 深度清理、4 退出。
+**Features (short bullets):**
+- Safe C drive cache cleanup with explicit confirmation
+- Registry/Start Menu/AppX software inventory + 35 app families / 106 cache rules
+- High/medium confidence model and never-lists for user data
+- Running-app detection with local re-check
+- No full-disk scan, no telemetry, no network
 
-**描述：**
+**Privacy policy:** https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/PRIVACY.md
+**Support:** https://github.com/dxin404/CacheSluice-c-drive-cleaner/issues
+**Source:** https://github.com/dxin404/CacheSluice-c-drive-cleaner
 
-CacheSluice 清理 C 盘中可再生的缓存，包括浏览器、显卡驱动、开发工具、游戏启动器、通讯/媒体应用以及 Windows 临时/诊断文件。
+## Screenshots
 
-它刻意保持保守：
-- 按 1 只读预览、2 标准清理、3 深度清理、4 退出；只输入数字键。无广告、无捆绑、无内购。
-- 聊天记录、剪辑草稿/项目、游戏存档、浏览器 Cookie/登录、Office/OneNote 文档、项目源码、Windows 安装/修复数据永不自动删除。
-- 相关应用运行时自动跳过对应缓存；锁定文件跳过，不强制解锁；不结束进程、不自动提权。
-- 不联网、无遥测、无账号；报告不记录计算机名或用户名。
-- MIT 开源；Windows 可执行文件由 GitHub Actions 从公开仓库构建。
+- `store/screenshots/02-gui-cache-scan-1920x1080.png` — sanitized GUI screenshot using demo cache paths (`C:\ProgramData\CacheSluiceDemo\...`) and no user name or personal path. Use this for the new product; do **not** upload the legacy ClearC console screenshot `01-main-menu-1920x1080.png`.
 
-**权限说明：** 需要 `runFullTrust`，因为清理应用缓存要读取/删除用户 AppData 等位置的文件；不声明网络能力。
+## Restricted capability justification (runFullTrust)
 
-## Assets
+Paste when Partner Center asks for the runFullTrust justification:
 
-- Store logo 300x300: `assets/cache-sluice-logo-300.png`
-- Package icons: `msix/Assets/` generated from `assets/cache-sluice-icon.png`
-- Screenshots: `store/screenshots/` (not yet added) — 1–3 images at 1366x768 or larger (prefer 1920x1080), showing the menu and a preview/result; do not include personal file names, chat/draft content, or user names.
-- Privacy policy: https://github.com/dxin404/CacheSluice-c-drive-cleaner/blob/main/PRIVACY.md
-- Support: https://github.com/dxin404/CacheSluice-c-drive-cleaner/issues
-- Source: https://github.com/dxin404/CacheSluice-c-drive-cleaner
+"CacheSluice is a local C drive cache cleanup utility. It must read installed-app registry entries and cache directories under the user's AppData/ProgramData folders, check running processes by name to avoid deleting in-use files, and delete only user-selected cache files. No network, no telemetry, no background service, no admin elevation. Full trust is required for local filesystem enumeration/deletion and in-process PowerShell engine hosting (no child processes)."
 
-## Certification notes
+(Character count: ~460; shorten if the field has a lower limit.)
 
-- Category: Utilities. Free app. No ads, no in-app purchases, no telemetry.
-- Explain in "Notes to tester": choose `1` to preview, `4` to exit; the app only cleans C: caches and never touches chat/draft/save data; no network; no admin required.
-- `runFullTrust` justification: needed to clean user-level application caches in AppData/Local, AppData/Roaming and ProgramData; the app does not install services/startup entries or change system settings.
-- Console UI: the app opens a console window with the 1/2/3/4 menu. If certification asks for a windowed UI, a minimal GUI wrapper can be added while keeping the same actions.
+## Submission checklist (new product)
 
-## Submission checklist
-
-- [x] Partner Center product created and name reserved (`CacheSluice`, Store ID `9NJPMG5780LS`).
-- [x] `msix/Package.appxmanifest` Identity/Publisher updated to the Partner Center values.
-- [x] MSIX rebuilt from the updated manifest (unsigned; Store signs).
-- [x] MSIX uploaded and validated (`CacheSluice-1.0.0-x64.msix`, 364.4 KB).
-- [x] Pricing set to free; listing text, screenshot, privacy/support URLs, developer/copyright filled.
-- [x] Age rating questionnaire completed (IARC 3+ / Microsoft Store 3+); IARC terms accepted.
-- [x] `runFullTrust` restricted-capability justification submitted (495 characters).
-- [x] **Submitted for certification 2026-12-15** — status: certification/pre-processing; up to 3 business days.
-- [ ] Wait for certification; fix any failures; resubmit if needed.
-- [ ] After publication: add Store link to README; keep portable exe clearly separate (unsigned unless later signed).
-- [ ] Optional: add Simplified Chinese Store listing.
+- [ ] Create new product in Partner Center (Apps and games → New product → MSIX or PWA app), reserve **CacheSluice** (or fallback name), record Store ID and identity.
+- [ ] Confirm `msix/Package.appxmanifest` identity/publisher/version = Partner Center values (draft `isana.CacheSluice`, 1.2.0.0).
+- [ ] Upload `CacheSluice-1.2.0-x64.msix`; verify package validation shows no blocking errors.
+- [ ] Pricing free; markets; category Utilities.
+- [ ] Listing: English name, short description, description, features, screenshot `02-gui-cache-scan-1920x1080.png`, privacy/support/source URLs, copyright.
+- [ ] Age rating questionnaire; IARC terms; accept Store policies.
+- [ ] `runFullTrust` justification.
+- [ ] Save each section and reopen to confirm; submit for certification.
+- [ ] After submission record Store ID/status; do not modify legacy ClearC 1.0.0.
