@@ -4,7 +4,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ## Signing status
 
-**Application pending.** The repository is being prepared for a SignPath Foundation application. Until the application is approved and a signed release is published, downloadable Windows builds are **unsigned** and are clearly labeled `unsigned` in the release name and notes. No release is described as signed before it has a valid Authenticode signature from SignPath Foundation.
+**Application pending — not yet submitted.** The repository is public and an unsigned pre-release (`v1.0.0`) is published for evaluation; the maintainer is accumulating real usage evidence before submitting the SignPath Foundation application. Until the application is approved and a signed release is published, downloadable Windows builds are **unsigned** and are clearly labeled `unsigned` in the release name and notes. No release is described as signed before it has a valid Authenticode signature from SignPath Foundation.
 
 ## Roles and members
 

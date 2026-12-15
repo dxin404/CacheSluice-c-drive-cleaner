@@ -6,6 +6,8 @@ Maintainer: dxin404 ([@dxin404](https://github.com/dxin404))
 Application: <https://signpath.org/apply> (submitted by the maintainer; fields verified against the live form at submission time)
 
 > **Honesty note.** ClearC is a new, single-maintainer project. Public reputation (stars/downloads/external mentions) is currently minimal. The application must state this truthfully. SignPath Foundation requires "certain verifiable reputation" for executable software and may decline; a later re-application with real usage evidence is possible. Do not inflate numbers or claim prior users.
+>
+> **Current status (2026-12-15):** repository is public and one unsigned pre-release (`v1.0.0`) is published for evaluation. The maintainer decided to **accumulate real usage evidence before submitting** the application; this draft is prepared but **not yet submitted**.
 
 ## Form fields
 
@@ -35,14 +37,16 @@ ClearC is an open-source Windows disk-cache cleaner for individual PC users. It 
 
 ## Reputation (fill with real values at submission)
 
+At the time of writing (2026-12-15, initial release day):
+
 ```text
-Public GitHub repository since 2026-12-15. As of <DATE>, the repository has <N>
-public releases, <STARS> stars, <FORKS> forks, and the Windows executable has
-been downloaded <DOWNLOADS> times (GitHub Releases asset download counts).
-External mentions / issues / pull requests from users outside the project:
-<LINKS or "none yet">. Every release is built from the tagged commit by the
-public GitHub Actions workflow using only GitHub-hosted Windows runners;
-source, build scripts, artifact configuration, and release hashes are public.
+Public GitHub repository since 2026-12-15. As of <DATE>, the repository has
+1 public release (v1.0.0, an unsigned pre-release for evaluation), 0 stars,
+0 forks, and <DOWNLOADS> downloads of the Windows executable. External
+mentions / issues / pull requests from users outside the project: none yet.
+Every release is built from the tagged commit by the public GitHub Actions
+workflow using only GitHub-hosted Windows runners; source, build scripts,
+artifact configuration, and release hashes are public.
 
 ClearC is a new project. It is not a commercial product and has no telemetry,
 ads, bundles, or network features. The purpose of this application is to
@@ -51,6 +55,8 @@ distribution. If our current public evidence is not sufficient, we would
 appreciate specific guidance on what additional evidence would help; we are
 prepared to reapply after meeting it.
 ```
+
+> Update this section with **real** stars, forks, download counts and links immediately before submitting. The initial unsigned release is for collecting this evidence; it is not a claim of existing reputation.
 
 ## Why we need code signing (draft)
 

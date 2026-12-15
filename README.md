@@ -2,7 +2,7 @@
 
 **ClearC** is an open-source Windows C: drive cache cleaner with a read-only preview, hard-coded user-data protections, and no telemetry. It is a single portable executable: press `1` to preview, `2` for a standard cleanup, `3` for deep cleanup (including opt-in sensitive caches), `4` to exit.
 
-> **Signing status: application pending.** The repository is being prepared for a SignPath Foundation code-signing application. Until an approved signed release exists, downloadable builds are **unsigned** and are marked `unsigned` in the release notes. See [CODE_SIGNING.md](CODE_SIGNING.md).
+> **Signing status: application pending — not yet submitted.** An initial unsigned pre-release (`v1.0.0`, for evaluation) is available in [Releases](https://github.com/dxin404/ClearC/releases). The maintainer is accumulating real usage evidence before submitting the SignPath Foundation application; until a signed release is published, downloadable builds are **unsigned** and clearly labeled. See [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## What it does
 
@@ -90,7 +90,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - Reviewers: dxin404 ([@dxin404](https://github.com/dxin404))
 - Approvers: dxin404 ([@dxin404](https://github.com/dxin404))
 
-Signing status: **pending application** — releases are unsigned until approved; see [CODE_SIGNING.md](CODE_SIGNING.md). Privacy policy: [PRIVACY.md](PRIVACY.md) — This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+Signing status: **application pending — not yet submitted**; releases are unsigned until approved; see [CODE_SIGNING.md](CODE_SIGNING.md). Privacy policy: [PRIVACY.md](PRIVACY.md) — This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
 ## License
 
