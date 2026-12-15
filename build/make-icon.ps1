@@ -14,5 +14,5 @@ $sf.Alignment = [System.Drawing.StringAlignment]::Center
 $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
 $g.DrawString('C', $font, $b, (New-Object System.Drawing.RectangleF 0, -40, $size, $size), $sf)
 $g.Dispose()
-$bmp.Save((Join-Path $PSScriptRoot '..\assets\clear-c-icon.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Save((Join-Path $PSScriptRoot '..\assets\cache-sluice-icon.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose()

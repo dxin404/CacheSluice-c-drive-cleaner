@@ -26,7 +26,7 @@ The test output is git-ignored (`build/test-output.txt`) and is also produced in
 Before a release, run a read-only preview against a real Windows machine:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ClearC.ps1 -Profile deep -Json -ReportDir "$env:TEMP\clearc-check" -LogDir "$env:TEMP\clearc-check"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\CacheSluice.ps1 -Profile deep -Json -ReportDir "$env:TEMP\cachesluice-check" -LogDir "$env:TEMP\cachesluice-check"
 ```
 
 Expected: exit code 0, zero errors, sensible rule coverage for the apps installed on that machine, and no changes. Do not attach real reports to issues or commits.
@@ -35,7 +35,7 @@ Expected: exit code 0, zero errors, sensible rule coverage for the apps installe
 
 ```powershell
 # Menu: press 1 (preview), then 4 (exit) via stdin when redirected
-"1`n4`n" | .\dist\ClearC.exe
+"1`n4`n" | .\dist\CacheSluice.exe
 ```
 
 For destructive tests, use the synthetic fixture with the script engine; never run apply against a real machine just to test rules.
@@ -43,11 +43,11 @@ For destructive tests, use the synthetic fixture with the script engine; never r
 ## Signing verification (after approval)
 
 ```powershell
-$sig = Get-AuthenticodeSignature .\ClearC-vX.Y.Z-win-x64.exe
+$sig = Get-AuthenticodeSignature .\CacheSluice-vX.Y.Z-win-x64.exe
 $sig.Status                        # Valid
 $sig.SignerCertificate.Subject     # SignPath Foundation
-(Get-Item .\ClearC-vX.Y.Z-win-x64.exe).VersionInfo | Select-Object ProductName, ProductVersion
-Get-FileHash .\ClearC-vX.Y.Z-win-x64.exe -Algorithm SHA256
+(Get-Item .\CacheSluice-vX.Y.Z-win-x64.exe).VersionInfo | Select-Object ProductName, ProductVersion
+Get-FileHash .\CacheSluice-vX.Y.Z-win-x64.exe -Algorithm SHA256
 ```
 
 Check the hash against the release's `SHA256SUMS.txt`.

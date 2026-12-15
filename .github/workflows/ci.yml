@@ -43,25 +43,25 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
           if ($LASTEXITCODE -ne 0) { throw "GUI build failed: $LASTEXITCODE" }
-          if (-not (Test-Path -LiteralPath 'dist\ClearC.Gui.exe')) { throw 'missing dist\ClearC.Gui.exe' }
-          $guiInfo = (Get-Item -LiteralPath 'dist\ClearC.Gui.exe').VersionInfo
-          if ($guiInfo.ProductName -ne 'ClearC') { throw "unexpected GUI ProductName: $($guiInfo.ProductName)" }
+          if (-not (Test-Path -LiteralPath 'dist\CacheSluice.Gui.exe')) { throw 'missing dist\CacheSluice.Gui.exe' }
+          $guiInfo = (Get-Item -LiteralPath 'dist\CacheSluice.Gui.exe').VersionInfo
+          if ($guiInfo.ProductName -ne 'CacheSluice') { throw "unexpected GUI ProductName: $($guiInfo.ProductName)" }
 
       - name: Verify PE metadata and hash
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = 'dist\ClearC.exe'
-          if (-not (Test-Path -LiteralPath $exe)) { throw 'missing dist\ClearC.exe' }
+          $exe = 'dist\CacheSluice.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw 'missing dist\CacheSluice.exe' }
           $info = (Get-Item -LiteralPath $exe).VersionInfo
-          if ($info.ProductName -ne 'ClearC') { throw "unexpected ProductName: $($info.ProductName)" }
+          if ($info.ProductName -ne 'CacheSluice') { throw "unexpected ProductName: $($info.ProductName)" }
           if ($info.ProductVersion -ne '1.0.0') { throw "unexpected ProductVersion: $($info.ProductVersion)" }
-          (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLower() + '  ClearC.exe'
+          (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLower() + '  CacheSluice.exe'
 
       - name: Upload unsigned CI artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ClearC-ci-unsigned
-          path: dist/ClearC.exe
+          name: CacheSluice-ci-unsigned
+          path: dist/CacheSluice.exe
           if-no-files-found: error
           retention-days: 7

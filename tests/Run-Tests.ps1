@@ -1,10 +1,10 @@
-﻿# ClearC tests - pure in-process; synthetic fixture under TEMP; never touches real caches.
+﻿# CacheSluice tests - pure in-process; synthetic fixture under TEMP; never touches real caches.
 # Usage (from the project folder):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
 
 $ErrorActionPreference = 'Stop'
 $scriptRoot = Split-Path -Parent $PSScriptRoot
-$clearC = Join-Path $scriptRoot 'ClearC.ps1'
+$clearC = Join-Path $scriptRoot 'CacheSluice.ps1'
 . (Join-Path $scriptRoot 'lib\PathGuard.ps1')
 . (Join-Path $scriptRoot 'lib\Handlers.ps1')
 . (Join-Path $scriptRoot 'lib\Engine.ps1')
@@ -30,19 +30,19 @@ function Check {
 
 function Ensure-Dir {
     param([string]$Path)
-    [void][System.IO.Directory]::CreateDirectory((ConvertTo-ClearCExtendedPath $Path))
+    [void][System.IO.Directory]::CreateDirectory((ConvertTo-CacheSluiceExtendedPath $Path))
 }
 
 function Set-DirAge {
     param([string]$Path, [double]$Days)
-    [System.IO.Directory]::SetLastWriteTime((ConvertTo-ClearCExtendedPath $Path), (Get-Date).AddDays(-$Days))
+    [System.IO.Directory]::SetLastWriteTime((ConvertTo-CacheSluiceExtendedPath $Path), (Get-Date).AddDays(-$Days))
 }
 
 function Write-TestFile {
     param([string]$Path, [string]$Text = 'x', [double]$AgeDays = 0)
     $dir = [System.IO.Path]::GetDirectoryName($Path)
     if ($dir) { Ensure-Dir $dir }
-    $ext = ConvertTo-ClearCExtendedPath $Path
+    $ext = ConvertTo-CacheSluiceExtendedPath $Path
     [System.IO.File]::WriteAllText($ext, $Text)
     if ($AgeDays -gt 0) { [System.IO.File]::SetLastWriteTime($ext, (Get-Date).AddDays(-$AgeDays)) }
 }
@@ -51,7 +51,7 @@ function Write-TestBlob {
     param([string]$Path, [int]$Bytes = 2097152, [double]$AgeDays = 0)
     $dir = [System.IO.Path]::GetDirectoryName($Path)
     if ($dir) { Ensure-Dir $dir }
-    $ext = ConvertTo-ClearCExtendedPath $Path
+    $ext = ConvertTo-CacheSluiceExtendedPath $Path
     $buf = New-Object byte[] $Bytes
     [System.IO.File]::WriteAllBytes($ext, $buf)
     if ($AgeDays -gt 0) { [System.IO.File]::SetLastWriteTime($ext, (Get-Date).AddDays(-$AgeDays)) }
@@ -67,21 +67,21 @@ function Add-TestJunction {
 
 function Test-PathExists {
     param([string]$Path)
-    return ([System.IO.File]::Exists((ConvertTo-ClearCExtendedPath $Path)) -or [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $Path)))
+    return ([System.IO.File]::Exists((ConvertTo-CacheSluiceExtendedPath $Path)) -or [System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $Path)))
 }
 
 function Clear-TestReadOnly {
     param([string]$Root)
-    if (-not [System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $Root))) { return }
+    if (-not [System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $Root))) { return }
     $stack = New-Object System.Collections.Generic.Stack[string]
     $stack.Push($Root)
     while ($stack.Count -gt 0) {
         $cur = $stack.Pop()
-        $ext = ConvertTo-ClearCExtendedPath $cur
+        $ext = ConvertTo-CacheSluiceExtendedPath $cur
         try {
             foreach ($it in [System.IO.DirectoryInfo]::new($ext).EnumerateFileSystemInfos()) {
                 if (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-                $full = ConvertFrom-ClearCExtendedPath $it.FullName
+                $full = ConvertFrom-CacheSluiceExtendedPath $it.FullName
                 if (($it.Attributes -band [System.IO.FileAttributes]::Directory) -ne 0) {
                     $stack.Push($full)
                 } elseif (($it.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
@@ -113,10 +113,10 @@ function Get-RuleResult {
 
 # ---- environment / fixture ----
 $savedEnv = @{}
-$envNames = @('LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'PROGRAMDATA', 'WINDIR', 'ProgramFiles', 'ProgramFiles(x86)', 'SystemDrive', 'CLEARC_TEST_HARNESS', 'CLEARC_FAKE_PROCESSES', 'CLEARC_IGNORE_REAL_PROCESSES', 'CLEARC_FAKE_PENDING', 'CLEARC_AUDIT_C_ROOT', 'CLEARC_AUDIT_MIN_BYTES')
+$envNames = @('LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'PROGRAMDATA', 'WINDIR', 'ProgramFiles', 'ProgramFiles(x86)', 'SystemDrive', 'CACHESLUICE_TEST_HARNESS', 'CACHESLUICE_FAKE_PROCESSES', 'CACHESLUICE_IGNORE_REAL_PROCESSES', 'CACHESLUICE_FAKE_PENDING', 'CACHESLUICE_AUDIT_C_ROOT', 'CACHESLUICE_AUDIT_MIN_BYTES')
 foreach ($n in $envNames) { $savedEnv[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
 
-$fixture = Join-Path $env:TEMP ('clearc-tests-' + [guid]::NewGuid().ToString('N'))
+$fixture = Join-Path $env:TEMP ('cachesluice-tests-' + [guid]::NewGuid().ToString('N'))
 $LA = Join-Path $fixture 'LocalAppData'
 $ROAM = Join-Path $fixture 'Roaming'
 $U = Join-Path $fixture 'User'
@@ -136,13 +136,13 @@ $env:WINDIR = $WIN
 [Environment]::SetEnvironmentVariable('ProgramFiles', $PF, 'Process')
 [Environment]::SetEnvironmentVariable('ProgramFiles(x86)', $PF86, 'Process')
 [Environment]::SetEnvironmentVariable('SystemDrive', $SYS, 'Process')
-$env:CLEARC_TEST_HARNESS = '1'
-$env:CLEARC_IGNORE_REAL_PROCESSES = '1'
-$env:CLEARC_FAKE_PENDING = '0'
-$env:CLEARC_FAKE_PROCESSES = ''
-$env:CLEARC_AUDIT_C_ROOT = $CROOT
-$env:CLEARC_AUDIT_MIN_BYTES = '1048576'
-Reset-ClearCRuntimeCaches
+$env:CACHESLUICE_TEST_HARNESS = '1'
+$env:CACHESLUICE_IGNORE_REAL_PROCESSES = '1'
+$env:CACHESLUICE_FAKE_PENDING = '0'
+$env:CACHESLUICE_FAKE_PROCESSES = ''
+$env:CACHESLUICE_AUDIT_C_ROOT = $CROOT
+$env:CACHESLUICE_AUDIT_MIN_BYTES = '1048576'
+Reset-CacheSluiceRuntimeCaches
 
 try {
     foreach ($d in @($LA, $ROAM, $U, $PROG, $WIN, $CROOT, $REPORTS, $LOGS, $PF, $PF86, $SYS, "$U\Documents", "$U\Saved Games", "$U\AppData\LocalLow", "$LA\Temp", "$LA\JianyingPro\User Data\Cache", "$LA\JianyingPro\Apps", "$LA\Quark\User Data\Default", "$LA\Microsoft\Edge\User Data", "$LA\NVIDIA", "$LA\D3DSCache", "$LA\CrashDumps", "$LA\pip\Cache", "$LA\Packages", "$ROAM\NVIDIA", "$ROAM\bilibili", "$ROAM\KOOK", "$ROAM\Tencent\Logs", "$ROAM\Tencent\xwechat\radium\web\profiles", "$ROAM\Electronic Arts\EA Desktop", "$LA\Electronic Arts\EA Desktop", "$LA\Microsoft\OneDrive\logs", "$LA\Microsoft\OneDrive\settings")) {
@@ -174,7 +174,7 @@ try {
     $JY = Join-Path $LA 'JianyingPro\User Data'
     Write-TestFile (Join-Path $JY 'Cache\old.bin') 'old-cache' 10
     Write-TestFile (Join-Path $JY 'Cache\readonly.bin') 'readonly' 10
-    [System.IO.File]::SetAttributes((ConvertTo-ClearCExtendedPath (Join-Path $JY 'Cache\readonly.bin')), [System.IO.FileAttributes]::ReadOnly)
+    [System.IO.File]::SetAttributes((ConvertTo-CacheSluiceExtendedPath (Join-Path $JY 'Cache\readonly.bin')), [System.IO.FileAttributes]::ReadOnly)
     Write-TestFile (Join-Path $JY 'Cache\locked.bin') 'locked' 10
     Write-TestFile (Join-Path $JY 'Cache\MotionBlurCache\blur.bin') 'blur' 10
     Write-TestFile (Join-Path $JY 'CEF\Cache\Cache\drop.bin') 'cef-cache' 10
@@ -198,11 +198,11 @@ try {
     # long path under Cache
     $segments = @(); for ($i = 0; $i -lt 12; $i++) { $segments += ('longsegment_1234567890') }
     $longDir = (Join-Path (Join-Path $JY 'Cache') ($segments -join '\'))
-    $extLongDir = ConvertTo-ClearCExtendedPath $longDir
+    $extLongDir = ConvertTo-CacheSluiceExtendedPath $longDir
     [void][System.IO.Directory]::CreateDirectory($extLongDir)
     $longFile = Join-Path $longDir 'deep.bin'
-    [System.IO.File]::WriteAllText((ConvertTo-ClearCExtendedPath $longFile), 'long-path')
-    [System.IO.File]::SetLastWriteTime((ConvertTo-ClearCExtendedPath $longFile), (Get-Date).AddDays(-10))
+    [System.IO.File]::WriteAllText((ConvertTo-CacheSluiceExtendedPath $longFile), 'long-path')
+    [System.IO.File]::SetLastWriteTime((ConvertTo-CacheSluiceExtendedPath $longFile), (Get-Date).AddDays(-10))
     [void]$script:LongDirs.Add($longDir)
 
     # Quark (retained)
@@ -468,39 +468,39 @@ try {
     Check (-not ($ruleIdList -contains 'E12' -or $ruleIdList -contains 'E16')) 'Machine-specific rules E12/E16 removed'
 
     # ===== 1. guard unit tests =====
-    Reset-ClearCRuntimeCaches
-    Check (Test-ClearCProtectedPath (Join-Path $U 'Documents\Tencent Files')) 'QQ workspace is protected (Documents)'
-    Check (Test-ClearCProtectedPath (Join-Path $JY 'Projects')) 'Jianying drafts Projects are protected'
-    Check (Test-ClearCProtectedPath (Join-Path $U 'Saved Games')) 'Saved Games is protected'
-    Check (Test-ClearCProtectedPath (Join-Path $U 'Documents\My Games')) 'Documents My Games is protected'
-    Check (Test-ClearCProtectedPath (Join-Path $LA 'XboxGames')) 'XboxGames is protected'
-    Check (Test-ClearCProtectedPath (Join-Path $LA 'Packages\Microsoft.GamingApp_8wekyb3d8bbwe')) 'Xbox app package is protected'
-    Check (Test-ClearCProtectedPath (Join-Path $PROG 'NVIDIA\NGX')) 'NGX is protected via ProgramData token'
-    Check (Test-ClearCProtectedPath (Join-Path $PF86 'Steam\userdata')) 'Steam userdata is protected'
-    Check (Test-ClearCProtectedPath (Join-Path $PF86 'Steam\steamapps\common')) 'Steam common is protected'
-    Check (Test-ClearCProtectedPath (Join-Path $PF86 'Steam\steamapps\workshop')) 'Steam workshop is protected'
-    Check (Test-ClearCProtectedPath 'C:\Windows\System32') 'System32 is protected'
-    Check (-not (Test-ClearCProtectedPath (Join-Path $LA 'JianyingPro\User Data\Cache'))) 'Jianying Cache is NOT protected (cleanable)'
-    $g1 = Test-ClearCPathAllowed -Path (Join-Path $JY 'Cache') -Root (Join-Path $JY 'Cache') -AllowRoot
+    Reset-CacheSluiceRuntimeCaches
+    Check (Test-CacheSluiceProtectedPath (Join-Path $U 'Documents\Tencent Files')) 'QQ workspace is protected (Documents)'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $JY 'Projects')) 'Jianying drafts Projects are protected'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $U 'Saved Games')) 'Saved Games is protected'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $U 'Documents\My Games')) 'Documents My Games is protected'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $LA 'XboxGames')) 'XboxGames is protected'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $LA 'Packages\Microsoft.GamingApp_8wekyb3d8bbwe')) 'Xbox app package is protected'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $PROG 'NVIDIA\NGX')) 'NGX is protected via ProgramData token'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $PF86 'Steam\userdata')) 'Steam userdata is protected'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $PF86 'Steam\steamapps\common')) 'Steam common is protected'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $PF86 'Steam\steamapps\workshop')) 'Steam workshop is protected'
+    Check (Test-CacheSluiceProtectedPath 'C:\Windows\System32') 'System32 is protected'
+    Check (-not (Test-CacheSluiceProtectedPath (Join-Path $LA 'JianyingPro\User Data\Cache'))) 'Jianying Cache is NOT protected (cleanable)'
+    $g1 = Test-CacheSluicePathAllowed -Path (Join-Path $JY 'Cache') -Root (Join-Path $JY 'Cache') -AllowRoot
     Check $g1.Ok 'Jianying Cache root passes path guard'
-    $g2 = Test-ClearCPathAllowed -Path 'C:\Windows\System32\drivers\etc\hosts' -Root 'C:\Windows\System32'
+    $g2 = Test-CacheSluicePathAllowed -Path 'C:\Windows\System32\drivers\etc\hosts' -Root 'C:\Windows\System32'
     Check (-not $g2.Ok) 'Windows\System32 target is rejected'
-    $g3 = Test-ClearCPathAllowed -Path (Join-Path $T 'old.tmp') -Root (Join-Path $JY 'Cache')
+    $g3 = Test-CacheSluicePathAllowed -Path (Join-Path $T 'old.tmp') -Root (Join-Path $JY 'Cache')
     Check (-not $g3.Ok) 'Target outside rule root is rejected'
-    $g4 = Test-ClearCPathAllowed -Path 'E:\SteamLibrary\steamapps\shadercache' -Root 'E:\SteamLibrary\steamapps\shadercache' -AllowRoot
+    $g4 = Test-CacheSluicePathAllowed -Path 'E:\SteamLibrary\steamapps\shadercache' -Root 'E:\SteamLibrary\steamapps\shadercache' -AllowRoot
     Check (-not $g4.Ok) 'Non-C target is rejected (C-only)'
-    $g5 = Test-ClearCPathAllowed -Path (Join-Path $U 'Documents\sentinel.txt') -Root (Join-Path $U 'Documents')
+    $g5 = Test-CacheSluicePathAllowed -Path (Join-Path $U 'Documents\sentinel.txt') -Root (Join-Path $U 'Documents')
     Check (-not $g5.Ok) 'Documents target is rejected'
-    $g6 = Test-ClearCPathAllowed -Path (Join-Path $JY 'Cache\junc') -Root (Join-Path $JY 'Cache')
+    $g6 = Test-CacheSluicePathAllowed -Path (Join-Path $JY 'Cache\junc') -Root (Join-Path $JY 'Cache')
     Check (-not $g6.Ok) 'Junction entry is rejected as reparse point'
-    $g7 = Test-ClearCPathAllowed -Path (Join-Path $PF86 'Steam\steamapps\common\SomeGame\game.exe') -Root (Join-Path $PF86 'Steam\steamapps\common')
+    $g7 = Test-CacheSluicePathAllowed -Path (Join-Path $PF86 'Steam\steamapps\common\SomeGame\game.exe') -Root (Join-Path $PF86 'Steam\steamapps\common')
     Check (-not $g7.Ok) 'Steam common target is rejected as protected'
-    Check ((Expand-ClearCRulePath '%PROGRAMFILES%\Test') -eq (ConvertTo-ClearCNormalPath (Join-Path $PF 'Test'))) '%PROGRAMFILES% expands to fixture ProgramFiles'
-    Check ((Expand-ClearCRulePath '%PROGRAMFILES(X86)%\Steam') -eq (ConvertTo-ClearCNormalPath (Join-Path $PF86 'Steam'))) '%PROGRAMFILES(X86)% expands to fixture ProgramFiles(x86)'
-    Check ((Expand-ClearCRulePath '%systemdrive%\NVIDIA') -eq (ConvertTo-ClearCNormalPath (Join-Path $SYS 'NVIDIA'))) '%SYSTEMDRIVE% expands case-insensitively'
-    Check ((Expand-ClearCRulePath '%programdata%\NVIDIA\NGX') -eq (ConvertTo-ClearCNormalPath (Join-Path $PROG 'NVIDIA\NGX'))) '%PROGRAMDATA% expands case-insensitively'
+    Check ((Expand-CacheSluiceRulePath '%PROGRAMFILES%\Test') -eq (ConvertTo-CacheSluiceNormalPath (Join-Path $PF 'Test'))) '%PROGRAMFILES% expands to fixture ProgramFiles'
+    Check ((Expand-CacheSluiceRulePath '%PROGRAMFILES(X86)%\Steam') -eq (ConvertTo-CacheSluiceNormalPath (Join-Path $PF86 'Steam'))) '%PROGRAMFILES(X86)% expands to fixture ProgramFiles(x86)'
+    Check ((Expand-CacheSluiceRulePath '%systemdrive%\NVIDIA') -eq (ConvertTo-CacheSluiceNormalPath (Join-Path $SYS 'NVIDIA'))) '%SYSTEMDRIVE% expands case-insensitively'
+    Check ((Expand-CacheSluiceRulePath '%programdata%\NVIDIA\NGX') -eq (ConvertTo-CacheSluiceNormalPath (Join-Path $PROG 'NVIDIA\NGX'))) '%PROGRAMDATA% expands case-insensitively'
     $tokThrew = $false
-    try { [void](Expand-ClearCRulePath '%NOT_A_REAL_TOKEN%\x') } catch { $tokThrew = $true }
+    try { [void](Expand-CacheSluiceRulePath '%NOT_A_REAL_TOKEN%\x') } catch { $tokThrew = $true }
     Check $tokThrew 'Unresolved token still throws'
 
     # ===== 2. validation =====
@@ -518,7 +518,7 @@ try {
     Check ($r.Code -eq 2) 'Audit + Apply is rejected'
 
     # ===== 3. process guard dry-run =====
-    $env:CLEARC_FAKE_PROCESSES = 'msedge,chrome'
+    $env:CACHESLUICE_FAKE_PROCESSES = 'msedge,chrome'
     $r = Invoke-Run @{ Json = $true; ReportDir = $REPORTS; LogDir = $LOGS }
     $d1 = Get-RuleResult $r 'D1'
     $d5 = Get-RuleResult $r 'D5'
@@ -526,7 +526,7 @@ try {
     Check ($null -ne $d1 -and $d1.status -eq 'skipped' -and ($d1.notes -join ' ') -match 'msedge') 'Fake msedge causes D1 skip'
     Check ($null -ne $d5 -and $d5.status -eq 'ready' -and (($d5.notes -join ' ') -match 'chrome')) 'Fake chrome skips only Chrome target of D5; Brave remains planned'
     Check (Test-PathExists (Join-Path $E 'Default\Cache\e.bin')) 'Process-guard dry-run did not delete Edge cache'
-    $env:CLEARC_FAKE_PROCESSES = ''
+    $env:CACHESLUICE_FAKE_PROCESSES = ''
 
     # ===== 4. standard dry-run =====
     $r = Invoke-Run @{ Json = $true; ReportDir = $REPORTS; LogDir = $LOGS }
@@ -842,7 +842,7 @@ try {
     Check (-not (Test-PathExists (Join-Path $U 'scoop\cache\old.exe'))) 'Deep deleted old Scoop cache'
     Check (Test-PathExists (Join-Path $U 'scoop\cache\new.exe')) 'Deep kept new Scoop cache file'
     Check (Test-PathExists (Join-Path $U 'scoop\apps\keep')) 'Deep kept Scoop apps'
-    if (Test-ClearCIsAdmin) {
+    if (Test-CacheSluiceIsAdmin) {
         Check (-not (Test-PathExists (Join-Path $PROG 'chocolatey\logs\old.log'))) 'Deep admin deleted old Chocolatey log'
     } else {
         $f21 = Get-RuleResult $r 'F21'
@@ -947,7 +947,7 @@ try {
     Check (Test-PathExists (Join-Path $CROOT 'VendorRecovery\boot.wim')) 'Audit did not delete R guidance path'
 
     # ===== 11. static zero-subprocess scan =====
-    $scanFiles = @((Join-Path $scriptRoot 'ClearC.ps1')) + @(Get-ChildItem (Join-Path $scriptRoot 'lib') -Filter *.ps1 | ForEach-Object { $_.FullName })
+    $scanFiles = @((Join-Path $scriptRoot 'CacheSluice.ps1')) + @(Get-ChildItem (Join-Path $scriptRoot 'lib') -Filter *.ps1 | ForEach-Object { $_.FullName })
     $all = ($scanFiles | ForEach-Object { [System.IO.File]::ReadAllText($_) }) -join "`n"
     $forbidden = @('Start-Process', 'Add-Type', 'ProcessStartInfo', '[System.Diagnostics.Process]::Start', 'DISM.exe', 'cleanmgr.exe', 'powercfg.exe', 'vssadmin.exe', 'pnputil.exe', 'wevtutil.exe', 'nvidia-smi.exe', 'schtasks.exe', 'cmd.exe', 'powershell.exe')
     $hits = @()
@@ -960,19 +960,19 @@ try {
         try { if ([System.IO.Directory]::Exists($j)) { [System.IO.Directory]::Delete($j, $false) } } catch { }
     }
     foreach ($ld in $script:LongDirs) {
-        try { if ([System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $ld))) { [System.IO.Directory]::Delete((ConvertTo-ClearCExtendedPath $ld), $true) } } catch { }
+        try { if ([System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $ld))) { [System.IO.Directory]::Delete((ConvertTo-CacheSluiceExtendedPath $ld), $true) } } catch { }
     }
     try {
-        if ([System.IO.Directory]::Exists((ConvertTo-ClearCExtendedPath $fixture))) {
+        if ([System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $fixture))) {
             Clear-TestReadOnly -Root $fixture
-            [System.IO.Directory]::Delete((ConvertTo-ClearCExtendedPath $fixture), $true)
+            [System.IO.Directory]::Delete((ConvertTo-CacheSluiceExtendedPath $fixture), $true)
         }
     } catch { }
     foreach ($n in $envNames) {
         if ($null -eq $savedEnv[$n]) { [Environment]::SetEnvironmentVariable($n, $null, 'Process') }
         else { [Environment]::SetEnvironmentVariable($n, [string]$savedEnv[$n], 'Process') }
     }
-    Reset-ClearCRuntimeCaches
+    Reset-CacheSluiceRuntimeCaches
 }
 
 Write-Output ''

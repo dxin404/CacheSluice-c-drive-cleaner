@@ -1,10 +1,10 @@
 # Architecture
 
-ClearC is a single Windows x64 executable with an embedded PowerShell 5.1 engine.
+CacheSluice is a single Windows x64 executable with an embedded PowerShell 5.1 engine.
 
 ```
-ClearC.exe (C# host, .NET Framework 4.8, x64)
-├─ embedded ClearCMenu.ps1  (PathGuard + Handlers + Engine + menu)
+CacheSluice.exe (C# host, .NET Framework 4.8, x64)
+├─ embedded CacheSluiceMenu.ps1  (PathGuard + Handlers + Engine + menu)
 ├─ embedded config/rules.json
 ├─ embedded config/guidance.json
 └─ temporary working directory (extracted on start, removed on exit)
@@ -29,7 +29,7 @@ No external process is started. The host does not modify the registry, services,
 | `lib/Handlers.ps1` | Rule target handlers: `contents`, `aged-files`, `temp`, `chromium`, `firefox`, `profile-caches`, `named-dirs`, `old-versions`, `steam-shadercache`, `uwp-tempstate`; per-file delete/skip/manifest accounting; recycle-bin statistics |
 | `lib/Engine.ps1` | Rule/guidance loading, selection (Standard/Deep, include/exclude), totals/status, apply orchestration, reports/logs/manifest, Audit mode, CLI main |
 | `build/menu.ps1` | Keyboard-only menu; calls the engine in-process and prints summaries |
-| `ClearC.ps1` | Script-mode CLI for advanced use (preview/apply/audit/json/manifest/include/exclude) |
+| `CacheSluice.ps1` | Script-mode CLI for advanced use (preview/apply/audit/json/manifest/include/exclude) |
 
 ## Rule model
 
@@ -48,7 +48,7 @@ Rules are JSON objects with `id`, `name`, `tier` (`S` standard or `D` deep), opt
 
 ## Reports and logs
 
-Script mode writes `reports/clearc-<timestamp>.json` and `logs/clearc-<timestamp>.log`; `-Manifest` adds a per-file CSV. The single-file executable uses its temporary working directory, which is deleted on exit. `-Audit` is read-only and classifies large directories for information only.
+Script mode writes `reports/cachesluice-<timestamp>.json` and `logs/cachesluice-<timestamp>.log`; `-Manifest` adds a per-file CSV. The single-file executable uses its temporary working directory, which is deleted on exit. `-Audit` is read-only and classifies large directories for information only.
 
 ## Known limitations
 

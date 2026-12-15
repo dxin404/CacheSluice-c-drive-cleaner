@@ -1,16 +1,16 @@
 # Build outputs
 dist/
-build/ClearCMenu.ps1
-build/ClearCGui.ps1
+build/CacheSluiceMenu.ps1
+build/CacheSluiceGui.ps1
 build/AssemblyInfo.generated.cs
-build/ClearCPayload.zip
+build/CacheSluicePayload.zip
 build/cmd-stage/
 build/standalone-test/
 *.exe
 !run.cmd
 *.msix
 *.pfx
-msix/ClearC.exe
+msix/CacheSluice.exe
 msix/AppxManifest.xml
 # Local test/report artifacts (never commit real scan data)
 reports/
@@ -19,7 +19,7 @@ build/research/
 build/test-output.txt
 build/real-dryrun.txt
 build/menu-smoke.txt
-ClearC-*/
+CacheSluice-*/
 test-output.txt
 tmp/
 TestResults/

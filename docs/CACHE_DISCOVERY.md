@@ -1,10 +1,10 @@
 # Software cache discovery (GUI prototype, v1.1.0-dev)
 
-Status: **experimental GUI preview v1.1.0** (merged into `main` via PR #1; published as an unsigned GitHub pre-release). It is not part of the v1.0.0 Store package (which is in certification) and is not published as a Store update yet.
+Status: **experimental GUI preview v1.2.0**, renamed to **CacheSluice** on 2026-12-15 (published as an unsigned GitHub pre-release). The legacy Microsoft Store submission `ClearC` 1.0.0 remains in certification under the old name; no CacheSluice Store product or Store update exists yet.
 
 ## Goal
 
-Move ClearC beyond a fixed list of app paths: inventory installed software, find cache candidates using a versioned rule library, show them in a dark three-column GUI, and delete only after the user explicitly allows it.
+Move CacheSluice beyond a fixed list of app paths: inventory installed software, find cache candidates using a versioned rule library, show them in a dark three-column GUI, and delete only after the user explicitly allows it.
 
 ## What the prototype does
 
@@ -26,7 +26,7 @@ Move ClearC beyond a fixed list of app paths: inventory installed software, find
    - **Low**: unknown apps with no rule and no generic cache-name match, self-written/portable/nonstandard apps. Not shown and not prompted; only counted in the summary.
 4. **Deletion**
    - The GUI sends only candidate keys. The backend re-runs discovery, verifies the key/tier/safety/running state and re-checks the path before deleting.
-   - Deletion uses the existing `Invoke-ClearCDirContents` with each rule's `never` list; e.g. Chrome/Edge `Cookies`, `Login Data`, `History`, `Local Storage`, `IndexedDB` are never deleted.
+   - Deletion uses the existing `Invoke-CacheSluiceDirContents` with each rule's `never` list; e.g. Chrome/Edge `Cookies`, `Login Data`, `History`, `Local Storage`, `IndexedDB` are never deleted.
    - No automatic deletion. No admin elevation; no process termination.
 
 ## Current rule library
@@ -50,7 +50,7 @@ Built as a separate WinForms executable so the v1.0.0 console/Store package is u
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
-# dist\ClearC.Gui.exe
+# dist\CacheSluice.Gui.exe
 ```
 
 Layout follows the requested Steamcommunity 302 reference: dark maroon theme, custom title bar, left sidebar (logo, app name, navigation), middle grouped cache cards with checkbox rows and tier badges, right control/summary cards (no safety card). The GUI is DPI-aware (`PerMonitorV2` manifest), defaults to ~1120x720 physical, and is resizable by dragging any window edge/corner (minimum 1000x700, custom title bar); fonts are rendered by GDI/clear-type rather than bitmap-scaled.

@@ -9,18 +9,18 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be three-part semver for the MSIX manifest: $Version" }
 $dist = Join-Path $project 'dist'
-$exe = Join-Path $dist 'ClearC.exe'
+$exe = Join-Path $dist 'CacheSluice.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "Missing $exe; run build.ps1 first" }
 $stage = Join-Path $project 'msix'
 $manifest = Join-Path $stage 'Package.appxmanifest'
 if (-not (Test-Path -LiteralPath $manifest)) { throw "Missing $manifest" }
-if ([string]::IsNullOrWhiteSpace($Output)) { $Output = Join-Path $dist "ClearC-$Version-x64.msix" }
+if ([string]::IsNullOrWhiteSpace($Output)) { $Output = Join-Path $dist "CacheSluice-$Version-x64.msix" }
 $winapp = Get-Command winapp -ErrorAction SilentlyContinue
 if (-not $winapp) { throw 'winapp CLI not found. Install with: winget install --id Microsoft.WinAppCli --source winget' }
 $env:WINAPP_CLI_TELEMETRY_OPTOUT = '1'
 
 # Keep the staged executable in sync; exe is git-ignored.
-Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'ClearC.exe') -Force
+Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'CacheSluice.exe') -Force
 
 # Keep the four-part MSIX Identity Version aligned with the requested app version.
 $text = [System.IO.File]::ReadAllText($manifest, [System.Text.Encoding]::UTF8)
@@ -29,7 +29,7 @@ $text = [regex]::Replace($text, '(<Identity\s+[^>]*\bVersion=")[^"]+(")', '${1}'
 [System.IO.File]::WriteAllText($manifest, $text, (New-Object System.Text.UTF8Encoding($false)))
 
 # Refresh assets from the source icon if it exists.
-$icon = Join-Path $project 'assets\clear-c-icon.png'
+$icon = Join-Path $project 'assets\cache-sluice-icon.png'
 if (Test-Path -LiteralPath $icon) {
     & $winapp.Source manifest update-assets $icon --manifest $manifest 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "manifest update-assets failed: $LASTEXITCODE" }

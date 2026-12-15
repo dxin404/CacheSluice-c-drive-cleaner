@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace ClearCGui
+namespace CacheSluiceGui
 {
     internal static class Theme
     {
@@ -163,7 +163,7 @@ namespace ClearCGui
                 if (string.IsNullOrEmpty(b)) continue;
                 try
                 {
-                    string d = Path.Combine(b, "ClearC-Gui-" + Guid.NewGuid().ToString("N"));
+                    string d = Path.Combine(b, "CacheSluice-Gui-" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(Path.Combine(d, "config"));
                     _workDir = d;
                     break;
@@ -172,7 +172,7 @@ namespace ClearCGui
             }
             if (_workDir == null) throw new Exception("no writable work directory" + (last != null ? ": " + last.Message : ""));
             File.WriteAllText(Path.Combine(_workDir, "config", "app-rules.json"), ReadResource("app-rules.json"), new UTF8Encoding(false));
-            _script = ReadResource("ClearCGui.ps1");
+            _script = ReadResource("CacheSluiceGui.ps1");
         }
 
         public static void Cleanup()
@@ -718,7 +718,7 @@ namespace ClearCGui
 
         public MainForm()
         {
-            Text = "ClearC";
+            Text = "CacheSluice";
             ClientSize = new Size(1120, 720);
             MinimumSize = new Size(1000, 700);
             StartPosition = FormStartPosition.CenterScreen;
@@ -801,7 +801,7 @@ namespace ClearCGui
             bar.Dock = DockStyle.Fill;
             bar.BackColor = Theme.Sidebar;
             bar.Margin = new Padding(0);
-            Label title = MakeLabel("ClearC", 10.5f, Theme.Text, true);
+            Label title = MakeLabel("CacheSluice", 10.5f, Theme.Text, true);
             title.Location = new Point(12, 6);
             title.Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
             bar.Controls.Add(title);
@@ -887,7 +887,7 @@ namespace ClearCGui
             logo.Margin = new Padding(2, 0, 0, 10);
             nav.Controls.Add(logo);
 
-            Label title = MakeLabel("ClearC", 15f, Theme.Text, true);
+            Label title = MakeLabel("CacheSluice", 15f, Theme.Text, true);
             title.Margin = new Padding(2, 0, 0, 2);
             nav.Controls.Add(title);
             Label sub = MakeLabel("C 盘缓存清理", 8.5f, Theme.Muted, false);
@@ -1348,7 +1348,7 @@ namespace ClearCGui
                 HideScanProgress();
                 _cleanStatus.Text = "扫描失败";
                 _lowLabel.Text = "扫描失败：" + error;
-                MessageBox.Show(this, "扫描失败：\n" + error, "ClearC", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, "扫描失败：\n" + error, "CacheSluice", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 UpdateButtons();
                 return;
             }
@@ -2091,7 +2091,7 @@ namespace ClearCGui
         {
             List<InfoBlock> blocks = new List<InfoBlock>();
             blocks.Add(new InfoBlock("运行方式",
-                "ClearC " + _version + " · GUI 预览版。\r\n" +
+                "CacheSluice " + _version + " · GUI 预览版。\r\n" +
                 "当前为本地内置规则库；联网更新与签名校验在下一阶段接入。\r\n" +
                 "本地离线运行；不发起网络请求，无遥测。"));
             blocks.Add(new InfoBlock("清理规则",
@@ -2101,7 +2101,7 @@ namespace ClearCGui
                 "2. 缓存识别与清理结果受软件版本、运行状态、权限及系统环境影响。用户应在确认清理范围后自行决定是否执行，并自行承担使用风险。\r\n" +
                 "3. 在适用法律允许的最大范围内，开发者及贡献者不对因使用或无法使用本软件造成的任何直接、间接、偶然、特殊或后果性损失承担责任，包括但不限于数据丢失、业务中断或设备损坏，即使已被告知发生该等损失的可能性。\r\n" +
                 "4. 本软件不构成任何专业、法律或安全建议；用户应遵守其所在地区法律法规及软件许可协议。本声明不排除或限制依法不得排除或限制的责任。"));
-            ShowInfoPage("设置", "ClearC " + _version + " · 本地离线", blocks, _navSettings);
+            ShowInfoPage("设置", "CacheSluice " + _version + " · 本地离线", blocks, _navSettings);
         }
 
         [DllImport("user32.dll")]
@@ -2125,7 +2125,7 @@ namespace ClearCGui
             }
             catch (Exception ex)
             {
-                MessageBox.Show("ClearC 无法初始化：\n" + ex.Message, "ClearC", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("CacheSluice 无法初始化：\n" + ex.Message, "CacheSluice", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
             try

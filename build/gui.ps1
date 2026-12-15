@@ -1,20 +1,20 @@
-﻿# ClearC GUI PowerShell dispatcher (combined into ClearCGui.ps1 by build-gui.ps1).
+﻿# CacheSluice GUI PowerShell dispatcher (combined into CacheSluiceGui.ps1 by build-gui.ps1).
 # The C# WinForms host passes -ScriptRoot (temp work dir with config/app-rules.json),
 # -Action scan|delete, and -SelectionFile for delete. Output is one JSON line.
 
-function Invoke-ClearCGuiAction {
+function Invoke-CacheSluiceGuiAction {
     param([string]$ScriptRoot, [string]$Action = 'scan', [string]$SelectionFile = '')
     $ruleFile = Join-Path $ScriptRoot 'config\app-rules.json'
     if ($Action -eq 'scan') {
-        $scan = Get-ClearCCacheScan -RuleFile $ruleFile
+        $scan = Get-CacheSluiceCacheScan -RuleFile $ruleFile
         return ($scan | ConvertTo-Json -Depth 10 -Compress)
     }
     if ($Action -eq 'delete') {
-        $res = Invoke-ClearCCacheDelete -RuleFile $ruleFile -SelectionFile $SelectionFile -Apply
+        $res = Invoke-CacheSluiceCacheDelete -RuleFile $ruleFile -SelectionFile $SelectionFile -Apply
         return ($res | ConvertTo-Json -Depth 10 -Compress)
     }
     if ($Action -eq 'rules') {
-        $db = Get-ClearCAppRuleDb -RuleFile $ruleFile
+        $db = Get-CacheSluiceAppRuleDb -RuleFile $ruleFile
         $rules = @()
         foreach ($app in @($db.Apps)) {
             foreach ($r in @($app.cacheRules)) {
@@ -48,7 +48,7 @@ function Invoke-ClearCGuiAction {
 }
 
 try {
-    $out = Invoke-ClearCGuiAction -ScriptRoot $ScriptRoot -Action $Action -SelectionFile $SelectionFile
+    $out = Invoke-CacheSluiceGuiAction -ScriptRoot $ScriptRoot -Action $Action -SelectionFile $SelectionFile
     Write-Output $out
 } catch {
     Write-Output ([pscustomobject]@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress)

@@ -1,4 +1,4 @@
-# Building ClearC
+# Building CacheSluice
 
 ## Requirements
 
@@ -14,14 +14,14 @@ No Python, Node, package manager, network access, or downloaded binaries are req
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.0.0
 ```
 
-Output: `dist\ClearC.exe` (single file, ~150 KB) with:
+Output: `dist\CacheSluice.exe` (single file, ~150 KB) with:
 
 - a C# host (`build/Host.cs`) compiled with `csc.exe`;
-- the PowerShell engine (`lib/*.ps1` + `build/menu.ps1`) embedded as `ClearCMenu.ps1`;
+- the PowerShell engine (`lib/*.ps1` + `build/menu.ps1`) embedded as `CacheSluiceMenu.ps1`;
 - `config/rules.json` and `config/guidance.json` embedded;
-- PE metadata: `ProductName = ClearC`, `ProductVersion = <version>`, `CompanyName = ClearC Contributors`.
+- PE metadata: `ProductName = CacheSluice`, `ProductVersion = <version>`, `CompanyName = CacheSluice Contributors`.
 
-`build.ps1` generates `build/AssemblyInfo.generated.cs` and `build/ClearCMenu.ps1`; both are git-ignored. The build fails if the PE metadata does not match the requested version.
+`build.ps1` generates `build/AssemblyInfo.generated.cs` and `build/CacheSluiceMenu.ps1`; both are git-ignored. The build fails if the PE metadata does not match the requested version.
 
 At runtime the host extracts the embedded files to a temporary working directory, runs the menu in an in-process PowerShell runspace, and deletes the temporary directory on exit. It launches no external PowerShell process.
 

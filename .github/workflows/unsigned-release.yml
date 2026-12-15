@@ -54,18 +54,18 @@ jobs:
           Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue
           & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version $env:VERSION
           if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
-          if (-not (Test-Path -LiteralPath 'dist\ClearC.exe')) { throw 'build did not produce dist\ClearC.exe' }
-          $info = (Get-Item -LiteralPath 'dist\ClearC.exe').VersionInfo
-          if ($info.ProductName -ne 'ClearC') { throw "unexpected ProductName: $($info.ProductName)" }
+          if (-not (Test-Path -LiteralPath 'dist\CacheSluice.exe')) { throw 'build did not produce dist\CacheSluice.exe' }
+          $info = (Get-Item -LiteralPath 'dist\CacheSluice.exe').VersionInfo
+          if ($info.ProductName -ne 'CacheSluice') { throw "unexpected ProductName: $($info.ProductName)" }
           if ($info.ProductVersion -ne $env:VERSION) { throw "unexpected ProductVersion: $($info.ProductVersion)" }
 
       - name: Stage unsigned asset and hashes
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = "ClearC-v$($env:VERSION)-win-x64-unsigned.exe"
+          $asset = "CacheSluice-v$($env:VERSION)-win-x64-unsigned.exe"
           New-Item -ItemType Directory -Force -Path dist/release | Out-Null
-          Copy-Item -LiteralPath 'dist\ClearC.exe' -Destination (Join-Path 'dist/release' $asset)
+          Copy-Item -LiteralPath 'dist\CacheSluice.exe' -Destination (Join-Path 'dist/release' $asset)
           $hash = (Get-FileHash -LiteralPath (Join-Path 'dist/release' $asset) -Algorithm SHA256).Hash.ToLower()
           "$hash  $asset" | Set-Content -LiteralPath 'dist/release/SHA256SUMS.txt' -Encoding ascii
           "UNSIGNED_SHA256=$hash" | Write-Output
@@ -76,9 +76,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = "ClearC-v$($env:VERSION)-win-x64-unsigned.exe"
+          $asset = "CacheSluice-v$($env:VERSION)-win-x64-unsigned.exe"
           $notes = @"
-          ClearC v$($env:VERSION) — UNSIGNED evaluation build
+          CacheSluice v$($env:VERSION) — UNSIGNED evaluation build
 
           This release is UNSIGNED. It is published to satisfy the SignPath Foundation
           "released" requirement and to gather real-world feedback while the code-signing
@@ -100,7 +100,7 @@ jobs:
             "dist/release/$asset",
             'dist/release/SHA256SUMS.txt',
             '--target', $env:GITHUB_SHA,
-            '--title', "ClearC v$($env:VERSION) (unsigned)",
+            '--title', "CacheSluice v$($env:VERSION) (unsigned)",
             '--notes-file', 'release-notes.md',
             '--prerelease'
           )

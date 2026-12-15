@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  ClearC - safe, auditable C: drive cache cleaner with zero external subprocesses.
+  CacheSluice - safe, auditable C: drive cache cleaner with zero external subprocesses.
 
 .DESCRIPTION
   Default is a read-only scan. Deletion requires -Apply and an explicit confirmation.
@@ -16,24 +16,24 @@
                 -Yes they are skipped unless explicitly selected with -Include.
 
 .EXAMPLE
-  .\ClearC.ps1
+  .\CacheSluice.ps1
   Read-only scan of the standard profile.
 
 .EXAMPLE
-  .\ClearC.ps1 -Profile deep
+  .\CacheSluice.ps1 -Profile deep
   Read-only scan including deep optional items.
 
 .EXAMPLE
-  .\ClearC.ps1 -Apply
+  .\CacheSluice.ps1 -Apply
   Scan, show a single confirmation preview, then delete standard items.
 
 .EXAMPLE
-  .\ClearC.ps1 -Apply -Yes
+  .\CacheSluice.ps1 -Apply -Yes
   Unattended standard cleanup (for a planned task). Sensitive D rules are skipped
   unless listed in -Include.
 
 .EXAMPLE
-  .\ClearC.ps1 -Audit
+  .\CacheSluice.ps1 -Audit
   Read-only large-directory audit; never deletes anything.
 #>
 [CmdletBinding()]
@@ -75,7 +75,7 @@ try {
     . (Join-Path $scriptRoot 'lib\PathGuard.ps1')
     . (Join-Path $scriptRoot 'lib\Handlers.ps1')
     . (Join-Path $scriptRoot 'lib\Engine.ps1')
-    $raw = @(Invoke-ClearCMain `
+    $raw = @(Invoke-CacheSluiceMain `
         -ScriptRoot $scriptRoot `
         -Profile $Profile `
         -Apply:$Apply `
@@ -109,7 +109,7 @@ try {
     $code = 2
 }
 
-if ($env:CLEARC_TEST_HARNESS -eq '1') {
+if ($env:CACHESLUICE_TEST_HARNESS -eq '1') {
     $global:LASTEXITCODE = $code
     return
 }

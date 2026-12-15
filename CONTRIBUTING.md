@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve ClearC.
+Thanks for helping improve CacheSluice.
 
 ## Ground rules
 

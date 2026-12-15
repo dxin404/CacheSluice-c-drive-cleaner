@@ -6,7 +6,7 @@ using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using Microsoft.PowerShell;
 
-class ClearCHost {
+class CacheSluiceHost {
     static string LoadResource(string name) {
         Assembly asm = Assembly.GetExecutingAssembly();
         using (Stream s = asm.GetManifestResourceStream(name)) {
@@ -29,7 +29,7 @@ class ClearCHost {
         foreach (string b in bases) {
             if (string.IsNullOrEmpty(b)) { continue; }
             try {
-                string d = Path.Combine(b, "ClearC-" + Guid.NewGuid().ToString("N"));
+                string d = Path.Combine(b, "CacheSluice-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(d);
                 return d;
             } catch { }
@@ -47,13 +47,13 @@ class ClearCHost {
             } catch { }
             temp = CreateWorkDir();
             try { Console.OutputEncoding = new UTF8Encoding(false); } catch { }
-            try { Console.Title = "ClearC - C盘缓存清理"; } catch { }
+            try { Console.Title = "CacheSluice - C盘缓存清理"; } catch { }
             try { Console.CursorVisible = false; cursorHidden = true; } catch { }
 
             Directory.CreateDirectory(Path.Combine(temp, "config"));
             File.WriteAllText(Path.Combine(temp, "config", "rules.json"), LoadResource("rules.json"), new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(temp, "config", "guidance.json"), LoadResource("guidance.json"), new UTF8Encoding(false));
-            string script = LoadResource("ClearCMenu.ps1");
+            string script = LoadResource("CacheSluiceMenu.ps1");
 
             try { if (!Console.IsOutputRedirected) { Console.Clear(); } } catch { }
 
@@ -72,7 +72,7 @@ class ClearCHost {
                     }
                     if (ps.HadErrors) {
                         foreach (var e in ps.Streams.Error) {
-                            Console.Error.WriteLine("ClearC error: " + e.ToString());
+                            Console.Error.WriteLine("CacheSluice error: " + e.ToString());
                         }
                         return 2;
                     }
@@ -80,7 +80,7 @@ class ClearCHost {
             }
             return 0;
         } catch (Exception ex) {
-            try { Console.Error.WriteLine("ClearC 无法启动: " + ex.Message); } catch { }
+            try { Console.Error.WriteLine("CacheSluice 无法启动: " + ex.Message); } catch { }
             return 2;
         } finally {
             if (cursorHidden) { try { Console.CursorVisible = true; } catch { } }
