@@ -1,0 +1,74 @@
+name: msix
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'msix/**'
+      - 'assets/**'
+      - 'build/msix.ps1'
+      - 'build/build.ps1'
+      - 'build/Host.cs'
+      - 'lib/**'
+      - 'config/**'
+      - 'ClearC.ps1'
+      - '.github/workflows/msix.yml'
+  pull_request:
+    paths:
+      - 'msix/**'
+      - 'assets/**'
+      - 'build/msix.ps1'
+      - 'build/build.ps1'
+      - 'build/Host.cs'
+      - 'lib/**'
+      - 'config/**'
+      - 'ClearC.ps1'
+      - '.github/workflows/msix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    runs-on: windows-2025
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up WinApp CLI
+        uses: microsoft/setup-WinAppCli@v0.3.0
+
+      - name: Run synthetic tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
+
+      - name: Build executable
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.0.0
+          if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+
+      - name: Build unsigned MSIX for Store submission
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.0.0
+          if ($LASTEXITCODE -ne 0) { throw "msix build failed: $LASTEXITCODE" }
+          $msix = 'dist\ClearC-1.0.0-x64.msix'
+          if (-not (Test-Path -LiteralPath $msix)) { throw "missing $msix" }
+          $hash = (Get-FileHash -LiteralPath $msix -Algorithm SHA256).Hash.ToLower()
+          "$hash  ClearC-1.0.0-x64.msix" | Tee-Object -FilePath 'dist\ClearC-1.0.0-x64.msix.sha256'
+          (Get-Item -LiteralPath $msix).VersionInfo | Select-Object ProductName,ProductVersion | Format-List
+
+      - name: Upload MSIX artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ClearC-msix-unsigned
+          path: dist/ClearC-1.0.0-x64.msix
+          if-no-files-found: error
+          retention-days: 14

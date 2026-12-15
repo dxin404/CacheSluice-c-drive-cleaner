@@ -7,7 +7,10 @@ build/cmd-stage/
 build/standalone-test/
 *.exe
 !run.cmd
-
+*.msix
+*.pfx
+msix/ClearC.exe
+msix/AppxManifest.xml
 # Local test/report artifacts (never commit real scan data)
 reports/
 logs/
@@ -19,7 +22,6 @@ ClearC-*/
 test-output.txt
 tmp/
 TestResults/
-
 # Editor / OS
 .vs/
 .vscode/
