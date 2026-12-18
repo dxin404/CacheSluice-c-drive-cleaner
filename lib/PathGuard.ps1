@@ -1,4 +1,4 @@
-# CacheSluice - path, permission, process, reparse and update guards.
+﻿# CacheSluice - path, permission, process, reparse and update guards.
 # Pure in-process PowerShell/.NET. No external executables are started from this file.
 
 Set-StrictMode -Version 2.0

@@ -1,4 +1,4 @@
-# Build CacheSluice.exe (single file, .NET Framework 4.x + in-process Windows PowerShell runspace).
+﻿# Build CacheSluice.exe (single file, .NET Framework 4.x + in-process Windows PowerShell runspace).
 # Only build tools are used at build time; the produced exe launches no external programs.
 param(
     [string]$Output = '',

@@ -1,4 +1,4 @@
-Add-Type -AssemblyName System.Drawing
+﻿Add-Type -AssemblyName System.Drawing
 $src = Join-Path $PSScriptRoot '..\assets\cache-sluice-icon.png'
 $dst = Join-Path $PSScriptRoot '..\assets\cache-sluice-logo-300.png'
 $img = [System.Drawing.Image]::FromFile((Resolve-Path $src))

@@ -1,4 +1,4 @@
-# CacheSluice - software/cache discovery.
+﻿# CacheSluice - software/cache discovery.
 # Pure in-process PowerShell/.NET; no external processes.
 # HARD RULE: never scan a whole drive and never follow reparse points.
 # Candidates are generated from explicit rules and bounded wildcard segments only.
