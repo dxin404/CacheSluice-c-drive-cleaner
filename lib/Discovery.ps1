@@ -836,7 +836,7 @@ function Invoke-CacheSluiceCacheDelete {
         }
         $stats = New-CacheSluiceStats
         try {
-            Invoke-CacheSluiceDirContents -Dir ([string]$cand.Path) -Root ([string]$cand.Root) -Apply $true -Cutoff (Get-Date) -MinAge 0 -ExcludeNames ([string[]]@($cand.Never)) -Stats $stats -RuleId ([string]$cand.RuleId)
+            Invoke-CacheSluiceDirContents -Dir ([string]$cand.Path) -Root ([string]$cand.Path) -Apply $true -Cutoff (Get-Date) -MinAge 0 -ExcludeNames ([string[]]@($cand.Never)) -Stats $stats -RuleId ([string]$cand.RuleId)
         } catch {
             $stats['Errors'] = [int64]$stats['Errors'] + 1
             Add-CacheSluiceNote -Stats $stats -Message ('删除失败: ' + [string]$cand.Path + ' (' + $_.Exception.Message + ')')
