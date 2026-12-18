@@ -1085,9 +1085,6 @@ namespace CacheSluiceGui
             Label title = MakeLabel("软件缓存", 15f, Theme.Text, true);
             title.Location = new Point(2, 0);
             _header.Controls.Add(title);
-            Label sub = MakeLabel("按软件分组 · 仅显示高/中置信度 · 不扫全盘", 8.2f, Theme.Muted, false);
-            sub.Location = new Point(3, 32);
-            _header.Controls.Add(sub);
             _headerCount = MakeLabel("", 9f, Theme.Text, false);
             _headerCount.AutoSize = false;
             _headerCount.Size = new Size(140, 24);
@@ -1509,9 +1506,9 @@ namespace CacheSluiceGui
 
                 Label sizeLabel = MakeLabel(Fmt.Bytes(item.sizeBytes), 9f, Theme.Text, false);
                 sizeLabel.AutoSize = false;
-                sizeLabel.Size = new Size(100, 20);
+                sizeLabel.Size = new Size(96, 20);
                 sizeLabel.TextAlign = ContentAlignment.MiddleRight;
-                sizeLabel.Location = new Point(526, 5);
+                sizeLabel.Location = new Point(512, 5);
                 sizeLabel.BackColor = Theme.Card;
                 row.Controls.Add(sizeLabel);
 
@@ -1752,7 +1749,7 @@ namespace CacheSluiceGui
                     {
                         r.Row.Width = w - 16;
                         r.PathLabel.Width = Math.Max(70, r.Row.Width - 36 - 184);
-                        r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 160), 5);
+                        r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 176), 5);
                         if (r.NameLabel != null) { r.NameLabel.AutoSize = false; r.NameLabel.AutoEllipsis = true; r.NameLabel.Width = Math.Max(80, r.SizeLabel.Left - 36 - 8); }
                         r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 68), 11);
                     }
