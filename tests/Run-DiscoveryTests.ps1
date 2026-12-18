@@ -221,6 +221,29 @@ try {
     $neverStats = New-CacheSluiceStats
     Invoke-CacheSluiceDirContents -Dir $neverRoot -Root $neverRoot -Apply $true -Cutoff (Get-Date).AddDays(1) -MinAge 0 -ExcludeNames @('User\settings.json') -Stats $neverStats -RuleId 'test-never'
     Check ((Test-Path -LiteralPath (Join-Path $neverUser 'settings.json')) -and (-not (Test-Path -LiteralPath (Join-Path $neverUser 'drop.bin')))) 'Relative-path never file is preserved during cleanup'
+    # 10e-2. GUI/app-rule deletion also preserves relative never files inside cache candidates
+    $neverAppRoot = Join-Path $env:LOCALAPPDATA 'NeverRelativeApp\Cache'
+    $neverAppUser = Join-Path $neverAppRoot 'User'
+    Write-File (Join-Path $neverAppUser 'settings.json') 'keep'
+    Write-File (Join-Path $neverAppUser 'drop.bin') 'drop'
+    $neverDb = @{
+        schemaVersion = 2; dbVersion = 'test-never'; publishedAt = '2026-12-18'; minEngineVersion = '1.2.0';
+        apps = @(@{
+            id = 'never-app'; name = 'Never App'; processNames = @();
+            match = @{ exeNames = @(); signers = @(); registryNames = @('^Never App$'); registryPublishers = @(); appxPrefixes = @() };
+            weak = @{ nameKeywords = @(); exeNames = @() };
+            cacheRules = @(@{ id = 'cache'; label = 'Cache'; root = '%LOCALAPPDATA%'; path = 'NeverRelativeApp\Cache'; markers = @(); never = @('User\settings.json'); ceiling = 'high'; reviewedAt = '2026-12-18'; expiresAt = '2027-06-30' })
+        })
+    }
+    $neverRuleFile = Join-Path $fixture 'never-app-rules.json'
+    Write-File $neverRuleFile ($neverDb | ConvertTo-Json -Depth 12)
+    $neverInv = @((New-FakeApp -Name 'Never App' -Publisher ''))
+    $neverScan = Get-CacheSluiceCacheScan -RuleFile $neverRuleFile -Inventory $neverInv -Now $now
+    $neverCand = @($neverScan.Items | Where-Object { $_.AppId -eq 'never-app' })[0]
+    $neverSel = Join-Path $fixture 'never-sel.json'
+    Write-File $neverSel (@{ keys = @($neverCand.Key) } | ConvertTo-Json -Depth 5)
+    $neverDel = Invoke-CacheSluiceCacheDelete -RuleFile $neverRuleFile -SelectionFile $neverSel -Apply -Inventory $neverInv -Now $now
+    Check ($neverDel.DeletedFiles -ge 1 -and (Test-Path -LiteralPath (Join-Path $neverAppUser 'settings.json')) -and (-not (Test-Path -LiteralPath (Join-Path $neverAppUser 'drop.bin')))) 'App-rule cleanup preserves relative-path never file'
     # 10f. lightweight offline classifier is advisory and honors protection/never signals
     $modelFile = Join-Path $scriptRoot 'config\cache-classifier.json'
     $advCache = Get-CacheSluiceClassifierAdvice -Path (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data\Default\Cache') -Label '应用缓存 (Cache)' -AppName 'Google Chrome' -Tier 'high' -Never @('Cookies','Login Data') -ModelFile $modelFile
