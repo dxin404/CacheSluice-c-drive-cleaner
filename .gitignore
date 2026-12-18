@@ -7,6 +7,7 @@ build/CacheSluicePayload.zip
 build/cmd-stage/
 build/standalone-test/
 *.exe
+!CacheSluice.Gui.exe
 !run.cmd
 *.msix
 *.pfx

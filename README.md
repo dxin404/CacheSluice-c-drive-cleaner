@@ -8,7 +8,7 @@
 
 ## Quick start: how do I free up C drive space with CacheSluice?
 
-1. Download `CacheSluice.Gui.exe` from the [v1.2.0 pre-release](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.2.0) and verify the SHA-256 from [Releases](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases).
+1. Get `CacheSluice.Gui.exe` directly from the repository root (it is committed at the top level) or from the [v1.2.0 pre-release](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.2.0); no unzip or installer step is required.
 2. Double-click `CacheSluice.Gui.exe`. The build is unsigned, so Windows SmartScreen may show “Windows protected your PC” — choose **More info → Run anyway**.
 3. The GUI automatically inventories installed software and scans rule-matched cache candidates (read-only). High-confidence items are selected by default; medium-confidence items are optional and unchecked; low-confidence items are counted but not shown.
 4. Review the selection and the large “selected / total size” number in the top-right **清理控制** card.
@@ -17,7 +17,7 @@
 
 Requirements: Windows 10/11 x64. The GUI uses the built-in Windows PowerShell 5.1 / .NET Framework 4.x engine in-process; no installer and no network connection are required.
 
-SHA-256 of `CacheSluice.Gui.exe` v1.2.0: `eb0f0db554ed883cc22d860288b91a85cf4c328d209f85ad4761728902fe8411`.
+SHA-256 of the current repo-root `CacheSluice.Gui.exe`: `ef3063dfd08f993f3dda2e2970c9db51fe637e7a78207931f5caf00159e44375`. (The earlier v1.2.0 GitHub pre-release asset was built before later GUI fixes; verify whichever file you download against its corresponding release notes/hash.)
 
 ### Portable console mode (advanced / legacy)
 
@@ -119,7 +119,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
 ```
 
-Builds embed the PowerShell engine/scripts and rule JSON into a single C# host: `dist\CacheSluice.Gui.exe` and `dist\CacheSluice.exe`. No prebuilt binary is committed. CI builds and verifies PE metadata/hash on GitHub-hosted Windows runners; see [docs/BUILDING.md](docs/BUILDING.md), [docs/TESTING.md](docs/TESTING.md) and [.github/workflows/](.github/workflows/).
+Builds embed the PowerShell engine/scripts and rule JSON into a single C# host: `dist\CacheSluice.Gui.exe` and `dist\CacheSluice.exe`. A convenience copy of the GUI executable is committed at the repository root (`CacheSluice.Gui.exe`) so users can download and run it directly; CI also builds and verifies PE metadata/hash on GitHub-hosted Windows runners; see [docs/BUILDING.md](docs/BUILDING.md), [docs/TESTING.md](docs/TESTING.md) and [.github/workflows/](.github/workflows/).
 
 Coverage: **81 executable console rules** (30 Standard, 51 Deep; 11 sensitive/opt-in), **41 guidance-only items**, and the GUI's **35 app families / 106 cache rules** plus bounded generic fallback. Full lists: [docs/RULES.md](docs/RULES.md), [config/app-rules.json](config/app-rules.json).
 
