@@ -311,20 +311,32 @@ namespace CacheSluiceGui
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            float s = Math.Min(Width, Height) / 64f;
             Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (GraphicsPath p = RoundedPanel.RoundRect(r, 22))
-            using (LinearGradientBrush b = new LinearGradientBrush(r, Color.FromArgb(238, 70, 70), Color.FromArgb(115, 35, 44), 45f))
+            using (GraphicsPath p = RoundedPanel.RoundRect(r, 14))
+            using (LinearGradientBrush b = new LinearGradientBrush(r, Color.FromArgb(116, 30, 44), Color.FromArgb(48, 13, 20), 135f))
             {
                 e.Graphics.FillPath(b, p);
-                using (Pen pen = new Pen(Color.FromArgb(120, 255, 255, 255), 1.5f)) e.Graphics.DrawPath(pen, p);
+                using (Pen pen = new Pen(Color.FromArgb(120, 255, 230, 225), 1.2f)) e.Graphics.DrawPath(pen, p);
             }
-            using (Font f = new Font("Segoe UI", 42f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (SolidBrush br = new SolidBrush(Color.White))
+            Color cream = Color.FromArgb(247, 238, 234);
+            using (Pen handle = new Pen(cream, 3.4f * s))
+            {
+                handle.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                handle.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                e.Graphics.DrawArc(handle, 24.2f * s, 8.2f * s, 15.6f * s, 11.2f * s, 188, 164);
+            }
+            using (GraphicsPath lid = RoundedPanel.RoundRect(new Rectangle((int)(10.5f * s), (int)(16.2f * s), (int)(43f * s), (int)(7.4f * s)), (int)(3.6f * s)))
+            using (SolidBrush br = new SolidBrush(cream)) e.Graphics.FillPath(br, lid);
+            using (GraphicsPath body = RoundedPanel.RoundRect(new Rectangle((int)(15.5f * s), (int)(24.5f * s), (int)(33f * s), (int)(29f * s)), (int)(4.2f * s)))
+            using (SolidBrush br = new SolidBrush(cream)) e.Graphics.FillPath(br, body);
+            using (Font f = new Font("Segoe UI", 21f * s, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (SolidBrush br = new SolidBrush(Color.FromArgb(74, 17, 27)))
             using (StringFormat sf = new StringFormat())
             {
                 sf.Alignment = StringAlignment.Center;
                 sf.LineAlignment = StringAlignment.Center;
-                e.Graphics.DrawString("C", f, br, new RectangleF(0, -3, Width, Height), sf);
+                e.Graphics.DrawString("C", f, br, new RectangleF(15.5f * s, 25f * s, 33f * s, 29f * s), sf);
             }
         }
     }
@@ -719,6 +731,7 @@ namespace CacheSluiceGui
         public MainForm()
         {
             Text = "CacheSluice";
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             ClientSize = new Size(1120, 720);
             MinimumSize = new Size(1000, 700);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1060,7 +1073,7 @@ namespace CacheSluiceGui
             mid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             mid.RowStyles.Add(new RowStyle(SizeType.Absolute, 64f));
             mid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-            mid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
+            mid.RowStyles.Add(new RowStyle(SizeType.Absolute, 52f));
             mid.BackColor = Theme.Bg;
             mid.Margin = new Padding(0, 0, 8, 0);
             mid.Padding = new Padding(0);
@@ -1171,7 +1184,7 @@ namespace CacheSluiceGui
 
             mid.Controls.Add(_listHost, 0, 1);
 
-            _lowLabel = MakeLabel("尚未扫描。", 8.5f, Theme.Muted, false);
+            _lowLabel = MakeLabel("绿=高置信度（可放心清理）  黄=中置信度（需确认）", 8.2f, Theme.Muted, false);
             _lowLabel.Dock = DockStyle.Fill;
             _lowLabel.AutoSize = false;
             _lowLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -1223,10 +1236,10 @@ namespace CacheSluiceGui
             _selectedSub.BackColor = Theme.Card;
             _selectedSub.TextAlign = ContentAlignment.MiddleLeft;
             controlCard.Controls.Add(_selectedSub);
-            _selectedBig = MakeLabel("0 B", 21f, Theme.Text, true);
+            _selectedBig = MakeLabel("0 B", 18f, Theme.Text, true);
             _selectedBig.AutoSize = false;
-            _selectedBig.Size = new Size(256, 40);
-            _selectedBig.Location = new Point(14, 108);
+            _selectedBig.Size = new Size(256, 46);
+            _selectedBig.Location = new Point(14, 104);
             _selectedBig.BackColor = Theme.Card;
             _selectedBig.TextAlign = ContentAlignment.MiddleLeft;
             controlCard.Controls.Add(_selectedBig);
@@ -1301,7 +1314,7 @@ namespace CacheSluiceGui
             _statValues["db"].Text = (res.db != null ? res.db.version : "—");
             _scanStatus.Text = "上次扫描：" + (res.scannedAt ?? "—") + " · " + (res.stats.durationMs) + " ms";
             _headerCount.Text = res.stats.highCount + " 高 / " + res.stats.mediumCount + " 中";
-            _lowLabel.Text = "已忽略 " + res.stats.ignoredLowApps + " 个低置信度应用" +
+            _lowLabel.Text = "绿=高置信度（可放心清理）  黄=中置信度（需确认）\n已忽略 " + res.stats.ignoredLowApps + " 个低置信度应用" +
                 (res.stats.genericCount > 0 ? " · 通用匹配 " + res.stats.genericCount + " 项（中置信度）" : "") +
                 (res.stats.truncated ? " · 已截断" : "");
             _scanStatus.Text = "上次扫描：" + (res.scannedAt ?? "—") + "\n耗时 " + res.stats.durationMs + " ms" +
@@ -1318,7 +1331,7 @@ namespace CacheSluiceGui
             _cleanButton.Enabled = false;
             _selectHigh.Enabled = false;
             _cleanStatus.Text = "正在读取软件清单与规则候选…";
-            _lowLabel.Text = "正在扫描（只读，不会删除任何文件）…";
+            _lowLabel.Text = "绿=高置信度（可放心清理）  黄=中置信度（需确认）\n正在扫描（只读，不会删除任何文件）…";
             _headerCount.Text = "";
             _syncing = true;
             _selectHigh.Checked = false;
@@ -1441,9 +1454,9 @@ namespace CacheSluiceGui
             name.BackColor = Theme.Card;
             g.Card.Controls.Add(name);
 
-            g.TotalLabel = MakeLabel("", 8.5f, Theme.Muted, false);
+            g.TotalLabel = MakeLabel("", 8.5f, Theme.Text, true);
             g.TotalLabel.AutoSize = false;
-            g.TotalLabel.Size = new Size(180, 24);
+            g.TotalLabel.Size = new Size(190, 24);
             g.TotalLabel.TextAlign = ContentAlignment.MiddleRight;
             g.TotalLabel.Location = new Point(400, 9);
             g.TotalLabel.BackColor = Theme.Card;
@@ -1496,17 +1509,17 @@ namespace CacheSluiceGui
 
                 Label sizeLabel = MakeLabel(Fmt.Bytes(item.sizeBytes), 9f, Theme.Text, false);
                 sizeLabel.AutoSize = false;
-                sizeLabel.Size = new Size(86, 20);
+                sizeLabel.Size = new Size(100, 20);
                 sizeLabel.TextAlign = ContentAlignment.MiddleRight;
-                sizeLabel.Location = new Point(580, 5);
+                sizeLabel.Location = new Point(526, 5);
                 sizeLabel.BackColor = Theme.Card;
                 row.Controls.Add(sizeLabel);
 
-                Label tierLabel = MakeLabel(item.tier == "high" ? "高" : "中", 8f, Theme.Bg, true);
+                Label tierLabel = MakeLabel(item.tier == "high" ? "高置信" : "中置信", 7.8f, Theme.Bg, true);
                 tierLabel.AutoSize = false;
-                tierLabel.Size = new Size(42, 20);
+                tierLabel.Size = new Size(52, 20);
                 tierLabel.TextAlign = ContentAlignment.MiddleCenter;
-                tierLabel.Location = new Point(672, 11);
+                tierLabel.Location = new Point(616, 11);
                 tierLabel.BackColor = item.tier == "high" ? Theme.Green : Theme.Amber;
                 row.Controls.Add(tierLabel);
 
@@ -1739,9 +1752,9 @@ namespace CacheSluiceGui
                     {
                         r.Row.Width = w - 16;
                         r.PathLabel.Width = Math.Max(70, r.Row.Width - 36 - 184);
-                        r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 146), 5);
+                        r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 160), 5);
                         if (r.NameLabel != null) { r.NameLabel.AutoSize = false; r.NameLabel.AutoEllipsis = true; r.NameLabel.Width = Math.Max(80, r.SizeLabel.Left - 36 - 8); }
-                        r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 58), 11);
+                        r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 68), 11);
                     }
                 }
                 LayoutGroupPositions();
@@ -1824,33 +1837,6 @@ namespace CacheSluiceGui
                     if (hit != 0) m.Result = (IntPtr)hit;
                 }
                 return;
-            }
-            const int WM_SIZING = 0x0214;
-            const int WM_EXITSIZEMOVE = 0x0232;
-            if (m.Msg == WM_SIZING)
-            {
-                if (!_resizing)
-                {
-                    _resizing = true;
-                    if (_listPanel != null) _listPanel.Visible = false;
-                    if (_listScroll != null) _listScroll.Visible = false;
-                    if (_resizeHint != null && !(_infoPage != null && _infoPage.Visible))
-                    {
-                        _resizeHint.Visible = true;
-                        _resizeHint.BringToFront();
-                    }
-                }
-            }
-            else if (m.Msg == WM_EXITSIZEMOVE && _resizing)
-            {
-                _resizing = false;
-                if (_resizeHint != null) _resizeHint.Visible = false;
-                if (_listPanel != null) _listPanel.Visible = true;
-                RelayoutGroups();
-                PositionListScroll();
-                UpdateScrollBar();
-                if (_infoPage != null && _infoPage.Visible) RelayoutInfoPage();
-                if (_scanOverlay != null && _scanOverlay.Visible) _scanOverlay.BringToFront();
             }
             base.WndProc(ref m);
         }
