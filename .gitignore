@@ -31,3 +31,6 @@ TestResults/
 *.suo
 Thumbs.db
 .DS_Store
+
+# GUI runtime work directories
+*-Gui-*/
