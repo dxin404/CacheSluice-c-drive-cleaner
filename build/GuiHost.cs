@@ -983,10 +983,13 @@ namespace CacheSluiceGui
             _infoPage.Margin = new Padding(0);
             _infoPage.Visible = false;
             _infoTitle = MakeLabel("", 15f, Theme.Text, true);
+            _infoTitle.AutoSize = false;
+            _infoTitle.Size = new Size(600, 36);
+            _infoTitle.TextAlign = ContentAlignment.MiddleLeft;
             _infoTitle.Location = new Point(2, 0);
             _infoPage.Controls.Add(_infoTitle);
             _infoSub = MakeLabel("", 8.2f, Theme.Muted, false);
-            _infoSub.Location = new Point(3, 32);
+            _infoSub.Location = new Point(3, 40);
             _infoPage.Controls.Add(_infoSub);
             _infoBody = new Panel();
             _infoBody.BackColor = Theme.Bg;
@@ -1011,7 +1014,7 @@ namespace CacheSluiceGui
         private void RelayoutInfoPage()
         {
             if (_infoPage == null || _infoBody == null || _resizing) return;
-            _infoBody.Bounds = new Rectangle(0, 66, Math.Max(10, _infoPage.ClientSize.Width), Math.Max(10, _infoPage.ClientSize.Height - 66));
+            _infoBody.Bounds = new Rectangle(0, 72, Math.Max(10, _infoPage.ClientSize.Width), Math.Max(10, _infoPage.ClientSize.Height - 72));
             RenderInfo();
         }
 
