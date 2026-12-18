@@ -15,6 +15,7 @@ if (-not [string]::IsNullOrWhiteSpace($distDir)) { [void][System.IO.Directory]::
 $parts = @()
 $parts += 'param([string]$ScriptRoot)'
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\PathGuard.ps1'), [System.Text.Encoding]::UTF8)
+$parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Classifier.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Handlers.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Engine.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $build 'menu.ps1'), [System.Text.Encoding]::UTF8)

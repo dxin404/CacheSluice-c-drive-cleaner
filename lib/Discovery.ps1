@@ -7,7 +7,7 @@ Set-StrictMode -Version 2.0
 
 $script:CacheSluiceAppRuleCache = @{}
 $script:CacheSluiceSignerCache = @{}
-$script:CacheSluiceAppRuleAllowedRoots = @('%LOCALAPPDATA%', '%APPDATA%', '%PROGRAMDATA%')
+$script:CacheSluiceAppRuleAllowedRoots = @('%LOCALAPPDATA%', '%APPDATA%', '%PROGRAMDATA%', '%FIXEDDRIVES%', '%STEAMLIBRARIES%')
 
 function Test-CacheSluiceAppRuleRegex {
     param([string]$Text, [string]$Pattern)
@@ -43,7 +43,8 @@ function Get-CacheSluiceAppRuleDb {
     if (-not [System.IO.File]::Exists($full)) { throw "App rule database not found: $full" }
     $raw = [System.IO.File]::ReadAllText($full, [System.Text.Encoding]::UTF8)
     $db = $raw | ConvertFrom-Json
-    if ([int]$db.schemaVersion -ne 1) { throw 'Unsupported app rule database schemaVersion' }
+    $schemaVersion = [int]$db.schemaVersion
+    if ($schemaVersion -notin @(1, 2)) { throw 'Unsupported app rule database schemaVersion' }
     $apps = @($db.apps)
     if ($apps.Count -eq 0) { throw 'App rule database has no apps' }
     $seen = @{}
@@ -67,17 +68,25 @@ function Get-CacheSluiceAppRuleDb {
             if ($rel.StartsWith('*') -or $rel.EndsWith('*')) { throw "Cache rule '$($r.id)' wildcard must not cover a whole path" }
             $ceiling = ([string]$r.ceiling).ToLowerInvariant()
             if ($ceiling -notin @('high', 'medium')) { throw "Cache rule '$($r.id)' ceiling must be high or medium" }
+            $reviewed = [datetime]::MinValue; $expires = [datetime]::MinValue
             foreach ($exp in @('reviewedAt', 'expiresAt')) {
                 if ([string]::IsNullOrWhiteSpace([string]$r.$exp)) { throw "Cache rule '$($r.id)' is missing $exp" }
-                try { [void][datetime]::ParseExact([string]$r.$exp, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) } catch { throw "Cache rule '$($r.id)' has invalid $exp" }
+                try { $dt = [datetime]::ParseExact([string]$r.$exp, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) } catch { throw "Cache rule '$($r.id)' has invalid $exp" }
+                if ($exp -eq 'reviewedAt') { $reviewed = $dt } else { $expires = $dt }
             }
+            if ($expires -lt $reviewed) { throw "Cache rule '$($r.id)' expiresAt is before reviewedAt" }
             foreach ($marker in @($r.markers)) {
                 if ([string]::IsNullOrWhiteSpace([string]$marker) -or ([string]$marker).Contains('..') -or ([string]$marker).Contains('\\')) { throw "Cache rule '$($r.id)' has invalid marker" }
+            }
+            foreach ($nv in @($r.never)) {
+                $ns = [string]$nv
+                if ([string]::IsNullOrWhiteSpace($ns)) { continue }
+                if ($ns.Contains('..') -or $ns.Contains(':') -or $ns.StartsWith('\') -or $ns.StartsWith('/')) { throw "Cache rule '$($r.id)' has invalid never entry: $ns" }
             }
         }
     }
     $result = [pscustomobject]@{
-        SchemaVersion = 1
+        SchemaVersion = $schemaVersion
         DbVersion = [string]$db.dbVersion
         PublishedAt = [string]$db.publishedAt
         MinEngineVersion = [string]$db.minEngineVersion
@@ -530,6 +539,7 @@ function Get-CacheSluiceGenericCacheCandidates {
                     Key = Get-CacheSluiceCandidateKey -AppId $appId -RuleId 'generic' -Path $full
                     AppId = $appId
                     AppName = $parentName + '（通用匹配）'
+                    Category = 'generic'
                     RuleId = 'generic'
                     Label = '通用缓存目录 (' + $name + ')'
                     Path = $full
@@ -553,6 +563,48 @@ function Get-CacheSluiceGenericCacheCandidates {
     }
     return $out.ToArray()
 }
+function Get-CacheSluiceSteamLibraryRoots {
+    $override = $env:CACHESLUICE_TEST_STEAM_LIBRARIES
+    if (-not [string]::IsNullOrWhiteSpace($override)) {
+        $roots = @()
+        foreach ($raw in ($override -split ';')) {
+            if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+            try { $p = ConvertTo-CacheSluiceNormalPath $raw } catch { continue }
+            if ((Test-CacheSluiceAllowedDrive -Path $p) -and -not ($roots -contains $p)) { $roots += $p }
+        }
+        return @($roots)
+    }
+    $steamPath = $null
+    foreach ($k in @('HKCU:\SOFTWARE\Valve\Steam', 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam', 'HKLM:\SOFTWARE\Valve\Steam')) {
+        try {
+            $p = Get-ItemProperty -LiteralPath $k -ErrorAction Stop
+            $cand = $null
+            if ($null -ne (Get-CacheSluiceProp $p 'SteamPath' $null)) { $cand = $p.SteamPath }
+            if ([string]::IsNullOrWhiteSpace($cand) -and $null -ne (Get-CacheSluiceProp $p 'InstallPath' $null)) { $cand = $p.InstallPath }
+            if (-not [string]::IsNullOrWhiteSpace($cand)) { $steamPath = ConvertTo-CacheSluiceNormalPath ([string]$cand); break }
+        } catch { }
+    }
+    if ([string]::IsNullOrWhiteSpace($steamPath)) { return @() }
+    $libs = @($steamPath)
+    foreach ($vdf in @((Join-Path $steamPath 'steamapps\libraryfolders.vdf'), (Join-Path $steamPath 'config\libraryfolders.vdf'))) {
+        if (-not (Test-CacheSluiceFileExists $vdf)) { continue }
+        try {
+            $text = [System.IO.File]::ReadAllText((ConvertTo-CacheSluiceExtendedPath $vdf))
+            foreach ($m in [regex]::Matches($text, '"path"\s+"([^"]+)"')) {
+                $lib = $m.Groups[1].Value.Replace('\\', '\')
+                try { $lib = ConvertTo-CacheSluiceNormalPath $lib } catch { continue }
+                if ((Test-CacheSluiceAllowedDrive -Path $lib) -and -not ($libs -contains $lib)) { $libs += $lib }
+            }
+        } catch { }
+    }
+    $outRoots = @()
+    foreach ($l in $libs) {
+        if ([string]::IsNullOrWhiteSpace($l)) { continue }
+        if (Test-CacheSluiceAllowedDrive -Path $l) { $outRoots += $l }
+    }
+    return @($outRoots | Select-Object -Unique)
+}
+
 function Get-CacheSluiceCacheScan {
     param(
         [string]$RuleFile = '',
@@ -590,9 +642,21 @@ function Get-CacheSluiceCacheScan {
         }
         $proc = $runningCache[$appId]
         foreach ($r in @($app.cacheRules)) {
+            $rootSpecs = @()
+            if ([string]$r.root -ieq '%FIXEDDRIVES%') { $rootSpecs = @(Get-CacheSluiceFixedDriveRoots) }
+            elseif ([string]$r.root -ieq '%STEAMLIBRARIES%') { $rootSpecs = @(Get-CacheSluiceSteamLibraryRoots) }
+            else { $rootSpecs = @([string]$r.root) }
+            foreach ($rootSpec in $rootSpecs) {
             $rootFull = ''
-            try { $rootFull = Expand-CacheSluiceRulePath -Path ([string]$r.root) } catch { continue }
-            $dirs = @(Get-CacheSluiceMatchingDirs -Root ([string]$r.root) -Pattern ([string]$r.path))
+            $rootIsDrive = ($rootSpec -match '^[A-Za-z]:\\$')
+            $rootIsAbs = ($rootSpec -match '^[A-Za-z]:\\')
+            try {
+                if ($rootIsDrive) { $rootFull = $rootSpec.ToUpperInvariant() }
+                elseif ($rootIsAbs) { $rootFull = ConvertTo-CacheSluiceNormalPath $rootSpec }
+                else { $rootFull = Expand-CacheSluiceRulePath -Path $rootSpec }
+            } catch { continue }
+            $scanRoot = if ($rootIsDrive -or $rootIsAbs) { $rootSpec } else { [string]$r.root }
+            $dirs = @(Get-CacheSluiceMatchingDirs -Root $scanRoot -Pattern ([string]$r.path))
             foreach ($dir in $dirs) {
                 if ($candidates.Count -ge $MaxCandidates) { $truncated = $true; break }
                 $allowed = Test-CacheSluicePathAllowed -Path $dir -Root $rootFull
@@ -630,6 +694,7 @@ function Get-CacheSluiceCacheScan {
                     Key = Get-CacheSluiceCandidateKey -AppId $appId -RuleId ([string]$r.id) -Path $dir
                     AppId = $appId
                     AppName = $appName
+                    Category = [string](Get-CacheSluiceProp $app 'category' 'app')
                     RuleId = [string]$r.id
                     Label = [string]$r.label
                     Path = $dir
@@ -649,6 +714,8 @@ function Get-CacheSluiceCacheScan {
                 $seenPaths[$lower] = $true
                 if ($tier -eq 'high') { $highCount++; $highBytes += [int64]$meta.Bytes } else { $mediumCount++; $mediumBytes += [int64]$meta.Bytes }
                 if ($running) { $skippedRunning++ }
+            }
+            if ($truncated) { break }
             }
             if ($truncated) { break }
         }
@@ -675,10 +742,27 @@ function Get-CacheSluiceCacheScan {
         if ($any) { $invMatched++ } else { $ignoredLow++ }
     }
     $sw.Stop()
+    # Advisory lightweight classifier: never changes Tier/Deletable/path guards.
+    $modelFile = Join-Path (Split-Path -Parent ([string]$db.RuleFile)) 'cache-classifier.json'
+    $hasClassifier = [bool](Get-Command Get-CacheSluiceClassifierAdvice -ErrorAction SilentlyContinue)
+    foreach ($cand in $candidates) {
+        $adv = $null
+        if ($hasClassifier -and (Test-Path -LiteralPath $modelFile)) {
+            try {
+                $adv = Get-CacheSluiceClassifierAdvice -Path ([string]$cand.Path) -Label ([string]$cand.Label) -AppName ([string]$cand.AppName) `
+                    -Tier ([string]$cand.Tier) -Running ([bool]$cand.Running) -Expired ([bool]$cand.Expired) `
+                    -Reason ([string]$cand.Reason) -Never ([string[]]@($cand.Never)) -ModelFile $modelFile
+            } catch { $adv = $null }
+        }
+        $cand | Add-Member -NotePropertyName AiScore -NotePropertyValue $(if ($null -ne $adv -and $null -ne $adv.AiScore) { [double]$adv.AiScore } else { [double]0 }) -Force
+        $cand | Add-Member -NotePropertyName AiHint -NotePropertyValue $(if ($null -ne $adv) { [string]$adv.AiHint } else { '' }) -Force
+        $cand | Add-Member -NotePropertyName AiReason -NotePropertyValue $(if ($null -ne $adv) { [string]$adv.AiReason } else { '' }) -Force
+        $cand | Add-Member -NotePropertyName AiModel -NotePropertyValue $(if ($null -ne $adv -and $null -ne $adv.PSObject.Properties['AiModel']) { [string]$adv.AiModel } else { '' }) -Force
+    }
     $dbInfo = [pscustomobject]@{
         Version = [string]$db.DbVersion
         PublishedAt = [string]$db.PublishedAt
-        SchemaVersion = 1
+        SchemaVersion = [int]$db.SchemaVersion
         Apps = @($db.Apps).Count
         Rules = (@($db.Apps) | ForEach-Object { @($_.cacheRules).Count } | Measure-Object -Sum).Sum
         RuleFile = [string]$db.RuleFile

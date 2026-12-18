@@ -15,6 +15,7 @@ if (-not [string]::IsNullOrWhiteSpace($distDir)) { [void][System.IO.Directory]::
 $parts = @()
 $parts += 'param([string]$ScriptRoot, [string]$Action = ''scan'', [string]$SelectionFile = '''')'
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\PathGuard.ps1'), [System.Text.Encoding]::UTF8)
+$parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Classifier.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Handlers.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Discovery.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'gui.ps1'), [System.Text.Encoding]::UTF8)
@@ -54,6 +55,7 @@ $sma = $smaCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Obje
 if (-not $sma) { throw 'System.Management.Automation.dll was not found (Windows PowerShell 5.1 required)' }
 $hostCs = Join-Path $PSScriptRoot 'GuiHost.cs'
 $rules = Join-Path $project 'config\app-rules.json'
+$classifier = Join-Path $project 'config\cache-classifier.json'
 $manifest = Join-Path $PSScriptRoot 'app.manifest'
 if (Test-Path -LiteralPath $Output) { Remove-Item -LiteralPath $Output -Force }
 $icon = Join-Path $PSScriptRoot '..\assets\cache-sluice-icon.ico'
@@ -63,6 +65,7 @@ if (-not (Test-Path -LiteralPath $icon)) { throw "Icon not found: $icon (run bui
     '/r:System.Windows.Forms.dll' '/r:System.Drawing.dll' '/r:System.Web.Extensions.dll' '/r:System.Core.dll' "/r:$sma" `
     "/resource:$combinedPath,CacheSluiceGui.ps1" `
     "/resource:$rules,app-rules.json" `
+    "/resource:$classifier,cache-classifier.json" `
     "$hostCs" "$asmPath"
 if ($LASTEXITCODE -ne 0) { throw "csc failed: $LASTEXITCODE" }
 $info = (Get-Item -LiteralPath $Output).VersionInfo

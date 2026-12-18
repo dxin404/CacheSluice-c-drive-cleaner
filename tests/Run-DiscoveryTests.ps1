@@ -5,6 +5,7 @@
 $ErrorActionPreference = 'Stop'
 $scriptRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $scriptRoot 'lib\PathGuard.ps1')
+. (Join-Path $scriptRoot 'lib\Classifier.ps1')
 . (Join-Path $scriptRoot 'lib\Handlers.ps1')
 . (Join-Path $scriptRoot 'lib\Discovery.ps1')
 
@@ -33,7 +34,7 @@ function New-FakeApp {
 
 $fixture = Join-Path $env:TEMP ('CacheSluiceDiscovery-' + [guid]::NewGuid().ToString('N'))
 $saved = @{}
-$envNames = @('LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'USERPROFILE', 'CACHESLUICE_TEST_HARNESS', 'CACHESLUICE_IGNORE_REAL_PROCESSES', 'CACHESLUICE_FAKE_PROCESSES')
+$envNames = @('LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'USERPROFILE', 'CACHESLUICE_TEST_HARNESS', 'CACHESLUICE_IGNORE_REAL_PROCESSES', 'CACHESLUICE_FAKE_PROCESSES', 'CACHESLUICE_TEST_STEAM_LIBRARIES', 'CACHESLUICE_TEST_FIXED_DRIVES')
 foreach ($n in $envNames) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
 
 try {
@@ -74,6 +75,14 @@ try {
                 weak = @{ nameKeywords = @('Expired App'); exeNames = @() };
                 cacheRules = @(
                     @{ id = 'expired-cache'; label = 'Expired Cache'; root = '%LOCALAPPDATA%'; path = 'ExpiredApp\Cache'; markers = @('index'); never = @(); ceiling = 'high'; reviewedAt = '2020-01-01'; expiresAt = '2020-01-02' }
+                )
+            },
+            @{
+                id = 'steam-test'; name = 'Steam Test'; processNames = @('steam');
+                match = @{ exeNames = @(); signers = @(); registryNames = @('^Steam Test$'); registryPublishers = @(); appxPrefixes = @() };
+                weak = @{ nameKeywords = @(); exeNames = @() };
+                cacheRules = @(
+                    @{ id = 'shadercache'; label = 'Steam shadercache'; root = '%STEAMLIBRARIES%'; path = 'steamapps\shadercache'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-18'; expiresAt = '2027-06-30' }
                 )
             }
         )
@@ -177,8 +186,9 @@ try {
     # 10b. expanded seed rule database covers many families and passes schema validation
     $seedDb = Get-CacheSluiceAppRuleDb -RuleFile (Join-Path $scriptRoot 'config\app-rules.json')
     $seedRules = (@($seedDb.Apps) | ForEach-Object { @($_.cacheRules).Count } | Measure-Object -Sum).Sum
-    Check (@($seedDb.Apps).Count -ge 30) ('Seed rule database has at least 30 app families (' + @($seedDb.Apps).Count + ')')
-    Check ($seedRules -ge 90) ('Seed rule database has at least 90 cache rules (' + $seedRules + ')')
+    Check ($seedDb.SchemaVersion -eq 2) 'Seed rule database uses schemaVersion 2'
+    Check (@($seedDb.Apps).Count -ge 45) ('Seed rule database has at least 45 app families (' + @($seedDb.Apps).Count + ')')
+    Check ($seedRules -ge 150) ('Seed rule database has at least 150 cache rules (' + $seedRules + ')')
 
     # 10c. generic bounded fallback only creates medium candidates and respects never names
     $genericRoot = Join-Path $env:LOCALAPPDATA 'UnknownVendor\Cache'
@@ -211,6 +221,27 @@ try {
     $neverStats = New-CacheSluiceStats
     Invoke-CacheSluiceDirContents -Dir $neverRoot -Root $neverRoot -Apply $true -Cutoff (Get-Date).AddDays(1) -MinAge 0 -ExcludeNames @('User\settings.json') -Stats $neverStats -RuleId 'test-never'
     Check ((Test-Path -LiteralPath (Join-Path $neverUser 'settings.json')) -and (-not (Test-Path -LiteralPath (Join-Path $neverUser 'drop.bin')))) 'Relative-path never file is preserved during cleanup'
+    # 10f. lightweight offline classifier is advisory and honors protection/never signals
+    $modelFile = Join-Path $scriptRoot 'config\cache-classifier.json'
+    $advCache = Get-CacheSluiceClassifierAdvice -Path (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data\Default\Cache') -Label '应用缓存 (Cache)' -AppName 'Google Chrome' -Tier 'high' -Never @('Cookies','Login Data') -ModelFile $modelFile
+    Check ($null -ne $advCache -and $advCache.AiHint -eq '建议可清理' -and $advCache.AiScore -ge 0.7) 'Classifier recommends a reviewed cache directory'
+    $advRisky = Get-CacheSluiceClassifierAdvice -Path (Join-Path $env:USERPROFILE 'Saved Games\Game\save.dat') -Label 'Saved Games' -AppName 'Game' -Tier 'medium' -ModelFile $modelFile
+    Check ($null -ne $advRisky -and $advRisky.AiHint -eq '不建议清理') 'Classifier never recommends saved-game paths'
+    $advNever = Get-CacheSluiceClassifierAdvice -Path (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data\Default\Cookies') -Label 'Cookies' -ModelFile $modelFile
+    Check ($null -ne $advNever -and $advNever.AiHint -eq '不建议清理') 'Classifier never recommends protected user-data paths'
+    # 10g. multi-drive Steam library discovery + game data protection
+    $steamLib = Join-Path $fixture 'SteamLibrary'
+    $steamShader = Join-Path $steamLib 'steamapps\shadercache\1'
+    Write-File (Join-Path $steamShader 'shader.bin') 'shader'
+    $steamCommon = Join-Path $steamLib 'steamapps\common\Game'
+    Write-File (Join-Path $steamCommon 'game.exe') 'game'
+    $env:CACHESLUICE_TEST_STEAM_LIBRARIES = $steamLib
+    $steamInv = @((New-FakeApp -Name 'Steam Test' -Publisher ''))
+    $steamScan = Get-CacheSluiceCacheScan -RuleFile $ruleFile -Inventory $steamInv -Now $now
+    $steamItems = @($steamScan.Items | Where-Object { $_.RuleId -eq 'shadercache' })
+    Check ($steamItems.Count -eq 1 -and $steamItems[0].Path.EndsWith('steamapps\shadercache', [System.StringComparison]::OrdinalIgnoreCase)) 'Steam shadercache is discovered via library roots'
+    Check (Test-CacheSluiceProtectedPath (Join-Path $steamCommon 'game.exe')) 'Steam common game files are protected on other libraries'
+    $env:CACHESLUICE_TEST_STEAM_LIBRARIES = ''
     # 11. no host identity in scan output (absolute cache paths legitimately contain LOCALAPPDATA under USERPROFILE)
     $json = $scan | ConvertTo-Json -Depth 12
     Check (($json.IndexOf($env:COMPUTERNAME, [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) 'Scan JSON does not contain COMPUTERNAME'

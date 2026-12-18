@@ -36,6 +36,43 @@ function ConvertFrom-CacheSluiceExtendedPath {
     return $Path
 }
 
+function Get-CacheSluiceFixedDriveRoots {
+    $override = $env:CACHESLUICE_TEST_FIXED_DRIVES
+    if (-not [string]::IsNullOrWhiteSpace($override)) {
+        $roots = @()
+        foreach ($raw in ($override -split '[,; ]+')) {
+            $r = $raw.Trim()
+            if ([string]::IsNullOrWhiteSpace($r)) { continue }
+            if ($r.Length -eq 1) { $r = $r + ':' }
+            if ($r -notmatch '^[A-Za-z]:$') { continue }
+            $roots += ($r.ToUpperInvariant() + '\')
+        }
+        return @($roots | Select-Object -Unique)
+    }
+    $found = @()
+    try {
+        foreach ($d in [System.IO.DriveInfo]::GetDrives()) {
+            try {
+                if ($d.DriveType -eq [System.IO.DriveType]::Fixed -and $d.IsReady) {
+                    $root = $d.RootDirectory.FullName
+                    if ($root -match '^[A-Za-z]:\\$') { $found += $root.ToUpperInvariant() }
+                }
+            } catch { }
+        }
+    } catch { }
+    return @($found | Select-Object -Unique | Sort-Object)
+}
+
+function Test-CacheSluiceAllowedDrive {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    try { $root = [System.IO.Path]::GetPathRoot($Path) } catch { return $false }
+    if ([string]::IsNullOrWhiteSpace($root) -or $root -notmatch '^[A-Za-z]:\\$') { return $false }
+    foreach ($fixed in @(Get-CacheSluiceFixedDriveRoots)) {
+        if ($root.Equals($fixed, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
 function Expand-CacheSluiceRulePath {
     param([Parameter(Mandatory = $true)][string]$Path)
     $expanded = $Path
@@ -72,7 +109,7 @@ function Expand-CacheSluiceRulePath {
 $script:CacheSluiceProtectedCache = $null
 $script:CacheSluiceProtectedCacheKey = ''
 function Get-CacheSluiceProtectedPaths {
-    $cacheKey = "$env:USERPROFILE|$env:LOCALAPPDATA|$env:APPDATA|$env:WINDIR|$env:PROGRAMDATA"
+    $cacheKey = "$env:USERPROFILE|$env:LOCALAPPDATA|$env:APPDATA|$env:WINDIR|$env:PROGRAMDATA|$env:CACHESLUICE_TEST_FIXED_DRIVES|" + (@(Get-CacheSluiceFixedDriveRoots) -join ',')
     if ($null -ne $script:CacheSluiceProtectedCache -and $script:CacheSluiceProtectedCacheKey -eq $cacheKey) {
         return $script:CacheSluiceProtectedCache
     }
@@ -172,6 +209,27 @@ function Get-CacheSluiceProtectedPaths {
         (Join-Path $user 'AppData\LocalLow')
     )
     $exact += @($known)
+    foreach ($dr in @(Get-CacheSluiceFixedDriveRoots)) {
+        $d = $dr.TrimEnd('\')
+        $tree += @(
+            "$d\System Volume Information",
+            "$d\`$Recycle.Bin",
+            "$d\Windows",
+            "$d\Windows.old",
+            "$d\Windows\WinSxS",
+            "$d\Windows\Installer",
+            "$d\Users\Public",
+            "$d\Recovery",
+            "$d\`$WINDOWS.~BT",
+            "$d\`$WINDOWS.~WS",
+            "$d\ESD",
+            "$d\`$SysReset",
+            "$d\`$WinREAgent",
+            "$d\Boot",
+            "$d\EFI"
+        )
+        $exact += @(($d + '\'), "$d\Windows", "$d\Program Files", "$d\Program Files (x86)", "$d\ProgramData", "$d\Users", "$d\Users\Public")
+    }
     $cleanTree = @()
     foreach ($p in $tree) { if (-not [string]::IsNullOrWhiteSpace($p)) { $cleanTree += (ConvertTo-CacheSluiceNormalPath $p) } }
     $cleanExact = @()
@@ -184,6 +242,8 @@ function Get-CacheSluiceProtectedPaths {
 function Test-CacheSluiceProtectedPath {
     param([Parameter(Mandatory = $true)][string]$Path)
     $p = ConvertTo-CacheSluiceNormalPath $Path
+    # Game installation/workshop/user-save areas are never deletable on any drive.
+    if ($p -match '(?i)\\(steamapps\\(common|workshop|userdata|downloading|temp))(\\|$)') { return $true }
     $prot = Get-CacheSluiceProtectedPaths
     foreach ($e in $prot.Exact) {
         if ($p.Equals($e, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
@@ -224,7 +284,8 @@ function Test-CacheSluiceWithinRoot {
     $p = ConvertTo-CacheSluiceNormalPath $Path
     $r = ConvertTo-CacheSluiceNormalPath $Root
     if ($p.Equals($r, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
-    return $p.StartsWith($r + '\', [System.StringComparison]::OrdinalIgnoreCase)
+    $rPrefix = $r.TrimEnd('\') + '\'
+    return $p.StartsWith($rPrefix, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
 # Returns @{ Ok = bool; Reason = string }
@@ -241,8 +302,8 @@ function Test-CacheSluicePathAllowed {
         return [pscustomobject]@{ Ok = $false; Reason = 'invalid-path' }
     }
     if (-not [System.IO.Path]::IsPathRooted($p)) { return [pscustomobject]@{ Ok = $false; Reason = 'not-absolute' } }
-    if (-not $p.StartsWith('C:\', [System.StringComparison]::OrdinalIgnoreCase)) {
-        return [pscustomobject]@{ Ok = $false; Reason = 'not-c-drive' }
+    if (-not (Test-CacheSluiceAllowedDrive -Path $p)) {
+        return [pscustomobject]@{ Ok = $false; Reason = 'not-allowed-drive' }
     }
     if (-not (Test-CacheSluiceWithinRoot -Path $p -Root $r)) {
         return [pscustomobject]@{ Ok = $false; Reason = 'outside-rule-root' }
@@ -359,7 +420,10 @@ function Test-CacheSluicePendingReboot {
         $sm = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -ErrorAction Stop
         if ($null -ne $sm.PendingFileRenameOperations -and @($sm.PendingFileRenameOperations).Count -gt 0) { return $true }
     } catch { }
-    foreach ($p in @((Join-Path $env:WINDIR 'WinSxS\pending.xml'), 'C:\Windows.old', 'C:\$WINDOWS.~BT')) {
+    $sysDrive = [Environment]::GetEnvironmentVariable('SystemDrive')
+    if ([string]::IsNullOrWhiteSpace($sysDrive)) { $sysDrive = 'C:' }
+    $sysRoot = $sysDrive.TrimEnd('\') + '\'
+    foreach ($p in @((Join-Path $env:WINDIR 'WinSxS\pending.xml'), (Join-Path $sysRoot 'Windows.old'), (Join-Path $sysRoot '$WINDOWS.~BT'))) {
         try { if (Test-Path -LiteralPath $p -ErrorAction Stop) { return $true } } catch { }
     }
     return $false

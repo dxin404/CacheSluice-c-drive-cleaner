@@ -1,0 +1,56 @@
+{
+  "modelVersion": "2026.12.18-baseline",
+  "modelType": "logistic-regression",
+  "trainer": "ml/train_classifier.py",
+  "trainedAt": "2026-12-18",
+  "advisoryOnly": true,
+  "features": [
+    "cache_path",
+    "cache_label",
+    "temp_log",
+    "browser",
+    "gpu_shader",
+    "dev_tool",
+    "game_cache",
+    "never_token",
+    "save_document",
+    "game_protected",
+    "running",
+    "expired",
+    "high_tier",
+    "weak_reason"
+  ],
+  "weights": [
+    -0.13781197,
+    2.24605609,
+    -0.4282069,
+    -0.56744589,
+    1.36824857,
+    0.2655288,
+    -0.03611149,
+    -2.75486678,
+    0.1500793,
+    -0.05014328,
+    0.0,
+    0.0,
+    1.74789295,
+    -0.26552716
+  ],
+  "bias": -0.8353386,
+  "thresholds": {
+    "clean": 0.7,
+    "review": 0.45
+  },
+  "metrics": {
+    "samples": 389,
+    "train": 311,
+    "test": 78,
+    "true_positive": 33,
+    "false_positive": 0,
+    "false_negative": 0,
+    "true_negative": 45,
+    "precision": 1.0,
+    "recall": 1.0,
+    "note": "Synthetic baseline built from rule paths and curated negatives; validate on real labelled scans before trusting thresholds."
+  }
+}

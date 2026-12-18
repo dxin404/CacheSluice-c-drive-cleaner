@@ -1,4 +1,4 @@
-﻿# CacheSluice GUI PowerShell dispatcher (combined into CacheSluiceGui.ps1 by build-gui.ps1).
+# CacheSluice GUI PowerShell dispatcher (combined into CacheSluiceGui.ps1 by build-gui.ps1).
 # The C# WinForms host passes -ScriptRoot (temp work dir with config/app-rules.json),
 # -Action scan|delete, and -SelectionFile for delete. Output is one JSON line.
 
@@ -36,7 +36,7 @@ function Invoke-CacheSluiceGuiAction {
             db = [pscustomobject]@{
                 version = [string]$db.DbVersion
                 publishedAt = [string]$db.PublishedAt
-                schemaVersion = 1
+                schemaVersion = [int]$db.SchemaVersion
                 apps = @($db.Apps).Count
                 rules = $rules.Count
                 ruleFile = [string]$db.RuleFile
