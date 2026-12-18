@@ -2,11 +2,12 @@
 # The existing console CacheSluice.exe / Store package are intentionally untouched.
 param(
     [string]$Output = '',
-    [string]$Version = '1.1.0'
+    [string]$Version = '1.2.0'
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-if ([string]::IsNullOrWhiteSpace($Output)) { $Output = Join-Path $project 'dist\CacheSluice.Gui.exe' }
+$defaultOutput = Join-Path $project 'dist\CacheSluice.Gui.exe'
+if ([string]::IsNullOrWhiteSpace($Output)) { $Output = $defaultOutput }
 if ($Version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') { throw "Version must look like 1.2.3 or 1.2.3-rc.1: $Version" }
 $distDir = Split-Path -Parent $Output
 if (-not [string]::IsNullOrWhiteSpace($distDir)) { [void][System.IO.Directory]::CreateDirectory($distDir) }
@@ -72,5 +73,10 @@ Write-Output ("Built: $Output")
 Write-Output ("Version: $($info.ProductName) $($info.ProductVersion)")
 Write-Output ("Size: {0:N1} KB ({1:N2} MB)" -f ($size / 1KB), ($size / 1MB))
 $rootCopy = Join-Path (Split-Path $PSScriptRoot -Parent) 'CacheSluice.Gui.exe'
-Copy-Item -LiteralPath $Output -Destination $rootCopy -Force
-Write-Output ("Root copy: $rootCopy")
+$isDefaultOutput = ([System.IO.Path]::GetFullPath($Output) -ieq [System.IO.Path]::GetFullPath($defaultOutput))
+if ($Version -eq '1.2.0' -and $isDefaultOutput) {
+    Copy-Item -LiteralPath $Output -Destination $rootCopy -Force
+    Write-Output ("Root copy: $rootCopy")
+} else {
+    Write-Output "Root copy skipped (only the published 1.2.0 default build updates the repository-root exe)."
+}

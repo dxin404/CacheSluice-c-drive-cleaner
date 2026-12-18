@@ -1,4 +1,4 @@
-﻿# CacheSluice - target handlers and file operations.
+# CacheSluice - target handlers and file operations.
 # Pure in-process PowerShell/.NET. This file never invokes external executables.
 
 Set-StrictMode -Version 2.0
@@ -186,11 +186,7 @@ function Invoke-CacheSluiceDirContents {
     foreach ($it in $items) {
         $full = ConvertFrom-CacheSluiceExtendedPath $it.FullName
         if (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-        $excluded = $false
-        foreach ($x in $ExcludeNames) {
-            if ($it.Name -like $x) { $excluded = $true; break }
-        }
-        if ($excluded) { continue }
+        if (Test-CacheSluiceNeverMatch -FullPath $full -Root $Root -Name ([string]$it.Name) -Patterns $ExcludeNames) { continue }
         if (Test-CacheSluiceProtectedPath $full) { continue }
         if (($it.Attributes -band [System.IO.FileAttributes]::Directory) -ne 0) {
             Invoke-CacheSluiceDirContents -Dir $full -Root $Root -Apply $Apply -Cutoff $Cutoff -MinAge $MinAge -ExcludeNames $ExcludeNames -Stats $Stats -RuleId $RuleId -RemoveRoot $true
@@ -335,7 +331,9 @@ function Invoke-CacheSluiceTempTarget {
                 }
             }
             if (($e.Attributes -band [System.IO.FileAttributes]::Directory) -ne 0) {
-                $meta = Get-CacheSluiceTreeMeta -Path $full
+                $meta = $null
+                try { $meta = Get-CacheSluiceTreeMeta -Path $full } catch { $Stats['Errors']++; Add-CacheSluiceNote -Stats $Stats -Message ("无法读取临时目录: " + $full); continue }
+                if ($null -eq $meta) { continue }
                 if ($meta.Reparse) {
                     Add-CacheSluiceNote -Stats $Stats -Message ("跳过含重解析点的目录: " + $full)
                     continue
@@ -371,7 +369,13 @@ function Get-CacheSluiceProfileDirs {
             $ic = Get-CacheSluiceProp (Get-CacheSluiceProp $json 'profile' $null) 'info_cache' $null
             if ($null -ne $ic) {
                 foreach ($p in $ic.PSObject.Properties) {
-                    $cand = Join-Path $Base $p.Name
+                    $profileName = [string]$p.Name
+                    if ([string]::IsNullOrWhiteSpace($profileName) -or $profileName -eq '.' -or $profileName -eq '..') { continue }
+                    if ($profileName.IndexOfAny([char[]]@('\', '/', ':', '*', '?', '"', '<', '>', '|')) -ge 0) { continue }
+                    try {
+                        $cand = ConvertTo-CacheSluiceNormalPath (Join-Path $Base $profileName)
+                        if (-not (Test-CacheSluiceWithinRoot -Path $cand -Root $Base)) { continue }
+                    } catch { continue }
                     if ((Test-CacheSluiceDirExists $cand) -and $seen.Add($cand)) { [void]$res.Add($cand) }
                 }
             }
@@ -406,23 +410,32 @@ function Invoke-CacheSluiceChromiumTarget {
         if (-not (Test-CacheSluiceDirExists $base)) { continue }
         $profiles = Get-CacheSluiceProfileDirs -Base $base
         foreach ($prof in $profiles) {
+            if (-not (Test-CacheSluiceWithinRoot -Path $prof -Root $base)) { continue }
             foreach ($c in $profileCaches) {
-                $cand = Join-Path $prof $c
+                $cand = ''
+                try { $cand = ConvertTo-CacheSluiceNormalPath (Join-Path $prof $c) } catch { continue }
+                if (-not (Test-CacheSluiceWithinRoot -Path $cand -Root $base)) { continue }
                 if (-not (Test-CacheSluiceDirExists $cand)) { continue }
                 if (-not $seenRoots.Add($cand)) { continue }
                 $vr = Get-CacheSluiceValidRoot $cand
                 if (-not $vr.Ok) { Add-CacheSluiceNote -Stats $Stats -Message ("跳过缓存根（" + $vr.Reason + "）: " + $cand); continue }
+                $pa = Test-CacheSluicePathAllowed -Path $vr.Path -Root $base
+                if (-not $pa.Ok) { Add-CacheSluiceNote -Stats $Stats -Message ("跳过缓存根（" + $pa.Reason + "）: " + $cand); continue }
                 $cutoff = [datetime]::MinValue
                 if ($Age -gt 0) { $cutoff = (Get-Date).AddDays(-$Age) }
                 Invoke-CacheSluiceDirContents -Dir $vr.Path -Root $vr.Path -Apply $Apply -Cutoff $cutoff -MinAge $Age -Stats $Stats -RuleId $RuleId -RemoveRoot $false
             }
         }
         foreach ($c in $baseCaches) {
-            $cand = Join-Path $base $c
+            $cand = ''
+            try { $cand = ConvertTo-CacheSluiceNormalPath (Join-Path $base $c) } catch { continue }
+            if (-not (Test-CacheSluiceWithinRoot -Path $cand -Root $base)) { continue }
             if (-not (Test-CacheSluiceDirExists $cand)) { continue }
             if (-not $seenRoots.Add($cand)) { continue }
             $vr = Get-CacheSluiceValidRoot $cand
             if (-not $vr.Ok) { Add-CacheSluiceNote -Stats $Stats -Message ("跳过缓存根（" + $vr.Reason + "）: " + $cand); continue }
+            $pa = Test-CacheSluicePathAllowed -Path $vr.Path -Root $base
+            if (-not $pa.Ok) { Add-CacheSluiceNote -Stats $Stats -Message ("跳过缓存根（" + $pa.Reason + "）: " + $cand); continue }
             $cutoff = [datetime]::MinValue
             if ($Age -gt 0) { $cutoff = (Get-Date).AddDays(-$Age) }
             Invoke-CacheSluiceDirContents -Dir $vr.Path -Root $vr.Path -Apply $Apply -Cutoff $cutoff -MinAge $Age -Stats $Stats -RuleId $RuleId -RemoveRoot $false

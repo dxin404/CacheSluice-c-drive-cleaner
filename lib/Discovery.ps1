@@ -1,4 +1,4 @@
-﻿# CacheSluice - software/cache discovery.
+# CacheSluice - software/cache discovery.
 # Pure in-process PowerShell/.NET; no external processes.
 # HARD RULE: never scan a whole drive and never follow reparse points.
 # Candidates are generated from explicit rules and bounded wildcard segments only.
@@ -519,8 +519,9 @@ function Get-CacheSluiceGenericCacheCandidates {
                 if ($ExistingPaths.ContainsKey($lower) -or $seenNew.Contains($lower)) { continue }
                 $allowed = Test-CacheSluicePathAllowed -Path $full -Root ([string]$cur.Root)
                 if (-not $allowed.Ok) { continue }
-                $meta = Get-CacheSluiceTreeMeta -Path $full
-                if ($meta.Files -le 0) { continue }
+                $meta = $null
+                try { $meta = Get-CacheSluiceTreeMeta -Path $full } catch { continue }
+                if ($null -eq $meta -or $meta.Files -le 0) { continue }
                 $parentName = ''
                 try { $parentName = [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($full)) } catch { $parentName = '' }
                 if ([string]::IsNullOrWhiteSpace($parentName)) { $parentName = $name }
@@ -563,6 +564,7 @@ function Get-CacheSluiceCacheScan {
         [switch]$SkipGeneric,
         [int]$MaxCandidates = 400
     )
+    Reset-CacheSluiceProcessCache
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $db = Get-CacheSluiceAppRuleDb -RuleFile $RuleFile
     $inv = @($Inventory)
@@ -597,8 +599,9 @@ function Get-CacheSluiceCacheScan {
                 if (-not $allowed.Ok) { continue }
                 $lower = $dir.ToLowerInvariant()
                 if ($seenPaths.ContainsKey($lower)) { continue }
-                $meta = Get-CacheSluiceTreeMeta -Path $dir
-                if ($meta.Files -le 0) { continue }
+                $meta = $null
+                try { $meta = Get-CacheSluiceTreeMeta -Path $dir } catch { continue }
+                if ($null -eq $meta -or $meta.Files -le 0) { continue }
                 $expired = $true
                 try {
                     $expDate = [datetime]::ParseExact([string]$r.expiresAt, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
@@ -718,6 +721,7 @@ function Invoke-CacheSluiceCacheDelete {
     }
     $keys = @($Keys | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique)
     if ($keys.Count -eq 0) { return [pscustomobject]@{ Ok = $true; Applied = [bool]$Apply; Selected = 0; Items = @(); DeletedFiles = 0; DeletedBytes = [int64]0; SkippedFiles = 0; Errors = 0; Notes = @() } }
+    Reset-CacheSluiceProcessCache
     $scan = Get-CacheSluiceCacheScan -RuleFile $RuleFile -Inventory $Inventory -Now $Now
     $byKey = @{}
     foreach ($it in @($scan.Items)) { $byKey[[string]$it.Key] = $it }

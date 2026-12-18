@@ -1,4 +1,4 @@
-﻿# CacheSluice - CLI engine, rules, reporting and audit.
+# CacheSluice - CLI engine, rules, reporting and audit.
 # Pure in-process PowerShell/.NET. No external executables, no dynamic compilation, no self-elevation.
 
 Set-StrictMode -Version 2.0
@@ -9,7 +9,7 @@ if (-not (Get-Command New-CacheSluiceStats -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Handlers.ps1')
 }
 
-$script:CacheSluiceToolVersion = '0.2.0'
+$script:CacheSluiceToolVersion = '1.2.0'
 $script:CacheSluiceRunStamp = ''
 $script:CacheSluiceRuleCache = $null
 $script:CacheSluiceGuidanceCache = $null
@@ -134,6 +134,7 @@ function Invoke-CacheSluiceRuleSet {
         [string]$ScriptRoot,
         [bool]$Unattended = $false
     )
+    if ($Apply) { Reset-CacheSluiceProcessCache }
     $results = New-Object System.Collections.Generic.List[object]
     $deepOnly = New-Object System.Collections.Generic.List[string]
     foreach ($rule in $Rules) {
@@ -698,7 +699,7 @@ function Invoke-CacheSluiceMain {
     }
 
     # ---- scan ----
-    $scan = Invoke-CacheSluiceRuleSet -Rules $rules -Profile $Profile -Apply $false -IncludeSet $includeSet -ExcludeSet $excludeSet -Overrides $overrides -Admin $admin -Pending $pending -ScriptRoot $ScriptRoot -Unattended $false
+    $scan = Invoke-CacheSluiceRuleSet -Rules $rules -Profile $Profile -Apply $false -IncludeSet $includeSet -ExcludeSet $excludeSet -Overrides $overrides -Admin $admin -Pending $pending -ScriptRoot $ScriptRoot -Unattended ([bool]$Yes)
     $guidance = Get-CacheSluiceGuidanceReport -Guidance $guidanceDefs
     $recycle = Get-CacheSluiceRecycleBinStats
     $freeAfter = $freeBefore
@@ -778,6 +779,7 @@ function Invoke-CacheSluiceMain {
     # ---- apply: execute ----
     $script:CacheSluiceManifestRows = New-Object System.Collections.Generic.List[object]
     Add-CacheSluiceEvent 'apply start'
+    Reset-CacheSluiceProcessCache
     $applyRun = Invoke-CacheSluiceRuleSet -Rules $rules -Profile $Profile -Apply $true -IncludeSet $includeSet -ExcludeSet $excludeSet -Overrides $overrides -Admin $admin -Pending $pending -ScriptRoot $ScriptRoot -Unattended ([bool]$Yes)
     $recycleResult = [ordered]@{ itemsBefore = $recycle.Items; bytesBefore = $recycle.Bytes; itemsAfter = $recycle.Items; bytesAfter = $recycle.Bytes; emptied = $false; error = $recycle.Error }
     if ($EmptyRecycleBin) {

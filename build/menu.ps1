@@ -1,8 +1,9 @@
-﻿# Interactive menu appended to the combined CacheSluice script.
+# Interactive menu appended to the combined CacheSluice script.
 # Only keys 1/2/3/4 are accepted. No confirmation prompts, no Enter needed, no mouse.
 
 $script:MenuReportDir = Join-Path $ScriptRoot 'reports'
 $script:MenuLogDir = Join-Path $ScriptRoot 'logs'
+$script:MenuDeepInclude = @('D4', 'E3', 'E4', 'E13', 'E21', 'E23')
 
 function Read-CacheSluiceMenuChoice {
     while ($true) {
@@ -58,8 +59,8 @@ function Show-CacheSluiceMenu {
 
 function Show-CacheSluiceMenuPreview {
     $base = @{ ScriptRoot = $ScriptRoot; Json = $true; ReportDir = $script:MenuReportDir; LogDir = $script:MenuLogDir }
-    $pStd = $base + @{ Profile = 'standard' }
-    $pDeep = $base + @{ Profile = 'deep' }
+    $pStd = $base + @{ Profile = 'standard'; Yes = $true }
+    $pDeep = $base + @{ Profile = 'deep'; Yes = $true; Include = $script:MenuDeepInclude }
     $std = Invoke-CacheSluiceMenuEngine -Parameters $pStd
     $deep = Invoke-CacheSluiceMenuEngine -Parameters $pDeep
     [Console]::WriteLine('')
@@ -129,7 +130,7 @@ function Invoke-CacheSluiceMenuStandard {
 }
 
 function Invoke-CacheSluiceMenuDeep {
-    $p = @{ ScriptRoot = $ScriptRoot; Profile = 'deep'; Apply = $true; Yes = $true; Include = @('D4', 'E3', 'E4', 'E13', 'E21', 'E23'); Json = $true; ReportDir = $script:MenuReportDir; LogDir = $script:MenuLogDir }
+    $p = @{ ScriptRoot = $ScriptRoot; Profile = 'deep'; Apply = $true; Yes = $true; Include = $script:MenuDeepInclude; Json = $true; ReportDir = $script:MenuReportDir; LogDir = $script:MenuLogDir }
     $run = Invoke-CacheSluiceMenuEngine -Parameters $p
     Show-CacheSluiceMenuResult -Run $run -Label '深度清理' -Deep $true
 }
