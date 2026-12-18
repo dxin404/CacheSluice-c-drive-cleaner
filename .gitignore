@@ -12,6 +12,7 @@ build/standalone-test/
 *.msix
 *.pfx
 msix/CacheSluice.exe
+msix/CacheSluice.Gui.exe
 msix/AppxManifest.xml
 # Local test/report artifacts (never commit real scan data)
 reports/
