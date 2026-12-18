@@ -219,6 +219,33 @@ namespace CacheSluiceGui
         }
     }
 
+    internal class BufferedPanel : Panel
+    {
+        public BufferedPanel()
+        {
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        }
+    }
+
+    internal class BufferedTable : TableLayoutPanel
+    {
+        public BufferedTable()
+        {
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        }
+    }
+
+    internal class BufferedFlow : FlowLayoutPanel
+    {
+        public BufferedFlow()
+        {
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        }
+    }
+
     internal class RoundedPanel : Panel
     {
         public int Radius { get; set; }
@@ -540,6 +567,7 @@ namespace CacheSluiceGui
         {
             int vp = Math.Max(1, viewport);
             int max = Math.Max(0, contentHeight - vp);
+            if (Viewport == vp && Maximum == max && Value <= max) return;
             Viewport = vp;
             Maximum = max;
             if (Value > max) Value = max;
@@ -707,6 +735,7 @@ namespace CacheSluiceGui
         private int _scanSeconds;
         private Panel _resizeHint;
         private bool _resizing;
+        private bool _layoutQueued;
         private RoundButton _cleanButton;
         private RoundButton _refreshButton;
         private RoundCheckBox _selectHigh;
@@ -746,7 +775,6 @@ namespace CacheSluiceGui
             KeyPreview = true;
             BuildUi();
             Shown += delegate { StartScan(); };
-            Resize += delegate { RelayoutGroups(); };
             Application.AddMessageFilter(this);
         }
 
@@ -764,7 +792,7 @@ namespace CacheSluiceGui
 
         private void BuildUi()
         {
-            TableLayoutPanel root = new TableLayoutPanel();
+            TableLayoutPanel root = new BufferedTable();
             root.Dock = DockStyle.Fill;
             root.ColumnCount = 1;
             root.RowCount = 2;
@@ -778,13 +806,13 @@ namespace CacheSluiceGui
 
             root.Controls.Add(BuildTitleBar(), 0, 0);
 
-            Panel content = new Panel();
+            Panel content = new BufferedPanel();
             content.Dock = DockStyle.Fill;
             content.BackColor = Theme.Bg;
             content.Padding = new Padding(8, 6, 8, 8);
             root.Controls.Add(content, 0, 1);
 
-            TableLayoutPanel grid = new TableLayoutPanel();
+            TableLayoutPanel grid = new BufferedTable();
             grid.Dock = DockStyle.Fill;
             grid.ColumnCount = 3;
             grid.RowCount = 1;
@@ -795,7 +823,7 @@ namespace CacheSluiceGui
             grid.BackColor = Theme.Bg;
             grid.Margin = new Padding(0);
             grid.Padding = new Padding(0);
-            _cachePage = new Panel();
+            _cachePage = new BufferedPanel();
             _cachePage.Dock = DockStyle.Fill;
             _cachePage.BackColor = Theme.Bg;
             _cachePage.Margin = new Padding(0);
@@ -977,7 +1005,7 @@ namespace CacheSluiceGui
 
         private void BuildInfoPage(Panel host)
         {
-            _infoPage = new Panel();
+            _infoPage = new BufferedPanel();
             _infoPage.Dock = DockStyle.None;
             _infoPage.BackColor = Theme.Bg;
             _infoPage.Margin = new Padding(0);
@@ -1069,7 +1097,7 @@ namespace CacheSluiceGui
 
         private Control BuildMiddle()
         {
-            TableLayoutPanel mid = new TableLayoutPanel();
+            TableLayoutPanel mid = new BufferedTable();
             mid.Dock = DockStyle.Fill;
             mid.ColumnCount = 1;
             mid.RowCount = 3;
@@ -1132,14 +1160,14 @@ namespace CacheSluiceGui
             };
             mid.Controls.Add(_header, 0, 0);
 
-            _listPanel = new Panel();
+            _listPanel = new BufferedPanel();
             _listPanel.Dock = DockStyle.Fill;
             _listPanel.BackColor = Theme.Bg;
             _listPanel.Margin = new Padding(0);
             _listPanel.Padding = new Padding(0);
-            _listPanel.Resize += delegate { RelayoutGroups(); };
+            _listPanel.Resize += delegate { ScheduleRelayout(); };
 
-            _listHost = new Panel();
+            _listHost = new BufferedPanel();
             _listHost.Dock = DockStyle.Fill;
             _listHost.BackColor = Theme.Bg;
             _listHost.Margin = new Padding(0);
@@ -1155,7 +1183,7 @@ namespace CacheSluiceGui
                 ScrollTo(_listScroll.Value);
             };
 
-            _scanOverlay = new Panel();
+            _scanOverlay = new BufferedPanel();
             _scanOverlay.BackColor = Theme.Bg;
             _scanOverlay.Visible = false;
             _scanTitle = MakeLabel("正在扫描软件缓存", 12f, Theme.Text, true);
@@ -1196,7 +1224,7 @@ namespace CacheSluiceGui
 
         private Control BuildRight()
         {
-            FlowLayoutPanel right = new FlowLayoutPanel();
+            FlowLayoutPanel right = new BufferedFlow();
             right.Dock = DockStyle.Fill;
             right.FlowDirection = FlowDirection.TopDown;
             right.WrapContents = false;
@@ -1735,6 +1763,17 @@ namespace CacheSluiceGui
             if (_selectHighLabel != null) _selectHighLabel.ForeColor = _selectHigh.Enabled ? Theme.Text : Theme.Muted;
         }
 
+        private void ScheduleRelayout()
+        {
+            if (_layoutQueued || IsDisposed || !IsHandleCreated) return;
+            _layoutQueued = true;
+            BeginInvoke((Action)delegate
+            {
+                _layoutQueued = false;
+                if (!IsDisposed) RelayoutGroups();
+            });
+        }
+
         private void RelayoutGroups()
         {
             if (_listPanel == null || _resizing) return;
@@ -1744,18 +1783,23 @@ namespace CacheSluiceGui
                 int w = Math.Max(360, _listPanel.ClientSize.Width - 22);
                 foreach (AppGroup g in _groups)
                 {
-                    g.Card.Width = w;
-                    g.TotalLabel.Location = new Point(Math.Max(120, w - g.TotalLabel.Width - 16), 9);
-                    if (g.Chevron != null) g.Chevron.Location = new Point(Math.Max(100, g.TotalLabel.Left - 48), 9);
-                    if (g.NameLabel != null && g.Chevron != null) g.NameLabel.Width = Math.Max(70, g.Chevron.Left - 50);
-                    foreach (RowBinding r in g.Rows)
+                    g.Card.SuspendLayout();
+                    try
                     {
-                        r.Row.Width = w - 16;
-                        r.PathLabel.Width = Math.Max(70, r.Row.Width - 36 - 184);
-                        r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 176), 5);
-                        if (r.NameLabel != null) { r.NameLabel.AutoSize = false; r.NameLabel.AutoEllipsis = true; r.NameLabel.Width = Math.Max(80, r.SizeLabel.Left - 36 - 8); }
-                        r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 68), 11);
+                        g.Card.Width = w;
+                        g.TotalLabel.Location = new Point(Math.Max(120, w - g.TotalLabel.Width - 16), 9);
+                        if (g.Chevron != null) g.Chevron.Location = new Point(Math.Max(100, g.TotalLabel.Left - 48), 9);
+                        if (g.NameLabel != null && g.Chevron != null) g.NameLabel.Width = Math.Max(70, g.Chevron.Left - 50);
+                        foreach (RowBinding r in g.Rows)
+                        {
+                            r.Row.Width = w - 16;
+                            r.PathLabel.Width = Math.Max(70, r.Row.Width - 36 - 184);
+                            r.SizeLabel.Location = new Point(Math.Max(100, r.Row.Width - 176), 5);
+                            if (r.NameLabel != null) { r.NameLabel.AutoSize = false; r.NameLabel.AutoEllipsis = true; r.NameLabel.Width = Math.Max(80, r.SizeLabel.Left - 36 - 8); }
+                            r.TierLabel.Location = new Point(Math.Max(50, r.Row.Width - 68), 11);
+                        }
                     }
+                    finally { g.Card.ResumeLayout(); }
                 }
                 LayoutGroupPositions();
             }
@@ -1864,7 +1908,7 @@ namespace CacheSluiceGui
         {
             if (_listHost == null || _listScroll == null) return;
             _listScroll.Bounds = new Rectangle(Math.Max(0, _listHost.ClientSize.Width - 16), 0, 16, Math.Max(1, _listHost.ClientSize.Height));
-            _listScroll.BringToFront();
+            if (_listScroll.Visible) _listScroll.BringToFront();
             if (_scanOverlay != null)
             {
                 _scanOverlay.Bounds = new Rectangle(0, 0, Math.Max(100, _listHost.ClientSize.Width - 16), Math.Max(60, _listHost.ClientSize.Height));
@@ -1951,8 +1995,9 @@ namespace CacheSluiceGui
             {
                 _listScroll.SetRange(content, viewport);
                 _listScroll.SetValueSilent(current);
-                _listScroll.Visible = max > 0;
-                if (_listScroll.Visible) _listScroll.BringToFront();
+                bool needScroll = max > 0;
+                if (_listScroll.Visible != needScroll) _listScroll.Visible = needScroll;
+                if (needScroll) _listScroll.BringToFront();
             }
             finally { _syncingScroll = old; }
         }
