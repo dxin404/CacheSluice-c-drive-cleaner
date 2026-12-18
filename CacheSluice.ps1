@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   CacheSluice - safe, auditable C: drive cache cleaner with zero external subprocesses.
 
@@ -73,6 +73,7 @@ $ErrorActionPreference = 'Stop'
 $scriptRoot = $PSScriptRoot
 try {
     . (Join-Path $scriptRoot 'lib\PathGuard.ps1')
+    . (Join-Path $scriptRoot 'lib\Classifier.ps1')
     . (Join-Path $scriptRoot 'lib\Handlers.ps1')
     . (Join-Path $scriptRoot 'lib\Engine.ps1')
     $raw = @(Invoke-CacheSluiceMain `

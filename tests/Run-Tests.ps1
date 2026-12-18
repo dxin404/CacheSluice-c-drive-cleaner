@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $scriptRoot = Split-Path -Parent $PSScriptRoot
 $clearC = Join-Path $scriptRoot 'CacheSluice.ps1'
 . (Join-Path $scriptRoot 'lib\PathGuard.ps1')
+. (Join-Path $scriptRoot 'lib\Classifier.ps1')
 . (Join-Path $scriptRoot 'lib\Handlers.ps1')
 . (Join-Path $scriptRoot 'lib\Engine.ps1')
 
@@ -113,7 +114,7 @@ function Get-RuleResult {
 
 # ---- environment / fixture ----
 $savedEnv = @{}
-$envNames = @('LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'PROGRAMDATA', 'WINDIR', 'ProgramFiles', 'ProgramFiles(x86)', 'SystemDrive', 'CACHESLUICE_TEST_HARNESS', 'CACHESLUICE_FAKE_PROCESSES', 'CACHESLUICE_IGNORE_REAL_PROCESSES', 'CACHESLUICE_FAKE_PENDING', 'CACHESLUICE_AUDIT_C_ROOT', 'CACHESLUICE_AUDIT_MIN_BYTES')
+$envNames = @('LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'PROGRAMDATA', 'WINDIR', 'ProgramFiles', 'ProgramFiles(x86)', 'SystemDrive', 'CACHESLUICE_TEST_HARNESS', 'CACHESLUICE_FAKE_PROCESSES', 'CACHESLUICE_IGNORE_REAL_PROCESSES', 'CACHESLUICE_FAKE_PENDING', 'CACHESLUICE_AUDIT_C_ROOT', 'CACHESLUICE_AUDIT_MIN_BYTES', 'CACHESLUICE_TEST_FIXED_DRIVES')
 foreach ($n in $envNames) { $savedEnv[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
 
 $fixture = Join-Path $env:TEMP ('cachesluice-tests-' + [guid]::NewGuid().ToString('N'))
@@ -487,8 +488,19 @@ try {
     Check (-not $g2.Ok) 'Windows\System32 target is rejected'
     $g3 = Test-CacheSluicePathAllowed -Path (Join-Path $T 'old.tmp') -Root (Join-Path $JY 'Cache')
     Check (-not $g3.Ok) 'Target outside rule root is rejected'
-    $g4 = Test-CacheSluicePathAllowed -Path 'E:\SteamLibrary\steamapps\shadercache' -Root 'E:\SteamLibrary\steamapps\shadercache' -AllowRoot
-    Check (-not $g4.Ok) 'Non-C target is rejected (C-only)'
+    $env:CACHESLUICE_TEST_FIXED_DRIVES = 'C,E'
+    try {
+        $g4 = Test-CacheSluicePathAllowed -Path 'E:\SteamLibrary\steamapps\shadercache' -Root 'E:\' -AllowRoot
+        Check ($g4.Ok) 'Local fixed drive E target is allowed'
+        $g4b = Test-CacheSluicePathAllowed -Path 'F:\SteamLibrary\steamapps\shadercache' -Root 'F:\SteamLibrary' -AllowRoot
+        Check (-not $g4b.Ok) 'Drive not in fixed-drive allowlist is rejected'
+        $g4c = Test-CacheSluicePathAllowed -Path 'E:\Windows\System32' -Root 'E:\' -AllowRoot
+        Check (-not $g4c.Ok) 'System directory on another fixed drive is protected'
+        $g4d = Test-CacheSluiceProtectedPath 'E:\SteamLibrary\steamapps\common\Game\game.exe'
+        Check $g4d 'Steam game files on another drive are protected'
+        Check (Test-CacheSluiceProtectedPath 'E:\') 'Fixed drive root is protected'
+    } finally { $env:CACHESLUICE_TEST_FIXED_DRIVES = '' }
+    Reset-CacheSluiceRuntimeCaches
     $g5 = Test-CacheSluicePathAllowed -Path (Join-Path $U 'Documents\sentinel.txt') -Root (Join-Path $U 'Documents')
     Check (-not $g5.Ok) 'Documents target is rejected'
     $g6 = Test-CacheSluicePathAllowed -Path (Join-Path $JY 'Cache\junc') -Root (Join-Path $JY 'Cache')

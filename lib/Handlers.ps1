@@ -587,19 +587,24 @@ function Invoke-CacheSluiceSteamShaderTarget {
             }
         } catch { }
     }
-    $foundC = $false
-    foreach ($lib in $libraries) {
-        $rootDrive = ''
-        try { $rootDrive = [System.IO.Path]::GetPathRoot($lib) } catch { }
-        if (-not $rootDrive.Equals('C:\', [System.StringComparison]::OrdinalIgnoreCase)) { continue }
-        $foundC = $true
+    $foundAny = $false
+    foreach ($lib in @($libraries | Select-Object -Unique)) {
+        if ([string]::IsNullOrWhiteSpace($lib)) { continue }
+        try { $lib = ConvertTo-CacheSluiceNormalPath $lib } catch { continue }
+        if (-not (Test-CacheSluiceAllowedDrive -Path $lib)) {
+            Add-CacheSluiceNote -Stats $Stats -Message ("跳过非本地固定盘的 Steam 库: " + $lib)
+            continue
+        }
+        $foundAny = $true
         $sc = Join-Path $lib 'steamapps\shadercache'
         if (-not (Test-CacheSluiceDirExists $sc)) { continue }
         $vr = Get-CacheSluiceValidRoot $sc
         if (-not $vr.Ok) { Add-CacheSluiceNote -Stats $Stats -Message ("跳过 shadercache（" + $vr.Reason + "）: " + $sc); continue }
+        $allowed = Test-CacheSluicePathAllowed -Path $vr.Path -Root (Join-Path $lib 'steamapps\shadercache') -AllowRoot
+        if (-not $allowed.Ok) { Add-CacheSluiceNote -Stats $Stats -Message ("跳过 shadercache（" + $allowed.Reason + "）: " + $sc); continue }
         Invoke-CacheSluiceDirContents -Dir $vr.Path -Root $vr.Path -Apply $Apply -Cutoff ([datetime]::MinValue) -MinAge 0 -Stats $Stats -RuleId $RuleId -RemoveRoot $false
     }
-    if (-not $foundC) { Add-CacheSluiceNote -Stats $Stats -Message "仅处理 C 盘默认 Steam 库；其他盘库请自行确认后处理" }
+    if (-not $foundAny) { Add-CacheSluiceNote -Stats $Stats -Message "未发现可用的本地 Steam 库" }
 }
 
 function Invoke-CacheSluiceUwpTempStateTarget {

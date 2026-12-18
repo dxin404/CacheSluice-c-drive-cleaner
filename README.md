@@ -2,9 +2,16 @@
 
 **CacheSluice is a free, open-source Windows tool that frees space on the C: drive by finding regenerable cache directories of installed applications and deleting only the items you confirm.** It inventories software from the registry, Start Menu and AppX, matches a versioned cache-rule library, and never scans the whole disk or touches chats, drafts, saves, logins or source code. It is a C盘清理 / C drive cache cleaner with a dark WinForms GUI and a scriptable PowerShell engine.
 
-**中文简介：** CacheSluice（缓存闸）是一款开源的 Windows C 盘缓存清理工具。它读取注册表中的软件清单，按 35 个软件家族、106 条缓存规则定位可再生的缓存目录，按高/中/低置信度展示；高置信度项默认勾选但仍需确认，中置信度项可选，低置信度项只计数不询问。程序不扫全盘、不删除聊天记录/草稿/存档/登录态，不联网、无遥测。
+**中文简介：** CacheSluice（缓存闸）是一款开源的 Windows 缓存清理工具，默认清理 C 盘，也支持在本地固定盘（D/E 等）上清理已审核规则和 Steam 库中的着色器缓存。它按 49 个软件家族、165 条缓存规则定位可再生的缓存目录，按高/中/低置信度展示，并附带仅作建议的离线轻量 AI 分类提示；高置信度项默认勾选但仍需确认，中置信度项可选，低置信度项只计数不询问。程序不扫全盘、不删除聊天记录/草稿/存档/登录态，不联网、无遥测。
 
 > **Name note:** This project was called `ClearC` until 2026-12-15 and was renamed **CacheSluice** to avoid confusion with an existing ClearC product. The GitHub repository is `CacheSluice-c-drive-cleaner`. The legacy Microsoft Store submission **`ClearC` 1.0.0** (Store ID `9NJPMG5780LS`, submitted 2026-12-15) is still in certification under the old name and is not modified. A new `CacheSluice` Store product (Store ID `9N04NXJY3W`) was **submitted for certification on 2026-12-15** with the GUI 1.2.0 MSIX (validated) and is now in certification; it is **not yet approved or published**, and there is no live Store link yet.
+
+## New capabilities in this build
+
+- **Offline cache-safety classifier (advisory only)**: a tiny logistic-regression model (`config/cache-classifier.json`, ~1 KB; trained by `ml/train_classifier.py` on CPU) adds an `AI 建议` in each row's tooltip and in scan JSON. It never changes tier, selection or deletion permission; rule/path guards and user confirmation remain authoritative. See [docs/CLASSIFIER.md](docs/CLASSIFIER.md).
+- **Expanded rule database v2**: `config/app-rules.json` now uses schema v2 (49 families / 165 rules) with `category`, `source`, `evidence`, review/expiry ordering and `never`-path validation. Added curated Electron apps (Cursor, VSCodium, Signal, Figma, GitHub Desktop, ClickUp, Linear, Trello, Mattermost, Element, Bitwarden) and game launchers (Riot Client, GOG GALAXY, EA app).
+- **Other local fixed drives**: PathGuard no longer hard-codes `C:\`; it allows local fixed drives, protects every drive root/system directory, and Steam shadercache discovery follows `libraryfolders.vdf` across all local fixed Steam libraries (GUI+CLI). New rules can use `%STEAMLIBRARIES%`/`%FIXEDDRIVES%` roots. See [docs/MULTI_DRIVE_AND_GAMES.md](docs/MULTI_DRIVE_AND_GAMES.md).
+- **Game player mode**: game launcher families carry `category: game` (shown as `游戏 · <name>` in the GUI), game install/workshop/userdata/downloading/temp and Saved Games areas are protected, and running Steam/game processes are skipped.
 
 ## Quick start: how do I free up C drive space with CacheSluice?
 
@@ -17,7 +24,7 @@
 
 Requirements: Windows 10/11 x64. The GUI uses the built-in Windows PowerShell 5.1 / .NET Framework 4.x engine in-process; no installer and no network connection are required.
 
-SHA-256 of the current repo-root `CacheSluice.Gui.exe`: `49c39253419bfccc38fcf682b9c5dadf20e04259a4f466ea24956ae1bd4eb059`. (The earlier v1.2.0 GitHub pre-release asset was built before later GUI fixes; verify whichever file you download against its corresponding release notes/hash.)
+SHA-256 of the current repo-root `CacheSluice.Gui.exe`: `2d76c0d1faa391a8266f5b127045495a27f8fb129f97827bfc8997941d88698b`. (The earlier v1.2.0 GitHub pre-release asset was built before later GUI fixes; verify whichever file you download against its corresponding release notes/hash.)
 
 ### Portable console mode (advanced / legacy)
 

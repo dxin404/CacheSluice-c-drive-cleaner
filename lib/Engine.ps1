@@ -5,6 +5,9 @@ Set-StrictMode -Version 2.0
 if (-not (Get-Command Expand-CacheSluiceRulePath -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'PathGuard.ps1')
 }
+if (-not (Get-Command Get-CacheSluiceClassifierAdvice -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Classifier.ps1')
+}
 if (-not (Get-Command New-CacheSluiceStats -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Handlers.ps1')
 }

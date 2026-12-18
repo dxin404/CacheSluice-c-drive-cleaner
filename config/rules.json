@@ -408,7 +408,7 @@
                   },
                   {
                       "id":  "C11",
-                      "name":  "Steam 游戏 shadercache（默认仅 C 盘库）",
+                      "name":  "Steam 游戏 shadercache（所有本地固定盘库）",
                       "tier":  "S",
                       "admin":  false,
                       "processes":  [
@@ -421,7 +421,7 @@
                                           "minAgeDays":  0
                                       }
                                   ],
-                      "notes":  "只处理 C 盘默认/已注册 Steam 库；其他库不自动处理；关闭 Steam；不删 appmanifest/userdata/workshop；appcache/logs/dumps 见 C13。"
+                      "notes":  "处理所有本地固定盘中从 Steam 配置/已注册库发现的 Steam 库；不处理网络盘/光驱/可移动盘；关闭 Steam；不删 appmanifest/userdata/workshop/common/downloading/temp；appcache/logs/dumps 见 C13。"
                   },
                   {
                       "id":  "C12",

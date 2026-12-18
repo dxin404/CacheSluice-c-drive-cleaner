@@ -15,7 +15,8 @@ Move CacheSluice beyond a fixed list of app paths: inventory installed software,
    - Signer metadata (`Get-AuthenticodeSignature`) is read only for executables named in the rule library.
    - Install directories are **not** searched for arbitrary executables; only rule-known exe names at the install root are checked for registry entries without an exe icon.
 2. **Rule-directed cache discovery**
-   - Rule root tokens are restricted to `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%` (C: drive only, via the existing path guard).
+   - Schema-2 rule root tokens: `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%`, plus `%FIXEDDRIVES%` (all ready local fixed drives) and `%STEAMLIBRARIES%` (Steam libraries discovered from registry + `libraryfolders.vdf` on local fixed drives). PathGuard allows any local fixed drive, protects every drive root/system directory, and still rejects network/removable drives and reparse points.
+   - App rules use schema v2 with `category`, optional `source`/`evidence`, review/expiry ordering validation, and relative-path `never` entries (for example `User\settings.json`).
    - A path pattern is expanded segment by segment; only `*` wildcards in the pattern are enumerated, with a per-rule cap (64 directories).
    - **No full-drive scan, no recursive scan of user directory roots, no project/Documents/Desktop scanning, no reparse-point traversal.**
    - Each candidate directory is checked against `PathGuard` and existing protected paths.
@@ -89,7 +90,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.p
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.2.0
 ```
 
-Discovery tests use a synthetic fixture under `%TEMP%`; they never touch real user caches. They cover high/medium/low tiers, markers, expiry, running apps, never-list preservation, explicit selection deletion, rule path traversal rejection, seed rule DB size (>=30 families / >=90 rules), and generic fallback behavior. Current suite: 27 tests.
+Discovery tests use a synthetic fixture under `%TEMP%`; they never touch real user caches. They cover high/medium/low tiers, markers, expiry, running apps, never-list preservation (including relative-path entries), Chromium Local State traversal rejection, explicit selection deletion, seed rule DB size (>=45 families / >=150 rules) and schema v2, generic fallback, multi-drive Steam library discovery/game-data protection, and classifier safety hints. Current suite: 36 tests. The core suite is 400 tests (including process-cache refresh on apply, multi-drive allowlist/protection, and relative never paths).
 
 ## Next steps
 

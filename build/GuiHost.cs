@@ -73,6 +73,7 @@ namespace CacheSluiceGui
         public string key { get; set; }
         public string appId { get; set; }
         public string appName { get; set; }
+        public string category { get; set; }
         public string ruleId { get; set; }
         public string label { get; set; }
         public string path { get; set; }
@@ -87,6 +88,10 @@ namespace CacheSluiceGui
         public string detected { get; set; }
         public string[] never { get; set; }
         public string[] processNames { get; set; }
+        public double aiScore { get; set; }
+        public string aiHint { get; set; }
+        public string aiReason { get; set; }
+        public string aiModel { get; set; }
     }
 
     internal class ScanResult
@@ -172,6 +177,7 @@ namespace CacheSluiceGui
             }
             if (_workDir == null) throw new Exception("no writable work directory" + (last != null ? ": " + last.Message : ""));
             File.WriteAllText(Path.Combine(_workDir, "config", "app-rules.json"), ReadResource("app-rules.json"), new UTF8Encoding(false));
+            try { File.WriteAllText(Path.Combine(_workDir, "config", "cache-classifier.json"), ReadResource("cache-classifier.json"), new UTF8Encoding(false)); } catch { }
             _script = ReadResource("CacheSluiceGui.ps1");
         }
 
@@ -1466,7 +1472,7 @@ namespace CacheSluiceGui
             ClearGroups();
             List<CacheItem> items = res.items ?? new List<CacheItem>();
             var grouped = items.GroupBy(x => x.ruleId == "generic" ? "generic" : (x.appId ?? x.appName ?? "unknown"))
-                .Select(g => new { Key = g.Key, Items = g.ToList(), Name = g.Key == "generic" ? "通用匹配（中置信度）" : (g.First().appName ?? g.Key) })
+                .Select(g => new { Key = g.Key, Items = g.ToList(), Name = g.Key == "generic" ? "通用匹配（中置信度）" : (((g.First().category ?? "") == "game") ? "游戏 · " + (g.First().appName ?? g.Key) : (g.First().appName ?? g.Key)) })
                 .OrderByDescending(g => g.Items.Any(i => i.tier == "high"))
                 .ThenBy(g => g.Key == "generic" ? 1 : 0)
                 .ThenByDescending(g => g.Items.Sum(i => i.sizeBytes))
@@ -1593,8 +1599,12 @@ namespace CacheSluiceGui
                 tip.AutoPopDelay = 12000;
                 tip.InitialDelay = 350;
                 tip.ReshowDelay = 100;
-                tip.SetToolTip(row, (item.path ?? "") + "\r\n" + (item.reason ?? "") + "\r\n规则: " + (item.ruleId ?? ""));
-                tip.SetToolTip(nameLabel, (item.reason ?? "") + "\r\n检测: " + (item.detected ?? ""));
+                string aiTip = "";
+                if (!string.IsNullOrEmpty(item.aiHint)) {
+                    aiTip = "\r\nAI 建议: " + item.aiHint + " (" + item.aiScore.ToString("0.00") + ") · " + (item.aiReason ?? "");
+                }
+                tip.SetToolTip(row, (item.path ?? "") + "\r\n" + (item.reason ?? "") + "\r\n规则: " + (item.ruleId ?? "") + aiTip);
+                tip.SetToolTip(nameLabel, (item.reason ?? "") + "\r\n检测: " + (item.detected ?? "") + aiTip);
 
                 RowBinding binding = new RowBinding();
                 binding.Item = item;
