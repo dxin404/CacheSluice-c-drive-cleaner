@@ -17,7 +17,7 @@
 
 Requirements: Windows 10/11 x64. The GUI uses the built-in Windows PowerShell 5.1 / .NET Framework 4.x engine in-process; no installer and no network connection are required.
 
-SHA-256 of the current repo-root `CacheSluice.Gui.exe`: `ef3063dfd08f993f3dda2e2970c9db51fe637e7a78207931f5caf00159e44375`. (The earlier v1.2.0 GitHub pre-release asset was built before later GUI fixes; verify whichever file you download against its corresponding release notes/hash.)
+SHA-256 of the current repo-root `CacheSluice.Gui.exe`: `49c39253419bfccc38fcf682b9c5dadf20e04259a4f466ea24956ae1bd4eb059`. (The earlier v1.2.0 GitHub pre-release asset was built before later GUI fixes; verify whichever file you download against its corresponding release notes/hash.)
 
 ### Portable console mode (advanced / legacy)
 

@@ -1,4 +1,4 @@
-﻿# CacheSluice - path, permission, process, reparse and update guards.
+# CacheSluice - path, permission, process, reparse and update guards.
 # Pure in-process PowerShell/.NET. No external executables are started from this file.
 
 Set-StrictMode -Version 2.0
@@ -297,6 +297,34 @@ function Get-CacheSluiceRunningProcessNames {
     return $script:CacheSluiceProcessCache
 }
 
+function Reset-CacheSluiceProcessCache {
+    $script:CacheSluiceProcessCache = $null
+}
+
+function Test-CacheSluiceNeverMatch {
+    param([string]$FullPath, [string]$Root, [string]$Name, [string[]]$Patterns)
+    if ($null -eq $Patterns -or $Patterns.Count -eq 0) { return $false }
+    $rel = ''
+    try {
+        $nf = ConvertTo-CacheSluiceNormalPath $FullPath
+        $nr = ConvertTo-CacheSluiceNormalPath $Root
+        if ((Test-CacheSluiceWithinRoot -Path $nf -Root $nr) -and $nf.Length -gt $nr.Length) {
+            $rel = $nf.Substring($nr.Length).TrimStart('\')
+        }
+    } catch { }
+    foreach ($x in $Patterns) {
+        if ([string]::IsNullOrWhiteSpace([string]$x)) { continue }
+        $pat = [string]$x
+        if ($pat -match '[\\/]') {
+            $pat = $pat -replace '/', '\'
+            if (-not [string]::IsNullOrWhiteSpace($rel) -and $rel -like $pat) { return $true }
+        } elseif ($Name -like $pat) {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Test-CacheSluiceProcessesRunning {
     param([string[]]$Processes)
     if ($null -eq $Processes -or $Processes.Count -eq 0) { return [pscustomobject]@{ Running = $false; Matches = @() } }
@@ -381,24 +409,25 @@ function Get-CacheSluiceTreeMeta {
         $extDir = ConvertTo-CacheSluiceExtendedPath $dir
         try { $di = [System.IO.DirectoryInfo]::new($extDir) } catch { $meta.Errors++; continue }
         try { $items = @($di.EnumerateFileSystemInfos()) } catch { $meta.Errors++; continue }
-        if ($di.LastWriteTime -gt $meta.Newest) { $meta.Newest = $di.LastWriteTime }
+        try { if ($di.LastWriteTime -gt $meta.Newest) { $meta.Newest = $di.LastWriteTime } } catch { $meta.Errors++ }
         foreach ($it in $items) {
-            $skip = $false
-            foreach ($x in $ExcludeNames) { if ($it.Name -like $x) { $skip = $true; break } }
-            if ($skip) { continue }
-            $full = ConvertFrom-CacheSluiceExtendedPath $it.FullName
-            if (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            $full = ''
+            try { $full = ConvertFrom-CacheSluiceExtendedPath $it.FullName } catch { $meta.Errors++; continue }
+            if (Test-CacheSluiceNeverMatch -FullPath $full -Root $root -Name ([string]$it.Name) -Patterns $ExcludeNames) { continue }
+            $attr = 0
+            try { $attr = [int]$it.Attributes } catch { $meta.Errors++; continue }
+            if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
                 $meta.Reparse = $true
                 continue
             }
-            if (($it.Attributes -band [System.IO.FileAttributes]::Directory) -ne 0) {
+            if (($attr -band [System.IO.FileAttributes]::Directory) -ne 0) {
                 $meta.Dirs++
-                if ($it.LastWriteTime -gt $meta.Newest) { $meta.Newest = $it.LastWriteTime }
+                try { if ($it.LastWriteTime -gt $meta.Newest) { $meta.Newest = $it.LastWriteTime } } catch { $meta.Errors++ }
                 $stack.Push($full)
             } else {
                 $meta.Files++
-                try { $meta.Bytes += [int64]$it.Length } catch { }
-                try { if ($it.LastWriteTime -gt $meta.Newest) { $meta.Newest = $it.LastWriteTime } } catch { }
+                try { $meta.Bytes += [int64]$it.Length } catch { $meta.Errors++ }
+                try { if ($it.LastWriteTime -gt $meta.Newest) { $meta.Newest = $it.LastWriteTime } } catch { $meta.Errors++ }
             }
         }
     }

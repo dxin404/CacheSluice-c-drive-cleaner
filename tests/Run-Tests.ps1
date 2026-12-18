@@ -1,4 +1,4 @@
-﻿# CacheSluice tests - pure in-process; synthetic fixture under TEMP; never touches real caches.
+# CacheSluice tests - pure in-process; synthetic fixture under TEMP; never touches real caches.
 # Usage (from the project folder):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
 
@@ -526,6 +526,24 @@ try {
     Check ($null -ne $d1 -and $d1.status -eq 'skipped' -and ($d1.notes -join ' ') -match 'msedge') 'Fake msedge causes D1 skip'
     Check ($null -ne $d5 -and $d5.status -eq 'ready' -and (($d5.notes -join ' ') -match 'chrome')) 'Fake chrome skips only Chrome target of D5; Brave remains planned'
     Check (Test-PathExists (Join-Path $E 'Default\Cache\e.bin')) 'Process-guard dry-run did not delete Edge cache'
+    $env:CACHESLUICE_FAKE_PROCESSES = ''
+
+    # ===== 3b. apply stage refreshes running-process snapshot after confirmation =====
+    $guardDir = Join-Path $LA 'GuardTest\Cache'
+    Write-TestFile (Join-Path $guardDir 'old.bin') 'guard' 10
+    $guardRule = [pscustomobject]@{
+        id = 'T1'; name = 'Guard test'; tier = 'S'; admin = $false; sensitive = $false
+        targets = @([pscustomobject]@{ kind = 'contents'; paths = @('%LOCALAPPDATA%\GuardTest\Cache'); minAgeDays = 0; processes = @('guard-test') })
+    }
+    $gInc = New-Object 'System.Collections.Generic.HashSet[string]'
+    $gExc = New-Object 'System.Collections.Generic.HashSet[string]'
+    $gOvr = @{}
+    $env:CACHESLUICE_FAKE_PROCESSES = ''
+    $gDry = Invoke-CacheSluiceRuleSet -Rules @($guardRule) -Profile 'standard' -Apply $false -IncludeSet $gInc -ExcludeSet $gExc -Overrides $gOvr -Admin $false -Pending $false -ScriptRoot $scriptRoot -Unattended $false
+    $env:CACHESLUICE_FAKE_PROCESSES = 'guard-test'
+    $gApply = Invoke-CacheSluiceRuleSet -Rules @($guardRule) -Profile 'standard' -Apply $true -IncludeSet $gInc -ExcludeSet $gExc -Overrides $gOvr -Admin $false -Pending $false -ScriptRoot $scriptRoot -Unattended $false
+    Check ($gDry.Totals.PlannedFiles -ge 1) 'Process-guard fixture is planned before app starts'
+    Check (($gApply.Totals.DeletedFiles -eq 0) -and (Test-PathExists (Join-Path $guardDir 'old.bin'))) 'Apply refreshes process snapshot after confirmation'
     $env:CACHESLUICE_FAKE_PROCESSES = ''
 
     # ===== 4. standard dry-run =====

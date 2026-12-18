@@ -49,7 +49,7 @@ Move CacheSluice beyond a fixed list of app paths: inventory installed software,
 Built as a separate WinForms executable so the v1.0.0 console/Store package is untouched:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.2.0
 # dist\CacheSluice.Gui.exe
 ```
 
@@ -86,7 +86,7 @@ Current prototype limitations:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.2.0
 ```
 
 Discovery tests use a synthetic fixture under `%TEMP%`; they never touch real user caches. They cover high/medium/low tiers, markers, expiry, running apps, never-list preservation, explicit selection deletion, rule path traversal rejection, seed rule DB size (>=30 families / >=90 rules), and generic fallback behavior. Current suite: 27 tests.

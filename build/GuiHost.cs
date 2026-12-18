@@ -734,7 +734,6 @@ namespace CacheSluiceGui
         private Timer _scanTimer;
         private int _scanSeconds;
         private Panel _resizeHint;
-        private bool _resizing;
         private bool _layoutQueued;
         private RoundButton _cleanButton;
         private RoundButton _refreshButton;
@@ -746,6 +745,7 @@ namespace CacheSluiceGui
         private Panel _infoBody;
         private Label _infoTitle;
         private Label _infoSub;
+        private bool _infoNeedRender = true;
         private RoundButton _navCache;
         private RoundButton _navRules;
         private RoundButton _navLog;
@@ -1041,9 +1041,19 @@ namespace CacheSluiceGui
 
         private void RelayoutInfoPage()
         {
-            if (_infoPage == null || _infoBody == null || _resizing) return;
-            _infoBody.Bounds = new Rectangle(0, 72, Math.Max(10, _infoPage.ClientSize.Width), Math.Max(10, _infoPage.ClientSize.Height - 72));
-            RenderInfo();
+            if (_infoPage == null || _infoBody == null || !_infoPage.Visible) return;
+            int newW = Math.Max(10, _infoPage.ClientSize.Width);
+            int newH = Math.Max(10, _infoPage.ClientSize.Height - 72);
+            if (_infoBody.Bounds.Width != newW || _infoBody.Bounds.Height != newH)
+                _infoBody.Bounds = new Rectangle(0, 72, newW, newH);
+            if (_infoNeedRender || _infoBody.Controls.Count == 0)
+            {
+                RenderInfo();
+            }
+            else
+            {
+                LayoutInfoCards();
+            }
         }
 
         private void ShowInfoPage(string title, string sub, List<InfoBlock> blocks, RoundButton nav)
@@ -1051,6 +1061,7 @@ namespace CacheSluiceGui
             _infoTitle.Text = title;
             _infoSub.Text = sub;
             _infoBlocks = blocks ?? new List<InfoBlock>();
+            _infoNeedRender = true;
             _infoPage.Visible = true;
             _cachePage.Visible = true;
             PositionInfoPage();
@@ -1059,13 +1070,47 @@ namespace CacheSluiceGui
             RelayoutInfoPage();
         }
 
+        private void ClearControlsSafe(Control parent)
+        {
+            if (parent == null) return;
+            Control[] old = new Control[parent.Controls.Count];
+            parent.Controls.CopyTo(old, 0);
+            for (int i = 0; i < old.Length; i++) old[i].Dispose();
+            parent.Controls.Clear();
+        }
+
+        private void LayoutInfoCards()
+        {
+            if (_infoBody == null) return;
+            _infoBody.SuspendLayout();
+            try
+            {
+                int w = Math.Max(320, _infoBody.ClientSize.Width - 16);
+                int y = 0;
+                foreach (Control c in _infoBody.Controls)
+                {
+                    RoundedPanel card = c as RoundedPanel;
+                    if (card == null || card.Controls.Count < 2) continue;
+                    Label head = card.Controls[0] as Label;
+                    Label body = card.Controls[1] as Label;
+                    if (head == null || body == null) continue;
+                    head.Size = new Size(Math.Max(100, w - 28), 24);
+                    int bh = TextRenderer.MeasureText(body.Text, body.Font, new Size(Math.Max(100, w - 28), 4000), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height;
+                    body.Size = new Size(Math.Max(100, w - 28), Math.Max(20, bh));
+                    card.Width = w;
+                    card.Height = 40 + body.Height + 16;
+                    card.Location = new Point(0, y);
+                    y += card.Height + 10;
+                }
+            }
+            finally { _infoBody.ResumeLayout(); }
+        }
+
         private void RenderInfo()
         {
             if (_infoBody == null) return;
-            foreach (Control c in _infoBody.Controls) c.Dispose();
-            _infoBody.Controls.Clear();
+            ClearControlsSafe(_infoBody);
             int w = Math.Max(320, _infoBody.ClientSize.Width - 16);
-            int y = 0;
             foreach (InfoBlock b in _infoBlocks)
             {
                 RoundedPanel card = new RoundedPanel();
@@ -1084,15 +1129,12 @@ namespace CacheSluiceGui
                 Label body = MakeLabel(b.Body, 9f, Theme.Muted, false);
                 body.AutoSize = false;
                 body.BackColor = Theme.Card;
-                int bh = TextRenderer.MeasureText(b.Body, body.Font, new Size(Math.Max(100, w - 28), 4000), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height;
-                body.Size = new Size(Math.Max(100, w - 28), Math.Max(20, bh));
                 body.Location = new Point(14, 40);
                 card.Controls.Add(body);
-                card.Height = 40 + body.Height + 16;
-                card.Location = new Point(0, y);
                 _infoBody.Controls.Add(card);
-                y += card.Height + 10;
             }
+            _infoNeedRender = false;
+            LayoutInfoCards();
         }
 
         private Control BuildMiddle()
@@ -1415,11 +1457,7 @@ namespace CacheSluiceGui
             _syncing = true;
             _groups.Clear();
             _rows.Clear();
-            if (_listPanel != null)
-            {
-                foreach (Control c in _listPanel.Controls) c.Dispose();
-                _listPanel.Controls.Clear();
-            }
+            if (_listPanel != null) ClearControlsSafe(_listPanel);
             _syncing = false;
         }
 
@@ -1706,9 +1744,9 @@ namespace CacheSluiceGui
             bool allHigh = highs.Count > 0 && highs.All(r => r.Box.Checked);
             _selectHigh.Checked = allHigh;
             _syncing = old;
+            UpdateSelectedDisplay(selected.Count, bytes);
             if (!_showCleanResult)
             {
-                UpdateSelectedDisplay(selected.Count, bytes);
                 _cleanStatus.Text = selected.Count > 0
                     ? "点击清理后仍需确认"
                     : (_scanning ? "正在扫描…" : "高置信度默认选中；中置信度需手动勾选。");
@@ -1776,7 +1814,7 @@ namespace CacheSluiceGui
 
         private void RelayoutGroups()
         {
-            if (_listPanel == null || _resizing) return;
+            if (_listPanel == null) return;
             _listPanel.SuspendLayout();
             try
             {
@@ -1887,7 +1925,7 @@ namespace CacheSluiceGui
 
         public bool PreFilterMessage(ref Message m)
         {
-            if (m.Msg == 0x020A && _listHost != null && _listHost.Visible && _listHost.IsHandleCreated)
+            if (m.Msg == 0x020A && _listHost != null && _listHost.Visible && _listHost.IsHandleCreated && (_infoPage == null || !_infoPage.Visible))
             {
                 Point p = Control.MousePosition;
                 Rectangle r = _listHost.RectangleToScreen(_listHost.ClientRectangle);
@@ -1983,12 +2021,14 @@ namespace CacheSluiceGui
 
         private void UpdateScrollBar()
         {
-            if (_listPanel == null || _listScroll == null || _resizing) return;
+            if (_listPanel == null || _listScroll == null) return;
             int content = 0;
             foreach (AppGroup g in _groups) content += g.Card.Height + g.Card.Margin.Bottom;
             int viewport = Math.Max(1, _listPanel.ClientSize.Height);
             int max = Math.Max(0, content - viewport);
             int current = Math.Max(0, Math.Min(max, _scrollValue));
+            bool clamped = (current != _scrollValue);
+            _scrollValue = current;
             bool old = _syncingScroll;
             _syncingScroll = true;
             try
@@ -2000,6 +2040,7 @@ namespace CacheSluiceGui
                 if (needScroll) _listScroll.BringToFront();
             }
             finally { _syncingScroll = old; }
+            if (clamped) LayoutGroupPositions();
         }
 
         private static bool IsProcessStillRunning(string[] names)
@@ -2153,6 +2194,8 @@ namespace CacheSluiceGui
         [STAThread]
         private static void Main()
         {
+            AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling", false);
+            AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             try

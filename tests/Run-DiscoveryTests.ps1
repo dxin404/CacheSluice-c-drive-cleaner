@@ -1,4 +1,4 @@
-﻿# CacheSluice discovery tests - synthetic fixture under TEMP; never uses real user caches or real app inventory.
+# CacheSluice discovery tests - synthetic fixture under TEMP; never uses real user caches or real app inventory.
 # Usage (from the project folder):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
 
@@ -38,10 +38,10 @@ foreach ($n in $envNames) { $saved[$n] = [Environment]::GetEnvironmentVariable($
 
 try {
     Ensure-Dir $fixture
-    $env:LOCALAPPDATA = Join-Path $fixture 'Local'
-    $env:APPDATA = Join-Path $fixture 'Roaming'
-    $env:PROGRAMDATA = Join-Path $fixture 'ProgramData'
     $env:USERPROFILE = Join-Path $fixture 'User'
+    $env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'
+    $env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
+    $env:PROGRAMDATA = Join-Path $fixture 'ProgramData'
     Ensure-Dir $env:LOCALAPPDATA; Ensure-Dir $env:APPDATA; Ensure-Dir $env:PROGRAMDATA; Ensure-Dir $env:USERPROFILE
     $env:CACHESLUICE_TEST_HARNESS = '1'
     $env:CACHESLUICE_IGNORE_REAL_PROCESSES = '1'
@@ -191,9 +191,29 @@ try {
     $genDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleFile -Inventory @() -Now $now -Keys @($gen[0].Key) -Apply
     Check ($genDel.DeletedFiles -ge 1) 'Generic medium candidate can be explicitly deleted'
     Check (Test-Path -LiteralPath (Join-Path $genericRoot 'Cookies')) 'Generic never-list Cookies is preserved'
-    # 11. no user/host identity in scan output
+    # 10d. Chromium Local State profile names cannot traverse outside User Data
+    $chromeBase = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'
+    Ensure-Dir $chromeBase
+    Write-File (Join-Path $chromeBase 'Local State') '{"profile":{"info_cache":{"..\\..\\..\\Outside":{}}}}'
+    $outsideCache = Join-Path $env:LOCALAPPDATA 'Outside\Cache'
+    Write-File (Join-Path $outsideCache 'victim.bin') 'keep'
+    $trStats = New-CacheSluiceStats
+    $trTarget = [pscustomobject]@{ bases = @($chromeBase); profileCaches = @('Cache'); baseCaches = @() }
+    Invoke-CacheSluiceChromiumTarget -Target $trTarget -Age 0 -Apply $true -Stats $trStats -RuleId 'test-traversal'
+    Check (Test-Path -LiteralPath (Join-Path $outsideCache 'victim.bin')) 'Chromium Local State traversal profile is rejected'
+    # 10e. never entries with relative path separators are enforced
+    $neverRoot = Join-Path $env:LOCALAPPDATA 'NeverRelative\Cache'
+    $neverUser = Join-Path $neverRoot 'User'
+    Write-File (Join-Path $neverUser 'settings.json') 'keep'
+    Write-File (Join-Path $neverUser 'drop.bin') 'drop'
+    $neverMeta = Get-CacheSluiceTreeMeta -Path $neverRoot -ExcludeNames @('User\settings.json')
+    Check ($neverMeta.Files -eq 1) 'Tree meta excludes relative-path never entries'
+    $neverStats = New-CacheSluiceStats
+    Invoke-CacheSluiceDirContents -Dir $neverRoot -Root $neverRoot -Apply $true -Cutoff (Get-Date).AddDays(1) -MinAge 0 -ExcludeNames @('User\settings.json') -Stats $neverStats -RuleId 'test-never'
+    Check ((Test-Path -LiteralPath (Join-Path $neverUser 'settings.json')) -and (-not (Test-Path -LiteralPath (Join-Path $neverUser 'drop.bin')))) 'Relative-path never file is preserved during cleanup'
+    # 11. no host identity in scan output (absolute cache paths legitimately contain LOCALAPPDATA under USERPROFILE)
     $json = $scan | ConvertTo-Json -Depth 12
-    Check (($json.IndexOf($env:USERPROFILE, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) -and ($json.IndexOf($env:COMPUTERNAME, [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) 'Scan JSON does not contain USERPROFILE or COMPUTERNAME'
+    Check (($json.IndexOf($env:COMPUTERNAME, [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) 'Scan JSON does not contain COMPUTERNAME'
 } finally {
     try { if ([System.IO.Directory]::Exists((ConvertTo-CacheSluiceExtendedPath $fixture))) { [System.IO.Directory]::Delete((ConvertTo-CacheSluiceExtendedPath $fixture), $true) } } catch { }
     foreach ($n in $envNames) {

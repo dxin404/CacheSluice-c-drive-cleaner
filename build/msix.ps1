@@ -1,8 +1,8 @@
-﻿# Build an unsigned MSIX package for Microsoft Store submission.
+# Build an unsigned MSIX package for Microsoft Store submission.
 # Store re-signs the package; no local certificate is needed for submission.
 # Local sideload testing requires a trusted development certificate (admin).
 param(
-    [string]$Version = '1.0.0',
+    [string]$Version = '1.2.0',
     [string]$Output = ''
 )
 $ErrorActionPreference = 'Stop'
