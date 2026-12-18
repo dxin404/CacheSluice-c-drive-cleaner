@@ -563,6 +563,7 @@ try {
     Check ($r.Code -eq 0 -and $null -ne $r.Json) 'Standard dry-run returns JSON, exit 0'
     $sDry = $r.Json
     Check ($sDry.mode -eq 'dry-run' -and $sDry.profile -eq 'standard') 'Standard dry-run mode/profile correct'
+    Check (-not ($r.Text -match '[^\x00-\x7F]')) 'CLI JSON output is ASCII-safe for legacy console code pages'
     Check ($sDry.PSObject.Properties['host'] -eq $null -and $sDry.PSObject.Properties['user'] -eq $null) 'Report JSON has no host/user fields'
     Check ($sDry.totals.PlannedBytes -gt 0) 'Standard dry-run plans bytes'
     $e1 = Get-RuleResult $r 'E1'
