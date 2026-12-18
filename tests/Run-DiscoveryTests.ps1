@@ -1,4 +1,4 @@
-# CacheSluice discovery tests - synthetic fixture under TEMP; never uses real user caches or real app inventory.
+﻿# CacheSluice discovery tests - synthetic fixture under TEMP; never uses real user caches or real app inventory.
 # Usage (from the project folder):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
 

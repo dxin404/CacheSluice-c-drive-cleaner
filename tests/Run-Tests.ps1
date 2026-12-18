@@ -1,4 +1,4 @@
-# CacheSluice tests - pure in-process; synthetic fixture under TEMP; never touches real caches.
+﻿# CacheSluice tests - pure in-process; synthetic fixture under TEMP; never touches real caches.
 # Usage (from the project folder):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
 

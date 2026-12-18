@@ -1,4 +1,4 @@
-# CacheSluice - lightweight offline cache-safety classifier (advisory only).
+﻿# CacheSluice - lightweight offline cache-safety classifier (advisory only).
 # Pure in-process PowerShell/.NET. No network, no external processes.
 # IMPORTANT: the classifier never authorizes deletion. Tier/rule/path guards remain authoritative.
 

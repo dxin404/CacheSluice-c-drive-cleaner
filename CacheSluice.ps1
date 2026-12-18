@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   CacheSluice - safe, auditable C: drive cache cleaner with zero external subprocesses.
 

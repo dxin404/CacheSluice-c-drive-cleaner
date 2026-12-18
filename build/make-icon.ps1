@@ -1,4 +1,4 @@
-Add-Type -AssemblyName System.Drawing
+﻿Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
 $size = 1024
 $bmp = New-Object System.Drawing.Bitmap $size, $size

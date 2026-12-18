@@ -1,4 +1,4 @@
-# Build the CacheSluice GUI prototype (single WinForms exe, .NET Framework 4.x + in-process Windows PowerShell runspace).
+﻿# Build the CacheSluice GUI prototype (single WinForms exe, .NET Framework 4.x + in-process Windows PowerShell runspace).
 # The existing console CacheSluice.exe / Store package are intentionally untouched.
 param(
     [string]$Output = '',
