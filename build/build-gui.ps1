@@ -71,3 +71,6 @@ $size = (Get-Item -LiteralPath $Output).Length
 Write-Output ("Built: $Output")
 Write-Output ("Version: $($info.ProductName) $($info.ProductVersion)")
 Write-Output ("Size: {0:N1} KB ({1:N2} MB)" -f ($size / 1KB), ($size / 1MB))
+$rootCopy = Join-Path (Split-Path $PSScriptRoot -Parent) 'CacheSluice.Gui.exe'
+Copy-Item -LiteralPath $Output -Destination $rootCopy -Force
+Write-Output ("Root copy: $rootCopy")
