@@ -55,8 +55,10 @@ $hostCs = Join-Path $PSScriptRoot 'GuiHost.cs'
 $rules = Join-Path $project 'config\app-rules.json'
 $manifest = Join-Path $PSScriptRoot 'app.manifest'
 if (Test-Path -LiteralPath $Output) { Remove-Item -LiteralPath $Output -Force }
+$icon = Join-Path $PSScriptRoot '..\assets\cache-sluice-icon.ico'
+if (-not (Test-Path -LiteralPath $icon)) { throw "Icon not found: $icon (run build/make-icon.ps1)" }
 
-& $csc /nologo /target:winexe "/out:$Output" "/win32manifest:$manifest" `
+& $csc /nologo /target:winexe "/out:$Output" "/win32manifest:$manifest" "/win32icon:$icon" `
     '/r:System.Windows.Forms.dll' '/r:System.Drawing.dll' '/r:System.Web.Extensions.dll' '/r:System.Core.dll' "/r:$sma" `
     "/resource:$combinedPath,CacheSluiceGui.ps1" `
     "/resource:$rules,app-rules.json" `
