@@ -13,6 +13,18 @@ if (-not (Get-Command New-CacheSluiceStats -ErrorAction SilentlyContinue)) {
 }
 
 $script:CacheSluiceToolVersion = '1.2.0'
+
+function ConvertTo-CacheSluiceAsciiJson {
+    param([string]$Json)
+    if ([string]::IsNullOrEmpty($Json)) { return $Json }
+    $sb = New-Object System.Text.StringBuilder ($Json.Length + 16)
+    foreach ($ch in $Json.ToCharArray()) {
+        $code = [int]$ch
+        if ($code -le 0x7F) { [void]$sb.Append($ch) }
+        else { [void]$sb.Append('\u').Append($code.ToString('x4')) }
+    }
+    return $sb.ToString()
+}
 $script:CacheSluiceRunStamp = ''
 $script:CacheSluiceRuleCache = $null
 $script:CacheSluiceGuidanceCache = $null
@@ -676,7 +688,7 @@ function Invoke-CacheSluiceMain {
         Add-CacheSluiceEvent "audit scan done items=$($auditData.Items.Count) unknown=$($auditData.UnknownCount)"
         Write-CacheSluiceReportFiles -Report $report -OutCtx $outCtx -Manifest $false
         if ($Json) {
-            Write-Output ($report | ConvertTo-Json -Depth 12)
+            Write-Output (ConvertTo-CacheSluiceAsciiJson -Json ($report | ConvertTo-Json -Depth 12))
             return 0
         }
         if (-not $Quiet) {
@@ -723,7 +735,7 @@ function Invoke-CacheSluiceMain {
         }
         Add-CacheSluiceEvent "dry-run done planned=$($scan.Totals.PlannedBytes) errors=$($scan.Totals.Errors)"
         Write-CacheSluiceReportFiles -Report $report -OutCtx $outCtx -Manifest $Manifest
-        if ($Json) { Write-Output ($report | ConvertTo-Json -Depth 12); return $(if ($scan.Totals.Errors -gt 0) { 1 } else { 0 }) }
+        if ($Json) { Write-Output (ConvertTo-CacheSluiceAsciiJson -Json ($report | ConvertTo-Json -Depth 12)); return $(if ($scan.Totals.Errors -gt 0) { 1 } else { 0 }) }
         if (-not $Quiet) {
             Show-CacheSluiceHeader -Mode '扫描/预览（只读）' -Profile $Profile -Admin $admin -Pending $pending -FreeBefore $freeBefore
             Show-CacheSluiceRuleTable -Results @($scan.Results) -Apply $false
@@ -753,7 +765,7 @@ function Invoke-CacheSluiceMain {
         }
         Add-CacheSluiceEvent "apply: no eligible work"
         Write-CacheSluiceReportFiles -Report $report -OutCtx $outCtx -Manifest $Manifest
-        if ($Json) { Write-Output ($report | ConvertTo-Json -Depth 12); return $(if ($scan.Totals.Errors -gt 0) { 1 } else { 0 }) }
+        if ($Json) { Write-Output (ConvertTo-CacheSluiceAsciiJson -Json ($report | ConvertTo-Json -Depth 12)); return $(if ($scan.Totals.Errors -gt 0) { 1 } else { 0 }) }
         if (-not $Quiet) {
             Show-CacheSluiceHeader -Mode '清理（无命中）' -Profile $Profile -Admin $admin -Pending $pending -FreeBefore $freeBefore
             Show-CacheSluiceRuleTable -Results @($scan.Results) -Apply $false
@@ -820,7 +832,7 @@ function Invoke-CacheSluiceMain {
     Add-CacheSluiceEvent ("apply done deleted=$($applyRun.Totals.DeletedBytes) skipped=$($applyRun.Totals.SkippedBytes) errors=$($applyRun.Totals.Errors)")
     Write-CacheSluiceReportFiles -Report $report -OutCtx $outCtx -Manifest $Manifest
     $exitCode = if ($applyRun.Totals.Errors -gt 0 -or $applyErrors.Count -gt 0) { 1 } else { 0 }
-    if ($Json) { Write-Output ($report | ConvertTo-Json -Depth 12); return $exitCode }
+    if ($Json) { Write-Output (ConvertTo-CacheSluiceAsciiJson -Json ($report | ConvertTo-Json -Depth 12)); return $exitCode }
     if (-not $Quiet) {
         Show-CacheSluiceHeader -Mode '清理结果' -Profile $Profile -Admin $admin -Pending $pending -FreeBefore $freeBefore
         Show-CacheSluiceRuleTable -Results @($applyRun.Results) -Apply $true
