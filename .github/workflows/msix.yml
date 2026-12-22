@@ -65,25 +65,25 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.2.0
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.0
           if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
 
       - name: Build unsigned MSIX for Store submission
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.2.0
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.3.0
           if ($LASTEXITCODE -ne 0) { throw "msix build failed: $LASTEXITCODE" }
-          $msix = 'dist\CacheSluice-1.2.0-x64.msix'
+          $msix = 'dist\CacheSluice-1.3.0-x64.msix'
           if (-not (Test-Path -LiteralPath $msix)) { throw "missing $msix" }
           $hash = (Get-FileHash -LiteralPath $msix -Algorithm SHA256).Hash.ToLower()
-          "$hash  CacheSluice-1.2.0-x64.msix" | Tee-Object -FilePath 'dist\CacheSluice-1.2.0-x64.msix.sha256'
+          "$hash  CacheSluice-1.3.0-x64.msix" | Tee-Object -FilePath 'dist\CacheSluice-1.3.0-x64.msix.sha256'
           (Get-Item -LiteralPath $msix).VersionInfo | Select-Object ProductName,ProductVersion | Format-List
 
       - name: Upload MSIX artifact
         uses: actions/upload-artifact@v7
         with:
           name: CacheSluice-msix-unsigned
-          path: dist/CacheSluice-1.2.0-x64.msix
+          path: dist/CacheSluice-1.3.0-x64.msix
           if-no-files-found: error
           retention-days: 14

@@ -16,7 +16,7 @@
 
 ## Quick start: how do I free up C drive space with CacheSluice?
 
-1. Get `CacheSluice.Gui.exe` directly from the repository root (it is committed at the top level) or from the [v1.2.0 pre-release](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.2.0); no unzip or installer step is required.
+1. Get `CacheSluice.Gui.exe` directly from the repository root (it is committed at the top level) or from the [v1.3.0 pre-release](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.3.0); no unzip or installer step is required. The same build is available in the Microsoft Store as the 1.3.0 update once Partner Center certification completes.
 2. Double-click `CacheSluice.Gui.exe`. The build is unsigned, so Windows SmartScreen may show “Windows protected your PC” — choose **More info → Run anyway**.
 3. The GUI automatically inventories installed software and scans rule-matched cache candidates (read-only). High-confidence items are selected by default; medium-confidence items are optional and unchecked; low-confidence items are counted but not shown.
 4. Review the selection and the large “selected / total size” number in the top-right **清理控制** card.
@@ -25,11 +25,11 @@
 
 Requirements: Windows 10/11 x64. The GUI uses the built-in Windows PowerShell 5.1 / .NET Framework 4.x engine in-process; no installer and no network connection are required.
 
-SHA-256 of the current repo-root `CacheSluice.Gui.exe`: `13f2820e550a0d382e82dde94800e9f66749144ccf02d20db398fd7d0d9b2c66`. (The earlier v1.2.0 GitHub pre-release asset was built before later GUI fixes and experimental features; verify whichever file you download against its corresponding release notes/hash.)
+SHA-256 of the current repo-root `CacheSluice.Gui.exe` (v1.3.0): `dd2a6eff78ef145f18bf5d96bbc050d3678e64b789601d5d36c74c8bef012e42`. (The earlier v1.2.0 GitHub pre-release asset and Store package were built before later GUI fixes and experimental features; verify whichever file you download against its corresponding release notes/hash.)
 
 ### Experimental (Beta) features — default off, use at your own risk
 
-The GUI 1.2.0 build on branch `feature/ai-compress` adds an experimental card at the bottom of the right column: **“实验性功能（Beta）” — 动态压缩（NTFS 透明压缩） / 内容识别**. **Both features are off by default on every launch and are not default safety features.**
+The GUI 1.3.0 build adds an experimental card at the bottom of the right column: **“实验性功能（Beta）” — 动态压缩（NTFS 透明压缩） / 内容识别**. **Both features are off by default on every launch and are not default safety features.**
 
 - **Enable flow**: tick one of the two experimental checkboxes → warning dialog (default **No**) → for compression, tick cache rows and click **压缩所选** / **解压所选** → second warning confirmation (default **No**). Content recognition re-scans read-only after its opt-in confirmation.
 - **Risks**: experimental misjudgement, data/compatibility/performance risk. NTFS compression is transparent to apps but may affect some programs; content recognition is trained only on synthetic data (`ml/gen_content_dataset.py`), is advisory only, and can only veto/downgrade a candidate. High-confidence user-data content evidence sets `ContentVeto=true`, `Deletable=false`, downgrades `high`→`medium` and marks the row “实验性内容否决(Beta)”; `never` lists, PathGuard and running-app skips are unchanged. Missing/corrupt models degrade to neutral.
@@ -39,7 +39,7 @@ The GUI 1.2.0 build on branch `feature/ai-compress` adds an experimental card at
 
 ### Portable console mode (advanced / legacy)
 
-The repository also contains the original 1/2/3/4 console engine (`CacheSluice.ps1`, 81 executable rules + 41 guidance items) and its single-file build (`build\build.ps1 -Version 1.2.0` → `dist\CacheSluice.exe`). The old `v1.0.0` GitHub pre-release is the legacy ClearC-named console build.
+The repository also contains the original 1/2/3/4 console engine (`CacheSluice.ps1`, 81 executable rules + 41 guidance items) and its single-file build (`build\build.ps1 -Version 1.3.0` → `dist\CacheSluice.exe`). The old `v1.0.0` GitHub pre-release is the legacy ClearC-named console build.
 
 ```powershell
 # read-only preview
@@ -63,7 +63,7 @@ No. The GUI engine only targets cache directories under `%LOCALAPPDATA%`, `%APPD
 
 ### How is CacheSluice different from Windows Disk Cleanup?
 
-| | Windows Disk Cleanup / Storage Sense | CacheSluice GUI 1.2.0 |
+| | Windows Disk Cleanup / Storage Sense | CacheSluice GUI 1.3.0 |
 |---|---|---|
 | Primary target | Windows temp/update/OS leftovers and Recycle Bin (varies by Windows version) | Per-application cache directories of installed software (browsers, Electron apps, GPU drivers, game launchers, dev package managers, media tools) |
 | Discovery | OS-maintained cleanup categories | Registry/Start Menu/AppX inventory + 49 app families / 165 reviewed rules + bounded generic cache-name fallback |
@@ -129,16 +129,16 @@ From Windows PowerShell 5.1 / .NET Framework 4.x:
 
 ```powershell
 # GUI preview (single exe)
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.2.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.0
 # console single exe
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.2.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.0
 # tests (401 + 37 + 53 + 49 checks)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-CompressionTests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-ContentCnnTests.ps1
 # stop the console/GUI build before packing Store MSIX
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.2.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.3.0
 ```
 
 Builds embed the PowerShell engine/scripts and rule JSON into a single C# host: `dist\CacheSluice.Gui.exe` and `dist\CacheSluice.exe`. A convenience copy of the GUI executable is committed at the repository root (`CacheSluice.Gui.exe`) so users can download and run it directly; CI also builds and verifies PE metadata/hash on GitHub-hosted Windows runners; see [docs/BUILDING.md](docs/BUILDING.md), [docs/TESTING.md](docs/TESTING.md) and [.github/workflows/](.github/workflows/).

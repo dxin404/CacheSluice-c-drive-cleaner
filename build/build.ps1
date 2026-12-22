@@ -2,7 +2,7 @@
 # Only build tools are used at build time; the produced exe launches no external programs.
 param(
     [string]$Output = '',
-    [string]$Version = '1.2.0'
+    [string]$Version = '1.3.0'
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot

@@ -1,6 +1,6 @@
 # Software cache discovery (GUI prototype, v1.1.0-dev)
 
-Status: **experimental GUI preview v1.2.0**, renamed to **CacheSluice** on 2026-12-15 (published as an unsigned GitHub pre-release). The legacy Microsoft Store submission `ClearC` 1.0.0 remains in certification under the old name; no CacheSluice Store product or Store update exists yet.
+Status: **GUI v1.3.0**, renamed to **CacheSluice** on 2026-12-15. CacheSluice 1.2.0 and legacy ClearC 1.0.0 are already in the Microsoft Store; v1.3.0 (schema v2 rules, multi-drive, game protections, offline classifier, experimental Beta compression/content analysis) is distributed as an unsigned GitHub pre-release and is being submitted as the next Store update (certification required).
 
 ## Goal
 
@@ -50,7 +50,7 @@ Move CacheSluice beyond a fixed list of app paths: inventory installed software,
 Built as a separate WinForms executable so the v1.0.0 console/Store package is untouched:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.2.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.0
 # dist\CacheSluice.Gui.exe
 ```
 
@@ -87,7 +87,7 @@ Current prototype limitations:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.2.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.0
 ```
 
 Discovery tests use a synthetic fixture under `%TEMP%`; they never touch real user caches. They cover high/medium/low tiers, markers, expiry, running apps, never-list preservation (including relative-path entries), Chromium Local State traversal rejection, explicit selection deletion, seed rule DB size (>=45 families / >=150 rules) and schema v2, generic fallback, multi-drive Steam library discovery/game-data protection, and classifier safety hints. Current suite: 36 tests. The core suite is 400 tests (including process-cache refresh on apply, multi-drive allowlist/protection, and relative never paths).

@@ -11,7 +11,7 @@ No Python, Node, package manager, network access, or downloaded binaries are req
 ## Build
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.2.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.0
 ```
 
 Output: `dist\CacheSluice.exe` (single file, ~150 KB) with:

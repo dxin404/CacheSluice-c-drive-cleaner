@@ -34,14 +34,14 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.2.0
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.0
           if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
 
       - name: Build GUI prototype (unsigned, experimental)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.2.0
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.0
           if ($LASTEXITCODE -ne 0) { throw "GUI build failed: $LASTEXITCODE" }
           if (-not (Test-Path -LiteralPath 'dist\CacheSluice.Gui.exe')) { throw 'missing dist\CacheSluice.Gui.exe' }
           $guiInfo = (Get-Item -LiteralPath 'dist\CacheSluice.Gui.exe').VersionInfo
@@ -55,7 +55,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $exe)) { throw 'missing dist\CacheSluice.exe' }
           $info = (Get-Item -LiteralPath $exe).VersionInfo
           if ($info.ProductName -ne 'CacheSluice') { throw "unexpected ProductName: $($info.ProductName)" }
-          if ($info.ProductVersion -ne '1.2.0') { throw "unexpected ProductVersion: $($info.ProductVersion)" }
+          if ($info.ProductVersion -ne '1.3.0') { throw "unexpected ProductVersion: $($info.ProductVersion)" }
           (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLower() + '  CacheSluice.exe'
 
       - name: Upload unsigned CI artifact

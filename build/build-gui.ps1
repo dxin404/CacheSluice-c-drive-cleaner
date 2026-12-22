@@ -2,7 +2,7 @@
 # The existing console CacheSluice.exe / Store package are intentionally untouched.
 param(
     [string]$Output = '',
-    [string]$Version = '1.2.0'
+    [string]$Version = '1.3.0'
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -84,9 +84,9 @@ Write-Output ("Version: $($info.ProductName) $($info.ProductVersion)")
 Write-Output ("Size: {0:N1} KB ({1:N2} MB)" -f ($size / 1KB), ($size / 1MB))
 $rootCopy = Join-Path (Split-Path $PSScriptRoot -Parent) 'CacheSluice.Gui.exe'
 $isDefaultOutput = ([System.IO.Path]::GetFullPath($Output) -ieq [System.IO.Path]::GetFullPath($defaultOutput))
-if ($Version -eq '1.2.0' -and $isDefaultOutput) {
+if ($Version -eq '1.3.0' -and $isDefaultOutput) {
     Copy-Item -LiteralPath $Output -Destination $rootCopy -Force
     Write-Output ("Root copy: $rootCopy")
 } else {
-    Write-Output "Root copy skipped (only the published 1.2.0 default build updates the repository-root exe)."
+    Write-Output "Root copy skipped (only the published 1.3.0 default build updates the repository-root exe)."
 }
