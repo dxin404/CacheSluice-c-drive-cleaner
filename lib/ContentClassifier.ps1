@@ -1,0 +1,213 @@
+﻿# CacheSluice - experimental KB content classifier wrapper (advisory only, Beta).
+# Pure in-process PowerShell/.NET. Samples at most 4 KB per file, up to a few
+# files per candidate. No network, no external processes, no data upload.
+# The content model only adds evidence (content* fields). It never bypasses
+# PathGuard/never lists/running checks and can only veto/downgrade a candidate.
+
+Set-StrictMode -Version 2.0
+
+$script:CacheSluiceContentMetaCache = @{}
+$script:CacheSluiceContentFilesPerCandidate = 12
+$script:CacheSluiceContentEnumerateLimit = 240
+
+function New-CacheSluiceContentNeutral {
+    param([string]$Reason = '', [string]$ModelVersion = '')
+    return [pscustomobject]@{
+        Available = $false
+        ContentClass = ''
+        ContentSafety = ''
+        ContentHint = ''
+        ContentScore = [double]0
+        ContentReason = $Reason
+        ContentModelVersion = $ModelVersion
+        ContentFilesAnalyzed = 0
+        MeanCleanScore = [double]0
+        MaxBlockProbability = [double]0
+    }
+}
+
+function Get-CacheSluiceContentModelMeta {
+    param([Parameter(Mandatory = $true)][string]$ModelFile)
+    try {
+        $full = [System.IO.Path]::GetFullPath($ModelFile)
+        if (-not [System.IO.File]::Exists($full)) { return $null }
+        $stamp = [System.IO.File]::GetLastWriteTimeUtc($full).Ticks
+    } catch { return $null }
+    $key = $full + '|' + $stamp
+    if ($script:CacheSluiceContentMetaCache.ContainsKey($key)) { return $script:CacheSluiceContentMetaCache[$key] }
+    try {
+        $m = [System.IO.File]::ReadAllText($full, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ([int]$m.schemaVersion -ne 1) { return $null }
+        if ([string]$m.architecture -ne 'ds-conv-v1') { return $null }
+        if ([int]$m.inputBytes -ne 4096 -or [int]$m.inputWidth -ne 64 -or [int]$m.inputHeight -ne 64) { return $null }
+        if ($null -eq $m.thresholds) { return $null }
+        $meta = [pscustomobject]@{
+            Version = [string]$m.modelVersion
+            CleanThreshold = [double]$m.thresholds.clean
+            BlockThreshold = [double]$m.thresholds.block
+            File = $full
+        }
+        $script:CacheSluiceContentMetaCache[$key] = $meta
+        return $meta
+    } catch { return $null }
+}
+
+function Get-CacheSluiceContentSampleFiles {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [int]$MaxFiles = 12,
+        [int]$EnumerateLimit = 240
+    )
+    $root = ''
+    try { $root = [System.IO.Path]::GetFullPath($Path).TrimEnd('\') } catch { return @() }
+    if (-not [System.IO.Directory]::Exists($root)) { return @() }
+    $all = New-Object System.Collections.Generic.List[string]
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($root)
+    $visited = 0
+    while ($stack.Count -gt 0 -and $all.Count -lt $EnumerateLimit) {
+        $cur = $stack.Pop()
+        $ext = $cur
+        if ($ext.Length -ge 240 -and -not $ext.StartsWith('\\?\')) { $ext = '\\?\' + $ext }
+        try { $items = [System.IO.DirectoryInfo]::new($ext).EnumerateFileSystemInfos() } catch { continue }
+        foreach ($it in $items) {
+            $visited++
+            if ($visited -gt $EnumerateLimit * 4) { break }
+            if (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $full = $it.FullName
+            if ($full.StartsWith('\\?\')) { $full = $full.Substring(4) }
+            if (($it.Attributes -band [System.IO.FileAttributes]::Directory) -ne 0) {
+                $stack.Push($full)
+            } elseif ($all.Count -lt $EnumerateLimit) {
+                [void]$all.Add($full)
+            }
+        }
+    }
+    if ($all.Count -eq 0) { return @() }
+    $sorted = @($all.ToArray() | Sort-Object)
+    $n = [Math]::Min([Math]::Max(1, $MaxFiles), $sorted.Count)
+    $picked = New-Object System.Collections.Generic.List[string]
+    for ($k = 0; $k -lt $n; $k++) {
+        $idx = [int][Math]::Floor(($k * $sorted.Count) / $n)
+        if ($idx -ge $sorted.Count) { $idx = $sorted.Count - 1 }
+        $p = [string]$sorted[$idx]
+        if (-not $picked.Contains($p)) { [void]$picked.Add($p) }
+    }
+    return @($picked.ToArray())
+}
+
+function Get-CacheSluiceContentClassFromSafety {
+    param([string]$Safety)
+    if ($Safety -eq 'clean') { return 'cache_artifact' }
+    if ($Safety -eq 'block') { return 'user_data' }
+    return 'unknown'
+}
+
+# Analyze the content of a cache candidate directory using the KB CNN.
+# Returns an advisory result; never throws for missing/corrupt model or IO errors.
+function Get-CacheSluiceContentAdvice {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [string]$ModelFile = '',
+        [int]$MaxFiles = 12
+    )
+    if ([string]::IsNullOrWhiteSpace($ModelFile)) {
+        $base = Split-Path -Parent $PSScriptRoot
+        $ModelFile = Join-Path (Join-Path $base 'config') 'cache-content-cnn.json'
+    }
+    if ($MaxFiles -le 0) { $MaxFiles = $script:CacheSluiceContentFilesPerCandidate }
+    $meta = Get-CacheSluiceContentModelMeta -ModelFile $ModelFile
+    if ($null -eq $meta) {
+        return New-CacheSluiceContentNeutral -Reason '内容模型未加载或不兼容（中性降级）'
+    }
+    $engine = 'CacheSluice.ContentCnn' -as [type]
+    if ($null -eq $engine) {
+        return New-CacheSluiceContentNeutral -Reason '内容推理组件不可用（中性降级）' -ModelVersion $meta.Version
+    }
+    try {
+        $files = @(Get-CacheSluiceContentSampleFiles -Path $Path -MaxFiles $MaxFiles -EnumerateLimit $script:CacheSluiceContentEnumerateLimit)
+    } catch { $files = @() }
+    if ($files.Count -eq 0) {
+        return New-CacheSluiceContentNeutral -Reason '目录中未找到可抽样文件（中性降级）' -ModelVersion $meta.Version
+    }
+    $preds = New-Object System.Collections.Generic.List[object]
+    $lastError = ''
+    foreach ($f in $files) {
+        try {
+            $p = $engine::ClassifyFile([string]$f, [string]$meta.File)
+            if ($null -ne $p -and [bool]$p.Ok) { [void]$preds.Add($p) }
+            elseif ($null -ne $p -and $p.Error) { $lastError = [string]$p.Error }
+        } catch { $lastError = $_.Exception.Message }
+    }
+    if ($preds.Count -eq 0) {
+        $reason = if ($lastError) { '内容模型推理失败（中性降级）：' + $lastError } else { '内容模型推理失败（中性降级）' }
+        return New-CacheSluiceContentNeutral -Reason $reason -ModelVersion $meta.Version
+    }
+    $blockVotes = @($preds | Where-Object { [string]$_.Safety -eq 'block' })
+    $sumClean = 0.0
+    $maxBlock = 0.0
+    $classCounts = @{}
+    foreach ($p in $preds) {
+        $sumClean += [double]$p.CleanScore
+        if ([double]$p.BlockProbability -gt $maxBlock) { $maxBlock = [double]$p.BlockProbability }
+        $cn = [string]$p.ContentClass
+        if (-not [string]::IsNullOrWhiteSpace($cn)) {
+            if ($classCounts.ContainsKey($cn)) { $classCounts[$cn] = [int]$classCounts[$cn] + 1 } else { $classCounts[$cn] = 1 }
+        }
+    }
+    $meanClean = $sumClean / [double]$preds.Count
+    $majorityClass = Get-CacheSluiceContentClassFromSafety -Safety 'review'
+    $best = -1
+    foreach ($k in @($classCounts.Keys)) {
+        if ([int]$classCounts[$k] -gt $best) { $best = [int]$classCounts[$k]; $majorityClass = [string]$k }
+    }
+    $n = $preds.Count
+    if ($blockVotes.Count -gt 0) {
+        $worst = $blockVotes[0]
+        foreach ($b in $blockVotes) { if ([double]$b.BlockProbability -gt [double]$worst.BlockProbability) { $worst = $b } }
+        $classOut = [string]$worst.ContentClass
+        if ([string]::IsNullOrWhiteSpace($classOut)) { $classOut = 'user_data' }
+        $reason = ('抽样 {0} 个文件中有 {1} 个疑似用户数据（最高 block 置信度 {2:0.00}）；仅作实验性内容证据，可触发否决/降级' -f $n, $blockVotes.Count, [double]$worst.BlockProbability)
+        return [pscustomobject]@{
+            Available = $true
+            ContentClass = $classOut
+            ContentSafety = 'block'
+            ContentHint = '不建议清理'
+            ContentScore = [math]::Round($meanClean, 4)
+            ContentReason = $reason
+            ContentModelVersion = $meta.Version
+            ContentFilesAnalyzed = $n
+            MeanCleanScore = [math]::Round($meanClean, 4)
+            MaxBlockProbability = [math]::Round([double]$worst.BlockProbability, 4)
+        }
+    }
+    if ($meanClean -ge [double]$meta.CleanThreshold) {
+        $classOut = if ($majorityClass -eq 'cache_artifact') { 'cache_artifact' } else { $majorityClass }
+        $reason = ('抽样 {0} 个文件的平均删除安全分为 {1:0.00}（实验性内容证据，仅供建议）' -f $n, $meanClean)
+        return [pscustomobject]@{
+            Available = $true
+            ContentClass = $classOut
+            ContentSafety = 'clean'
+            ContentHint = '建议可清理'
+            ContentScore = [math]::Round($meanClean, 4)
+            ContentReason = $reason
+            ContentModelVersion = $meta.Version
+            ContentFilesAnalyzed = $n
+            MeanCleanScore = [math]::Round($meanClean, 4)
+            MaxBlockProbability = [math]::Round($maxBlock, 4)
+        }
+    }
+    $reason = ('抽样 {0} 个文件的平均删除安全分为 {1:0.00}，内容证据不足，建议人工确认（实验性内容证据）' -f $n, $meanClean)
+    return [pscustomobject]@{
+        Available = $true
+        ContentClass = $majorityClass
+        ContentSafety = 'review'
+        ContentHint = '建议确认'
+        ContentScore = [math]::Round($meanClean, 4)
+        ContentReason = $reason
+        ContentModelVersion = $meta.Version
+        ContentFilesAnalyzed = $n
+        MeanCleanScore = [math]::Round($meanClean, 4)
+        MaxBlockProbability = [math]::Round($maxBlock, 4)
+    }
+}

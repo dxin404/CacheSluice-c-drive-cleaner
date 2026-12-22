@@ -614,7 +614,9 @@ function Get-CacheSluiceCacheScan {
         [switch]$SkipShortcuts,
         [switch]$SkipAppx,
         [switch]$SkipGeneric,
-        [int]$MaxCandidates = 400
+        [int]$MaxCandidates = 400,
+        [switch]$EnableContentAnalysis,
+        [string]$ContentModelFile = ''
     )
     Reset-CacheSluiceProcessCache
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -758,6 +760,56 @@ function Get-CacheSluiceCacheScan {
         $cand | Add-Member -NotePropertyName AiHint -NotePropertyValue $(if ($null -ne $adv) { [string]$adv.AiHint } else { '' }) -Force
         $cand | Add-Member -NotePropertyName AiReason -NotePropertyValue $(if ($null -ne $adv) { [string]$adv.AiReason } else { '' }) -Force
         $cand | Add-Member -NotePropertyName AiModel -NotePropertyValue $(if ($null -ne $adv -and $null -ne $adv.PSObject.Properties['AiModel']) { [string]$adv.AiModel } else { '' }) -Force
+    }
+    # Experimental (Beta, opt-in) KB content evidence: advisory only, can only veto/downgrade.
+    # It never upgrades a non-deletable candidate and never bypasses PathGuard/never/running guards.
+    $contentModel = $ContentModelFile
+    if ([string]::IsNullOrWhiteSpace($contentModel)) {
+        try { $contentModel = Join-Path (Split-Path -Parent ([string]$db.RuleFile)) 'cache-content-cnn.json' } catch { $contentModel = '' }
+    }
+    $hasContent = ([bool]$EnableContentAnalysis) -and [bool](Get-Command Get-CacheSluiceContentAdvice -ErrorAction SilentlyContinue)
+    foreach ($cand in $candidates) {
+        $cadv = $null
+        if ($hasContent) {
+            try { $cadv = Get-CacheSluiceContentAdvice -Path ([string]$cand.Path) -ModelFile $contentModel } catch { $cadv = $null }
+        }
+        $cAvailable = ($null -ne $cadv) -and [bool](Get-CacheSluiceProp $cadv 'Available' $false)
+        $cClass = ''; $cSafety = ''; $cHint = ''; $cScore = [double]0; $cReason = ''; $cVersion = ''; $cFiles = 0; $cVeto = $false
+        if ($cAvailable) {
+            $cClass = [string](Get-CacheSluiceProp $cadv 'ContentClass' '')
+            $cSafety = [string](Get-CacheSluiceProp $cadv 'ContentSafety' '')
+            $cHint = [string](Get-CacheSluiceProp $cadv 'ContentHint' '')
+            $cScore = [double](Get-CacheSluiceProp $cadv 'ContentScore' 0)
+            $cReason = [string](Get-CacheSluiceProp $cadv 'ContentReason' '')
+            $cVersion = [string](Get-CacheSluiceProp $cadv 'ContentModelVersion' '')
+            $cFiles = [int](Get-CacheSluiceProp $cadv 'ContentFilesAnalyzed' 0)
+            if ($cSafety -eq 'block') {
+                # Veto-only downgrade: never upgrades, only removes auto-deletability.
+                $cVeto = $true
+                if ($hasContent) {
+                    if ([string]$cand.Tier -eq 'high') { $cand.Tier = 'medium' }
+                    $cand.Deletable = $false
+                    $oldReason = [string]$cand.Reason
+                    $extra = '实验性内容识别（Beta）：疑似用户数据，已否决自动可清理状态'
+                    if ([string]::IsNullOrWhiteSpace($oldReason)) { $cand.Reason = $extra }
+                    elseif ($oldReason.IndexOf('实验性内容识别', [System.StringComparison]::Ordinal) -lt 0) { $cand.Reason = $oldReason.TrimEnd('；') + '；' + $extra }
+                }
+            }
+        } else {
+            if ($hasContent) {
+                $cReason = if ($null -ne $cadv -and [string](Get-CacheSluiceProp $cadv 'ContentReason' '')) { [string](Get-CacheSluiceProp $cadv 'ContentReason' '') } else { '内容识别不可用（中性降级）' }
+            } elseif ([bool]$EnableContentAnalysis) {
+                $cReason = '内容识别不可用（中性降级）'
+            }
+        }
+        $cand | Add-Member -NotePropertyName ContentClass -NotePropertyValue $cClass -Force
+        $cand | Add-Member -NotePropertyName ContentSafety -NotePropertyValue $cSafety -Force
+        $cand | Add-Member -NotePropertyName ContentHint -NotePropertyValue $cHint -Force
+        $cand | Add-Member -NotePropertyName ContentScore -NotePropertyValue ([double]$cScore) -Force
+        $cand | Add-Member -NotePropertyName ContentReason -NotePropertyValue $cReason -Force
+        $cand | Add-Member -NotePropertyName ContentModelVersion -NotePropertyValue $cVersion -Force
+        $cand | Add-Member -NotePropertyName ContentFilesAnalyzed -NotePropertyValue ([int]$cFiles) -Force
+        $cand | Add-Member -NotePropertyName ContentVeto -NotePropertyValue ([bool]$cVeto) -Force
     }
     $dbInfo = [pscustomobject]@{
         Version = [string]$db.DbVersion
