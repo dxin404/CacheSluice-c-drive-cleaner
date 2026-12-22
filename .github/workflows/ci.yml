@@ -16,47 +16,62 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Run synthetic test suite
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
-          if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
+      - name: Set up Python (numpy for content CNN tests)
+        id: python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-      - name: Run discovery test suite
+      - name: Install numpy and resolve Python path
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
-          if ($LASTEXITCODE -ne 0) { throw "discovery tests failed: $LASTEXITCODE" }
+          & python -m pip install --disable-pip-version-check --no-input numpy
+          if ($LASTEXITCODE -ne 0) { throw "pip install numpy failed: $LASTEXITCODE" }
+          $py = (Get-Command python -ErrorAction Stop).Source
+          if ([string]::IsNullOrWhiteSpace($py) -or $py -like '*WindowsApps*') { throw "python resolves to an app-execution alias: $py" }
+          & $py -c "import numpy; print('numpy', numpy.__version__)"
+          if ($LASTEXITCODE -ne 0) { throw 'python cannot import numpy' }
+          "path=$py" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Verify version.json matches workflow
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = ([System.IO.File]::ReadAllText('version.json') | ConvertFrom-Json).version
+          if ($v -ne '1.3.1') { throw "version.json is $v, workflow expects 1.3.1" }
+
+      - name: Run all four test suites
+        shell: powershell
+        env:
+          CACHESLUICE_PYTHON: ${{ steps.python.outputs.path }}
+          CACHESLUICE_REQUIRE_PYTHON: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-AllTests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test suites failed: $LASTEXITCODE" }
 
       - name: Build executable (unsigned)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.0
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.1
           if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
 
       - name: Build GUI prototype (unsigned, experimental)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.0
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.1
           if ($LASTEXITCODE -ne 0) { throw "GUI build failed: $LASTEXITCODE" }
           if (-not (Test-Path -LiteralPath 'dist\CacheSluice.Gui.exe')) { throw 'missing dist\CacheSluice.Gui.exe' }
-          $guiInfo = (Get-Item -LiteralPath 'dist\CacheSluice.Gui.exe').VersionInfo
-          if ($guiInfo.ProductName -ne 'CacheSluice') { throw "unexpected GUI ProductName: $($guiInfo.ProductName)" }
 
-      - name: Verify PE metadata and hash
+      - name: Verify artifacts (PE metadata, hash, CLI menu smoke)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = 'dist\CacheSluice.exe'
-          if (-not (Test-Path -LiteralPath $exe)) { throw 'missing dist\CacheSluice.exe' }
-          $info = (Get-Item -LiteralPath $exe).VersionInfo
-          if ($info.ProductName -ne 'CacheSluice') { throw "unexpected ProductName: $($info.ProductName)" }
-          if ($info.ProductVersion -ne '1.3.0') { throw "unexpected ProductVersion: $($info.ProductVersion)" }
-          (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLower() + '  CacheSluice.exe'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Verify-Artifacts.ps1 -Version 1.3.1
+          if ($LASTEXITCODE -ne 0) { throw "artifact verification failed: $LASTEXITCODE" }
 
       - name: Upload unsigned CI artifact
         uses: actions/upload-artifact@v7

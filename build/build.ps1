@@ -2,12 +2,19 @@
 # Only build tools are used at build time; the produced exe launches no external programs.
 param(
     [string]$Output = '',
-    [string]$Version = '1.3.0'
+    [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
+$versionFile = Join-Path $project 'version.json'
+if (-not (Test-Path -LiteralPath $versionFile)) { throw "Missing version.json: $versionFile" }
+$sourceVersion = ([System.IO.File]::ReadAllText($versionFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json).version.Trim()
+if ([string]::IsNullOrWhiteSpace($Version)) { $Version = $sourceVersion }
+if ($Version -ne $sourceVersion) { throw "Version '$Version' does not match version.json '$sourceVersion'. Bump version.json and all source constants first." }
 if ([string]::IsNullOrWhiteSpace($Output)) { $Output = Join-Path $project 'dist\CacheSluice.exe' }
 if ($Version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') { throw "Version must look like 1.2.3 or 1.2.3-rc.1: $Version" }
+$engineSource = [System.IO.File]::ReadAllText((Join-Path $project 'lib\Engine.ps1'), [System.Text.Encoding]::UTF8)
+if (-not $engineSource.Contains("`$script:CacheSluiceToolVersion = '$Version'")) { throw "Version drift: lib/Engine.ps1 CacheSluiceToolVersion does not match version.json '$Version'" }
 $build = $PSScriptRoot
 $distDir = Split-Path -Parent $Output
 if (-not [string]::IsNullOrWhiteSpace($distDir)) { [void][System.IO.Directory]::CreateDirectory($distDir) }

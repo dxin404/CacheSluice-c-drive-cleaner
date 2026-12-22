@@ -36,16 +36,41 @@ jobs:
           if ($env:VERSION -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') {
             throw "version must look like 1.2.3 or 1.2.3-rc.1 (without leading v)"
           }
+          $sourceVersion = ([System.IO.File]::ReadAllText('version.json') | ConvertFrom-Json).version.Trim()
+          if ($env:VERSION -ne $sourceVersion) {
+            throw "requested version $($env:VERSION) does not match version.json $sourceVersion"
+          }
           $existing = git ls-remote --tags origin "refs/tags/v$($env:VERSION)"
           if ($LASTEXITCODE -ne 0) { throw "git ls-remote failed: $LASTEXITCODE" }
           if ($existing) { throw "tag v$($env:VERSION) already exists" }
 
-      - name: Run synthetic test suite
+      - name: Set up Python (numpy for content CNN tests)
+        id: python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install numpy and resolve Python path
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
-          if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
+          & python -m pip install --disable-pip-version-check --no-input numpy
+          if ($LASTEXITCODE -ne 0) { throw "pip install numpy failed: $LASTEXITCODE" }
+          $py = (Get-Command python -ErrorAction Stop).Source
+          if ([string]::IsNullOrWhiteSpace($py) -or $py -like '*WindowsApps*') { throw "python resolves to an app-execution alias: $py" }
+          & $py -c "import numpy; print('numpy', numpy.__version__)"
+          if ($LASTEXITCODE -ne 0) { throw 'python cannot import numpy' }
+          "path=$py" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Run all four test suites
+        shell: powershell
+        env:
+          CACHESLUICE_PYTHON: ${{ steps.python.outputs.path }}
+          CACHESLUICE_REQUIRE_PYTHON: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-AllTests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test suites failed: $LASTEXITCODE" }
 
       - name: Build unsigned executable
         shell: powershell
@@ -58,6 +83,13 @@ jobs:
           $info = (Get-Item -LiteralPath 'dist\CacheSluice.exe').VersionInfo
           if ($info.ProductName -ne 'CacheSluice') { throw "unexpected ProductName: $($info.ProductName)" }
           if ($info.ProductVersion -ne $env:VERSION) { throw "unexpected ProductVersion: $($info.ProductVersion)" }
+
+      - name: Smoke-verify built CLI artifact
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Verify-Artifacts.ps1 -Version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "artifact verification failed: $LASTEXITCODE" }
 
       - name: Stage unsigned asset and hashes
         shell: powershell
