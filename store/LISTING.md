@@ -1,6 +1,6 @@
 # Microsoft Store listing — CacheSluice (new product)
 
-> **New product, not an update to legacy ClearC.** The legacy Store submission `ClearC` 1.0.0 (Store ID `9NJPMG5780LS`, identity `isana.ClearC`) is in certification and must not be touched. This listing is for the brand-new product **CacheSluice** (Store ID **`9N04NXJY3W`**, identity `isana.CacheSluice`) created in Partner Center on 2026-12-15. Submission 1 is **submitted for certification** (status 正在认证; all six sections complete; package validated; submission options publish immediately after certification). It is not yet approved or published, and there is no live Store link yet.
+> **New product, not an update to legacy ClearC.** The legacy Store submission `ClearC` 1.0.0 (Store ID `9NJPMG5780LS`, identity `isana.ClearC`) is in certification and must not be touched. This listing is for the brand-new product **CacheSluice** (Store ID **`9N04NXJY3W`**, identity `isana.CacheSluice`) created in Partner Center on 2026-12-15. Submission 1 was **submitted for certification** and, as confirmed in Partner Center on 2026-12-22, is now **in the Microsoft Store**: <https://apps.microsoft.com/detail/9N04NXJY3W>. The legacy ClearC 1.0.0 product is also in the Microsoft Store and is not modified.
 
 ## Identity
 

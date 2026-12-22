@@ -1,6 +1,6 @@
 # Microsoft Store MSIX distribution
 
-> **Legacy-name notice (2026-12-15):** The Store product currently in certification is **`ClearC` 1.0.0** (Store ID `9NJPMG5780LS`), submitted under the old name. This repository was renamed to **CacheSluice** to avoid conflict with an existing ClearC product. The `isana.CacheSluice` identity in `msix/Package.appxmanifest` is a **draft for a future product only** — do not upload it to the existing Store product, and do not replace the submitted 1.0.0 package. A CacheSluice Store product/name reservation and new submission have not been started.
+> **Status notice (updated 2026-12-22):** Both Store products are now **in the Microsoft Store**: legacy **`ClearC` 1.0.0** (Store ID `9NJPMG5780LS`) and the new **CacheSluice** product (Store ID `9N04NXJY3W`, <https://apps.microsoft.com/detail/9N04NXJY3W>). The repository was renamed from ClearC to CacheSluice; the new product uses identity `isana.CacheSluice`. Do not upload new packages to the legacy product. Later local feature work (schema v2 rules expansion, multi-drive, game protections, offline classifier, encoding fixes) has not yet been submitted as a Store update.
 
 CacheSluice can be distributed through the Microsoft Store as an MSIX package. This is the **zero-cost, zero-SmartScreen** route for Store installs: Microsoft Store re-signs the package and hosts it; no code-signing certificate is required for submission, and personal developer registration is free.
 
@@ -42,7 +42,8 @@ Trade-offs:
 
 ## Current status
 
-- **Legacy submission created and submitted for certification on 2026-12-15** under the product name **ClearC** (Store ID `9NJPMG5780LS`); Partner Center shows certification/pre-processing in progress. No Store link yet; no approval or publication is claimed. This submission is left untouched by the CacheSluice rename.
+- **Legacy product ClearC 1.0.0 (Store ID `9NJPMG5780LS`)** was submitted on 2026-12-15 and is now shown by Partner Center as **在 Microsoft Store 中** (confirmed 2026-12-22). This submission is left untouched by the CacheSluice rename.
+- **New CacheSluice product** (Store ID `9N04NXJY3W`, <https://apps.microsoft.com/detail/9N04NXJY3W>) is now shown by Partner Center as **在 Microsoft Store 中** (confirmed 2026-12-22). The Store package corresponds to the approved 1.2.0 submission; later local feature work (schema v2 rules expansion, multi-drive, game protections, offline classifier, encoding fixes) has not yet been submitted as a Store update.
 - Status timeline shown: submission accepted; pre-processing and certification in progress; Partner Center says certification usually takes hours, up to 3 business days.
 - Partner Center individual account registered and verified by the maintainer.
 - **New product `CacheSluice` created in Partner Center on 2026-12-15**: Store ID **`9N04NXJY3W`**; product identity `isana.CacheSluice`, publisher `CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D`, publisher display name `isana`; product URL `https://apps.microsoft.com/detail/9N04NXJY3W` (not live until certification/publication).

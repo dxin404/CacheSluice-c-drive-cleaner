@@ -4,7 +4,7 @@
 
 **中文简介：** CacheSluice（缓存闸）是一款开源的 Windows 缓存清理工具，默认清理 C 盘，也支持在本地固定盘（D/E 等）上清理已审核规则和 Steam 库中的着色器缓存。它按 49 个软件家族、165 条缓存规则定位可再生的缓存目录，按高/中/低置信度展示，并附带仅作建议的离线轻量 AI 分类提示；高置信度项默认勾选但仍需确认，中置信度项可选，低置信度项只计数不询问。程序不扫全盘、不删除聊天记录/草稿/存档/登录态，不联网、无遥测。
 
-> **Name note:** This project was called `ClearC` until 2026-12-15 and was renamed **CacheSluice** to avoid confusion with an existing ClearC product. The GitHub repository is `CacheSluice-c-drive-cleaner`. The legacy Microsoft Store submission **`ClearC` 1.0.0** (Store ID `9NJPMG5780LS`, submitted 2026-12-15) is still in certification under the old name and is not modified. A new `CacheSluice` Store product (Store ID `9N04NXJY3W`) was **submitted for certification on 2026-12-15** with the GUI 1.2.0 MSIX (validated) and is now in certification; it is **not yet approved or published**, and there is no live Store link yet.
+> **Name note:** This project was called `ClearC` until 2026-12-15 and was renamed **CacheSluice** to avoid confusion with an existing ClearC product. The GitHub repository is `CacheSluice-c-drive-cleaner`. The legacy Microsoft Store product **`ClearC` 1.0.0** (Store ID `9NJPMG5780LS`, submitted 2026-12-15) is now **in the Microsoft Store** under the old name and is not modified. A new `CacheSluice` Store product (Store ID `9N04NXJY3W`) was **submitted for certification on 2026-12-15** with the GUI 1.2.0 MSIX (validated) and, as confirmed in Partner Center on 2026-12-22, is now **in the Microsoft Store**: <https://apps.microsoft.com/detail/9N04NXJY3W>. Later local feature work (rules expansion, multi-drive, game protections, offline classifier) has not yet been submitted as a Store update.
 
 ## New capabilities in this build
 
@@ -83,7 +83,7 @@ The inline card and **清理日志** show the reason. Common causes: files are s
 ### Is CacheSluice signed? Is it on the Microsoft Store?
 
 - GitHub builds are **unsigned** pre-releases; Windows SmartScreen may warn. Code-signing via SignPath Foundation is prepared but not submitted; see [CODE_SIGNING.md](CODE_SIGNING.md).
-- The legacy Microsoft Store product **ClearC 1.0.0** (Store ID `9NJPMG5780LS`) is in certification under its old name. The new `CacheSluice` Store product (Store ID `9N04NXJY3W`) was submitted for certification on 2026-12-15 and is in certification (not yet approved or published; no live Store link); see [docs/STORE.md](docs/STORE.md).
+- The legacy Microsoft Store product **ClearC 1.0.0** (Store ID `9NJPMG5780LS`) is now in the Microsoft Store under its old name. The new `CacheSluice` Store product (Store ID `9N04NXJY3W`) is also **in the Microsoft Store** (Partner Center status confirmed 2026-12-22): <https://apps.microsoft.com/detail/9N04NXJY3W>. Local feature work after the approved submission is not yet a Store update; see [docs/STORE.md](docs/STORE.md).
 
 ### What are the measured facts?
 
