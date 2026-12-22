@@ -16,7 +16,7 @@
 
 ## Quick start: how do I free up C drive space with CacheSluice?
 
-1. Get `CacheSluice.Gui.exe` directly from the repository root (current v1.3.1, committed at the top level); no unzip or installer step is required. The latest published GitHub pre-release is [v1.3.0](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.3.0). The Microsoft Store currently serves 1.2.0 while the 1.3.0 Store update (submitted 2026-12-22) awaits certification; the 1.3.1 audit-fix build has not been released or submitted to the Store.
+1. Get `CacheSluice.Gui.exe` directly from the repository root (current v1.3.1, committed at the top level); no unzip or installer step is required. The latest published GitHub pre-release is [v1.3.1](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.3.1) (audit fixes; v1.3.0 is superseded). The Microsoft Store currently serves 1.2.0 while the 1.3.0 Store update (submitted 2026-12-22) awaits certification; the 1.3.1 build has not been submitted to the Store yet.
 2. Double-click `CacheSluice.Gui.exe`. GitHub builds are unsigned, so Windows SmartScreen may show “Windows protected your PC” — choose **More info → Run anyway**.
 3. The GUI automatically inventories installed software and scans rule-matched cache candidates (read-only). High-confidence items are selected by default; medium-confidence items are optional and unchecked; low-confidence items are counted but not shown.
 4. Review the selection and the large “selected / total size” number in the top-right **清理控制** card.
@@ -104,7 +104,7 @@ The inline card and **清理日志** show the reason. Common causes: files are s
 | SignPath scope | Console `CacheSluice.exe` **only**; the GUI exe and MSIX are not in the SignPath artifact configuration |
 
 - A SignPath Foundation application was submitted on 2026-12-22 and is awaiting review; GitHub releases remain unsigned until a signed release is published; see [CODE_SIGNING.md](CODE_SIGNING.md).
-- The legacy Microsoft Store product **ClearC 1.0.0** (Store ID `9NJPMG5780LS`) is now in the Microsoft Store under its old name. The new `CacheSluice` Store product (Store ID `9N04NXJY3W`) is also **in the Microsoft Store** (Partner Center status confirmed 2026-12-22): <https://apps.microsoft.com/detail/9N04NXJY3W>. A 1.3.0 Store update (package 1.3.0.0) was **submitted for certification on 2026-12-22 and is awaiting certification**; the Store continues to serve 1.2.0 until it passes. The repository's 1.3.1 audit-fix build has not been released or submitted; see [docs/STORE.md](docs/STORE.md).
+- The legacy Microsoft Store product **ClearC 1.0.0** (Store ID `9NJPMG5780LS`) is now in the Microsoft Store under its old name. The new `CacheSluice` Store product (Store ID `9N04NXJY3W`) is also **in the Microsoft Store** (Partner Center status confirmed 2026-12-22): <https://apps.microsoft.com/detail/9N04NXJY3W>. A 1.3.0 Store update (package 1.3.0.0) was **submitted for certification on 2026-12-22 and is awaiting certification**; the Store continues to serve 1.2.0 until it passes. The repository's 1.3.1 audit-fix build is published as an unsigned GitHub pre-release but has not been submitted to the Store; see [docs/STORE.md](docs/STORE.md).
 
 ### What are the measured facts?
 

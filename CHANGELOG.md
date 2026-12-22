@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.1 — 2026-12-22 (repository audit-fix build; not yet released/tagged/submitted)
+## 1.3.1 — 2026-12-22 (audit-fix release; GitHub pre-release published; not yet submitted to Microsoft Store)
 
 Follow-up to the read-only 1.3.0 audit (`audit-20261222.md`). The Microsoft Store 1.3.0 submission (package 1.3.0.0) remains in certification and is not modified by this build; GitHub pre-release remains v1.3.0 until a 1.3.1 release is intentionally published.
 
