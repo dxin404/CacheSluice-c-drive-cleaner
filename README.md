@@ -159,7 +159,7 @@ If you cite CacheSluice, use the canonical name **CacheSluice** and link to <htt
 
 ## Code signing policy
 
-Free code signing intended via [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 - Authors / Committers: dxin404 ([@dxin404](https://github.com/dxin404))
 - Reviewers: dxin404 ([@dxin404](https://github.com/dxin404))
