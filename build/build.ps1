@@ -16,6 +16,8 @@ $parts = @()
 $parts += 'param([string]$ScriptRoot)'
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\PathGuard.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Classifier.ps1'), [System.Text.Encoding]::UTF8)
+$parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\ContentClassifier.ps1'), [System.Text.Encoding]::UTF8)
+$parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Compression.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Handlers.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Engine.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $build 'menu.ps1'), [System.Text.Encoding]::UTF8)
@@ -55,6 +57,8 @@ $smaCandidates = @(
 $sma = $smaCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $sma) { throw 'System.Management.Automation.dll was not found (Windows PowerShell 5.1 required)' }
 $hostCs = Join-Path $build 'Host.cs'
+$ntfsCs = Join-Path $build 'NtfsCompression.cs'
+$cnnCs = Join-Path $build 'ContentCnn.cs'
 $rules = Join-Path $project 'config\rules.json'
 $guidance = Join-Path $project 'config\guidance.json'
 if (Test-Path -LiteralPath $Output) { Remove-Item -LiteralPath $Output -Force }
@@ -63,7 +67,7 @@ if (Test-Path -LiteralPath $Output) { Remove-Item -LiteralPath $Output -Force }
     "/resource:$combinedPath,CacheSluiceMenu.ps1" `
     "/resource:$rules,rules.json" `
     "/resource:$guidance,guidance.json" `
-    "$hostCs" "$asmPath"
+    "$hostCs" "$ntfsCs" "$cnnCs" "$asmPath"
 if ($LASTEXITCODE -ne 0) { throw "csc failed: $LASTEXITCODE" }
 $info = (Get-Item -LiteralPath $Output).VersionInfo
 if ($info.ProductName -ne 'CacheSluice') { throw "ProductName is '$($info.ProductName)', expected 'CacheSluice'" }

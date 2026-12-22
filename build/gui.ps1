@@ -1,16 +1,38 @@
 ﻿# CacheSluice GUI PowerShell dispatcher (combined into CacheSluiceGui.ps1 by build-gui.ps1).
 # The C# WinForms host passes -ScriptRoot (temp work dir with config/app-rules.json),
-# -Action scan|delete, and -SelectionFile for delete. Output is one JSON line.
+# -Action scan|delete|compress|decompress|undo, and -SelectionFile for the action payload.
+# Output is one JSON line.
 
 function Invoke-CacheSluiceGuiAction {
     param([string]$ScriptRoot, [string]$Action = 'scan', [string]$SelectionFile = '')
     $ruleFile = Join-Path $ScriptRoot 'config\app-rules.json'
     if ($Action -eq 'scan') {
-        $scan = Get-CacheSluiceCacheScan -RuleFile $ruleFile
+        # Optional scan options file (passed in the selection slot): { "enableContent": true|false }
+        # Experimental content recognition is opt-in; default false.
+        $enableContent = $false
+        if (-not [string]::IsNullOrWhiteSpace($SelectionFile) -and [System.IO.File]::Exists($SelectionFile)) {
+            try {
+                $opt = [System.IO.File]::ReadAllText($SelectionFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                if ($null -ne $opt.PSObject.Properties['enableContent']) { $enableContent = [bool]$opt.enableContent }
+            } catch { $enableContent = $false }
+        }
+        $scan = Get-CacheSluiceCacheScan -RuleFile $ruleFile -EnableContentAnalysis:$enableContent
         return ($scan | ConvertTo-Json -Depth 10 -Compress)
     }
     if ($Action -eq 'delete') {
         $res = Invoke-CacheSluiceCacheDelete -RuleFile $ruleFile -SelectionFile $SelectionFile -Apply
+        return ($res | ConvertTo-Json -Depth 10 -Compress)
+    }
+    if ($Action -eq 'compress') {
+        $res = Invoke-CacheSluiceCompress -RuleFile $ruleFile -SelectionFile $SelectionFile -Apply
+        return ($res | ConvertTo-Json -Depth 10 -Compress)
+    }
+    if ($Action -eq 'decompress') {
+        $res = Invoke-CacheSluiceDecompress -RuleFile $ruleFile -SelectionFile $SelectionFile -Apply
+        return ($res | ConvertTo-Json -Depth 10 -Compress)
+    }
+    if ($Action -eq 'undo') {
+        $res = Invoke-CacheSluiceCompressionUndo -Apply
         return ($res | ConvertTo-Json -Depth 10 -Compress)
     }
     if ($Action -eq 'rules') {

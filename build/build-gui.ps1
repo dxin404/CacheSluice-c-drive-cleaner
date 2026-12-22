@@ -16,6 +16,8 @@ $parts = @()
 $parts += 'param([string]$ScriptRoot, [string]$Action = ''scan'', [string]$SelectionFile = '''')'
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\PathGuard.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Classifier.ps1'), [System.Text.Encoding]::UTF8)
+$parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\ContentClassifier.ps1'), [System.Text.Encoding]::UTF8)
+$parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Compression.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Handlers.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $project 'lib\Discovery.ps1'), [System.Text.Encoding]::UTF8)
 $parts += [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'gui.ps1'), [System.Text.Encoding]::UTF8)
@@ -54,8 +56,12 @@ $smaCandidates = @(
 $sma = $smaCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $sma) { throw 'System.Management.Automation.dll was not found (Windows PowerShell 5.1 required)' }
 $hostCs = Join-Path $PSScriptRoot 'GuiHost.cs'
+$ntfsCs = Join-Path $PSScriptRoot 'NtfsCompression.cs'
+$cnnCs = Join-Path $PSScriptRoot 'ContentCnn.cs'
 $rules = Join-Path $project 'config\app-rules.json'
 $classifier = Join-Path $project 'config\cache-classifier.json'
+$contentModel = Join-Path $project 'config\cache-content-cnn.json'
+if (-not (Test-Path -LiteralPath $contentModel)) { throw "Missing content model: $contentModel (run ml/train_content_cnn.py)" }
 $manifest = Join-Path $PSScriptRoot 'app.manifest'
 if (Test-Path -LiteralPath $Output) { Remove-Item -LiteralPath $Output -Force }
 $icon = Join-Path $PSScriptRoot '..\assets\cache-sluice-icon.ico'
@@ -66,7 +72,8 @@ if (-not (Test-Path -LiteralPath $icon)) { throw "Icon not found: $icon (run bui
     "/resource:$combinedPath,CacheSluiceGui.ps1" `
     "/resource:$rules,app-rules.json" `
     "/resource:$classifier,cache-classifier.json" `
-    "$hostCs" "$asmPath"
+    "/resource:$contentModel,cache-content-cnn.json" `
+    "$hostCs" "$ntfsCs" "$cnnCs" "$asmPath"
 if ($LASTEXITCODE -ne 0) { throw "csc failed: $LASTEXITCODE" }
 $info = (Get-Item -LiteralPath $Output).VersionInfo
 if ($info.ProductName -ne 'CacheSluice') { throw "ProductName is '$($info.ProductName)', expected 'CacheSluice'" }

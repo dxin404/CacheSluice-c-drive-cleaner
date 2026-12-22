@@ -18,8 +18,11 @@ Output: `dist\CacheSluice.exe` (single file, ~150 KB) with:
 
 - a C# host (`build/Host.cs`) compiled with `csc.exe`;
 - the PowerShell engine (`lib/*.ps1` + `build/menu.ps1`) embedded as `CacheSluiceMenu.ps1`;
+- the in-process C# helpers `build/NtfsCompression.cs` (experimental NTFS transparent compression, `FSCTL_SET_COMPRESSION`) and `build/ContentCnn.cs` (experimental KB content-CNN inference), compiled into both hosts — no external processes, no extra runtime;
 - `config/rules.json` and `config/guidance.json` embedded;
 - PE metadata: `ProductName = CacheSluice`, `ProductVersion = <version>`, `CompanyName = CacheSluice Contributors`.
+
+The GUI build (`build-gui.ps1`) additionally embeds `config/cache-content-cnn.json` (and `cache-classifier.json`); the command fails if the model file is missing. The model is reproducible with `ml/gen_content_dataset.py` + `ml/train_content_cnn.py` (see `ml/README.md`; requires Python+numpy only at development/training time, not at build or run time).
 
 `build.ps1` generates `build/AssemblyInfo.generated.cs` and `build/CacheSluiceMenu.ps1`; both are git-ignored. The build fails if the PE metadata does not match the requested version.
 

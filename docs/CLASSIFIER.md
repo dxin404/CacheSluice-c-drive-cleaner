@@ -23,6 +23,10 @@ python .\ml\train_classifier.py
 
 The current baseline is trained on synthetic positives from the reviewed rule catalogue and curated negatives (cookies/logins/saves/documents/game files). The generated metrics in the JSON (currently 389 samples, 0 test false positives on the synthetic split) are **not** evidence of real-world precision. Before raising thresholds or using the score to unlock more selection, build a labelled set from real read-only scans and re-evaluate; keep false-deletion risk as the primary metric.
 
+## Experimental KB content CNN (Beta, opt-in)
+
+Separate from this path/label classifier, the build also ships an **experimental (Beta)** KB-level content CNN (`config/cache-content-cnn.json`, ~35 KB) with pure C# in-process inference (`build/ContentCnn.cs`) and a PowerShell wrapper (`lib/ContentClassifier.ps1`). It only runs when `Get-CacheSluiceCacheScan -EnableContentAnalysis` is passed (the GUI has a default-off experimental toggle + confirmation). It adds `content*` fields, is advisory only, and can only veto/downgrade a candidate (`Deletable=false`, `high`→`medium`) when it has high-confidence user-data evidence. Missing/corrupt/incompatible models degrade to neutral. See [CONTENT_CNN.md](CONTENT_CNN.md), [CONTENT_CNN_EVAL.md](CONTENT_CNN_EVAL.md) and [EXPERIMENTAL_AI_COMPRESS.md](EXPERIMENTAL_AI_COMPRESS.md).
+
 ## Roadmap to a larger distilled model
 
 1. Collect a labelled, privacy-reviewed dataset (path structure, directory markers, file kinds; no file contents).

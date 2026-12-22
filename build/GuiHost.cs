@@ -92,6 +92,15 @@ namespace CacheSluiceGui
         public string aiHint { get; set; }
         public string aiReason { get; set; }
         public string aiModel { get; set; }
+        // Experimental (Beta) KB content-CNN evidence - advisory only.
+        public string contentClass { get; set; }
+        public string contentSafety { get; set; }
+        public string contentHint { get; set; }
+        public double contentScore { get; set; }
+        public string contentReason { get; set; }
+        public string contentModelVersion { get; set; }
+        public int contentFilesAnalyzed { get; set; }
+        public bool contentVeto { get; set; }
     }
 
     internal class ScanResult
@@ -130,6 +139,42 @@ namespace CacheSluiceGui
         public long errors { get; set; }
         public string[] notes { get; set; }
         public List<DeleteItem> items { get; set; }
+    }
+
+    internal class CompressionItem
+    {
+        public string key { get; set; }
+        public string path { get; set; }
+        public string appName { get; set; }
+        public string tier { get; set; }
+        public string status { get; set; }
+        public string message { get; set; }
+        public int compressedFiles { get; set; }
+        public int decompressedFiles { get; set; }
+        public int rolledBackFiles { get; set; }
+        public int skippedFiles { get; set; }
+        public int errors { get; set; }
+        public long savedBytes { get; set; }
+        public long releasedBytes { get; set; }
+    }
+
+    internal class CompressionResult
+    {
+        public bool ok { get; set; }
+        public string error { get; set; }
+        public string operation { get; set; }
+        public bool applied { get; set; }
+        public int selected { get; set; }
+        public List<CompressionItem> items { get; set; }
+        public string[] notes { get; set; }
+        public string journalFile { get; set; }
+        public int compressedFiles { get; set; }
+        public int decompressedFiles { get; set; }
+        public int rolledBackFiles { get; set; }
+        public int skippedFiles { get; set; }
+        public int errors { get; set; }
+        public long totalSavedBytes { get; set; }
+        public long totalReleasedBytes { get; set; }
     }
 
     internal static class PsBridge
@@ -178,6 +223,7 @@ namespace CacheSluiceGui
             if (_workDir == null) throw new Exception("no writable work directory" + (last != null ? ": " + last.Message : ""));
             File.WriteAllText(Path.Combine(_workDir, "config", "app-rules.json"), ReadResource("app-rules.json"), new UTF8Encoding(false));
             try { File.WriteAllText(Path.Combine(_workDir, "config", "cache-classifier.json"), ReadResource("cache-classifier.json"), new UTF8Encoding(false)); } catch { }
+            try { File.WriteAllText(Path.Combine(_workDir, "config", "cache-content-cnn.json"), ReadResource("cache-content-cnn.json"), new UTF8Encoding(false)); } catch { }
             _script = ReadResource("CacheSluiceGui.ps1");
         }
 
@@ -762,6 +808,17 @@ namespace CacheSluiceGui
         private bool _deleting;
         private bool _syncing;
         private string _lastLog = "暂无清理记录。";
+        // Experimental (Beta) features: BOTH default to OFF on every launch.
+        private bool _experimentalCompressEnabled;
+        private bool _experimentalContentEnabled;
+        private bool _experimentalBusy;
+        private RoundCheckBox _expCompressCheck;
+        private RoundCheckBox _expContentCheck;
+        private Label _expCompressLabel;
+        private Label _expContentLabel;
+        private Label _expStatus;
+        private RoundButton _compressButton;
+        private RoundButton _decompressButton;
 
         public MainForm()
         {
@@ -1342,8 +1399,175 @@ namespace CacheSluiceGui
             statsCard.Controls.Add(_scanStatus);
             right.Controls.Add(statsCard);
 
-
+            right.Controls.Add(BuildExperimentalCard());
             return right;
+        }
+
+        // Experimental features (Beta) card. Always clearly marked, default OFF,
+        // requires an explicit opt-in confirmation, and the actions require a
+        // second confirmation dialog before touching any file attribute.
+        private RoundedPanel BuildExperimentalCard()
+        {
+            RoundedPanel card = MakeCard("实验性功能（Beta）", 174);
+            card.Margin = new Padding(0, 0, 0, 4);
+            if (card.Controls.Count > 0)
+            {
+                Label title = card.Controls[0] as Label;
+                if (title != null)
+                {
+                    title.Location = new Point(14, 3);
+                    title.Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
+                    title.ForeColor = Theme.Amber;
+                }
+            }
+            Label sub = MakeLabel("动态压缩（NTFS 透明压缩） / 内容识别", 6.8f, Theme.Muted, false);
+            sub.Location = new Point(14, 28);
+            card.Controls.Add(sub);
+
+            Label risk = MakeLabel("默认关闭。可能影响兼容性/性能/数据；需二次确认，可解压回退。", 6.8f, Theme.Amber, false);
+            risk.AutoSize = false;
+            risk.Size = new Size(256, 40);
+            risk.Location = new Point(14, 45);
+            card.Controls.Add(risk);
+
+            _expCompressCheck = new RoundCheckBox();
+            _expCompressCheck.Size = new Size(16, 16);
+            _expCompressCheck.Location = new Point(14, 88);
+            _expCompressCheck.BackColor = Theme.Card;
+            _expCompressCheck.Checked = false;
+            _expCompressCheck.CheckedChanged += delegate { OnExperimentalCompressToggled(); };
+            card.Controls.Add(_expCompressCheck);
+            _expCompressLabel = MakeLabel("启用实验性动态压缩（Beta）", 7.2f, Theme.Text, false);
+            _expCompressLabel.Location = new Point(35, 86);
+            _expCompressLabel.Cursor = Cursors.Hand;
+            _expCompressLabel.Click += delegate { if (_expCompressCheck.Enabled) _expCompressCheck.Checked = !_expCompressCheck.Checked; };
+            card.Controls.Add(_expCompressLabel);
+
+            _expContentCheck = new RoundCheckBox();
+            _expContentCheck.Size = new Size(16, 16);
+            _expContentCheck.Location = new Point(14, 107);
+            _expContentCheck.BackColor = Theme.Card;
+            _expContentCheck.Checked = false;
+            _expContentCheck.CheckedChanged += delegate { OnExperimentalContentToggled(); };
+            card.Controls.Add(_expContentCheck);
+            _expContentLabel = MakeLabel("启用实验性内容识别（Beta）", 7.2f, Theme.Text, false);
+            _expContentLabel.Location = new Point(35, 105);
+            _expContentLabel.Cursor = Cursors.Hand;
+            _expContentLabel.Click += delegate { if (_expContentCheck.Enabled) _expContentCheck.Checked = !_expContentCheck.Checked; };
+            card.Controls.Add(_expContentLabel);
+
+            _compressButton = new RoundButton();
+            _compressButton.Text = "压缩所选";
+            _compressButton.Location = new Point(14, 125);
+            _compressButton.Size = new Size(122, 26);
+            _compressButton.BackColor = Theme.CardAlt;
+            _compressButton.ForeColor = Theme.Text;
+            _compressButton.Font = new Font("Microsoft YaHei UI", 7.4f, FontStyle.Bold);
+            _compressButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 54, 60);
+            _compressButton.Enabled = false;
+            _compressButton.Click += async (s, e) => { await CompressSelected(); };
+            card.Controls.Add(_compressButton);
+
+            _decompressButton = new RoundButton();
+            _decompressButton.Text = "解压所选";
+            _decompressButton.Location = new Point(146, 125);
+            _decompressButton.Size = new Size(124, 26);
+            _decompressButton.BackColor = Theme.CardAlt;
+            _decompressButton.ForeColor = Theme.Text;
+            _decompressButton.Font = new Font("Microsoft YaHei UI", 7.4f, FontStyle.Bold);
+            _decompressButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 54, 60);
+            _decompressButton.Enabled = false;
+            _decompressButton.Click += async (s, e) => { await DecompressSelected(); };
+            card.Controls.Add(_decompressButton);
+
+            _expStatus = MakeLabel("实验性功能默认关闭（Beta）", 6.8f, Theme.Muted, false);
+            _expStatus.AutoSize = false;
+            _expStatus.AutoEllipsis = true;
+            _expStatus.Size = new Size(256, 18);
+            _expStatus.Location = new Point(14, 153);
+            _expStatus.TextAlign = ContentAlignment.MiddleLeft;
+            card.Controls.Add(_expStatus);
+            return card;
+        }
+
+        private void UpdateExperimentalButtons()
+        {
+            bool busy = _scanning || _deleting || _experimentalBusy;
+            bool anySelected = _rows.Any(r => r.Box.Checked && r.Item.deletable);
+            if (_compressButton != null) _compressButton.Enabled = !busy && _experimentalCompressEnabled && anySelected;
+            if (_decompressButton != null) _decompressButton.Enabled = !busy && _experimentalCompressEnabled && anySelected;
+            if (_expCompressCheck != null) _expCompressCheck.Enabled = !busy;
+            if (_expContentCheck != null) _expContentCheck.Enabled = !busy;
+        }
+
+        private void OnExperimentalCompressToggled()
+        {
+            if (_syncing) return;
+            if (_expCompressCheck.Checked)
+            {
+                DialogResult ans = MessageBox.Show(this,
+                    "实验性功能（Beta）— 动态压缩\r\n\r\n" +
+                    "风险提示：\r\n" +
+                    "• 本功能是实验性选项，默认关闭；NTFS 透明压缩可能影响个别程序的兼容性或性能。\r\n" +
+                    "• 仅在你之后主动勾选缓存项、点击“压缩所选”并再次确认后，才修改所选缓存目录内普通文件的压缩属性；不会删除任何文件；\r\n" +
+                    "• 会跳过 never 列表、受保护路径、用户数据/文档/存档、EFS/稀疏/已压缩/被占用文件；\r\n" +
+                    "• 实测节省空间不足会自动回滚；可随时点击“解压所选”还原；\r\n" +
+                    "• 数据、兼容性与误判风险由你自行承担。\r\n\r\n确认启用？",
+                    "实验性功能（Beta）— 动态压缩", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (ans != DialogResult.Yes)
+                {
+                    _syncing = true;
+                    _expCompressCheck.Checked = false;
+                    _syncing = false;
+                    UpdateExperimentalButtons();
+                    return;
+                }
+                _experimentalCompressEnabled = true;
+                _expStatus.Text = "动态压缩已启用（Beta）：勾选后压缩并确认";
+            }
+            else
+            {
+                _experimentalCompressEnabled = false;
+                _expStatus.Text = "动态压缩未启用（Beta）";
+            }
+            UpdateExperimentalButtons();
+        }
+
+        private async void OnExperimentalContentToggled()
+        {
+            if (_syncing) return;
+            if (_expContentCheck.Checked)
+            {
+                DialogResult ans = MessageBox.Show(this,
+                    "实验性功能（Beta）— 内容识别\r\n\r\n" +
+                    "风险提示：\r\n" +
+                    "• 本功能是实验性选项，默认关闭；内容模型基于合成数据训练，存在误判风险（可能把用户数据误判为缓存或反之）。\r\n" +
+                    "• 结果仅作实验性建议（Beta）；高置信“用户数据”内容证据会否决该缓存项的自动可清理状态（降级为需确认/不可选）；\r\n" +
+                    "• 仅在本机读取抽样内容（最多 4KB/文件、最多 12 个文件/候选），不联网、不上传、不写入日志；\r\n" +
+                    "• 不会删除任何文件，也不绕过 never 列表/受保护路径/运行中跳过规则。\r\n\r\n启用后将重新扫描（只读），是否继续？",
+                    "实验性功能（Beta）— 内容识别", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (ans != DialogResult.Yes)
+                {
+                    _syncing = true;
+                    _expContentCheck.Checked = false;
+                    _syncing = false;
+                    UpdateExperimentalButtons();
+                    return;
+                }
+                _experimentalContentEnabled = true;
+                _expStatus.Text = "内容识别（Beta，仅建议）扫描中…";
+                UpdateExperimentalButtons();
+                _showCleanResult = false;
+                await StartScan();
+            }
+            else
+            {
+                _experimentalContentEnabled = false;
+                _expStatus.Text = "内容识别未启用（Beta）";
+                UpdateExperimentalButtons();
+                _showCleanResult = false;
+                await StartScan();
+            }
         }
 
         private RoundedPanel MakeCard(string title, int height)
@@ -1379,6 +1603,169 @@ namespace CacheSluiceGui
             _statValues[key] = v;
         }
 
+        private void UpdateExperimentalSummary(ScanResult res)
+        {
+            if (_expStatus == null) return;
+            if (res == null || res.items == null)
+            {
+                if (!_experimentalContentEnabled && !_experimentalCompressEnabled)
+                    _expStatus.Text = "实验性功能默认关闭（Beta）";
+                UpdateExperimentalButtons();
+                return;
+            }
+            if (_experimentalContentEnabled)
+            {
+                int analyzed = res.items.Count(i => !string.IsNullOrEmpty(i.contentModelVersion));
+                int neutral = res.items.Count(i => string.IsNullOrEmpty(i.contentModelVersion) && !string.IsNullOrEmpty(i.contentReason));
+                int vetoed = res.items.Count(i => i.contentVeto);
+                if (analyzed > 0)
+                    _expStatus.Text = "内容识别（Beta）：分析 " + analyzed + " 项，否决 " + vetoed + " 项" +
+                        (_experimentalCompressEnabled ? " · 压缩开" : "");
+                else
+                    _expStatus.Text = "内容识别（Beta）：模型不可用，已中性降级 " + neutral + " 项";
+            }
+            else if (_experimentalCompressEnabled)
+            {
+                _expStatus.Text = "动态压缩已启用（Beta）：勾选后压缩并确认";
+            }
+            else
+            {
+                _expStatus.Text = "实验性功能默认关闭（Beta）";
+            }
+            UpdateExperimentalButtons();
+        }
+
+        private async Task CompressSelected()
+        {
+            if (_scanning || _deleting || _experimentalBusy) return;
+            if (!_experimentalCompressEnabled)
+            {
+                _expStatus.Text = "动态压缩未启用（Beta）";
+                return;
+            }
+            List<CacheItem> selected = _rows.Where(r => r.Box.Checked && r.Item.deletable).Select(r => r.Item).ToList();
+            if (selected.Count == 0) return;
+            long bytes = selected.Sum(i => i.sizeBytes);
+            string msg = "实验性功能（Beta）— 动态压缩确认\r\n\r\n" +
+                "将使用 NTFS 透明压缩处理已勾选的 " + selected.Count + " 个缓存目录（逻辑大小约 " + Fmt.Bytes(bytes) + "）。\r\n\r\n" +
+                "• 不删除任何文件；仅修改普通缓存文件的 NTFS 压缩属性，应用仍可正常读写；\r\n" +
+                "• 跳过 never 列表、受保护路径、用户数据/文档/存档、EFS/稀疏/已压缩/被占用文件；\r\n" +
+                "• 实测节省空间不足会自动回滚；可点击“解压所选”还原；\r\n" +
+                "• 实验性功能可能带来兼容性/性能/误判风险，请确认已了解并自行承担。\r\n\r\n确认压缩？";
+            DialogResult answer = MessageBox.Show(this, msg, "实验性功能（Beta）— 压缩确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes) return;
+            await RunExperimentAction("compress", selected, "正在压缩所选缓存（实验性 Beta）", "正在执行 NTFS 透明压缩，不会删除文件…");
+        }
+
+        private async Task DecompressSelected()
+        {
+            if (_scanning || _deleting || _experimentalBusy) return;
+            if (!_experimentalCompressEnabled)
+            {
+                _expStatus.Text = "动态压缩未启用（Beta）";
+                return;
+            }
+            List<CacheItem> selected = _rows.Where(r => r.Box.Checked && r.Item.deletable).Select(r => r.Item).ToList();
+            if (selected.Count == 0) return;
+            string msg = "实验性功能（Beta）— 解压确认\r\n\r\n" +
+                "将取消已勾选的 " + selected.Count + " 个缓存目录中已压缩文件的 NTFS 压缩属性（只处理已压缩文件）。\r\n\r\n" +
+                "• 不会删除任何文件，仅还原压缩前的磁盘占用；\r\n" +
+                "• 跳过 never 列表、受保护路径、用户数据/文档/存档、未压缩/被占用文件；\r\n" +
+                "• 应用运行中会跳过对应目录，关闭后可重试。\r\n\r\n确认解压？";
+            DialogResult answer = MessageBox.Show(this, msg, "实验性功能（Beta）— 解压确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes) return;
+            await RunExperimentAction("decompress", selected, "正在解压所选缓存（实验性 Beta）", "正在取消 NTFS 压缩属性，不会删除文件…");
+        }
+
+        private async Task RunExperimentAction(string action, List<CacheItem> selected, string title, string hint)
+        {
+            List<string> keys = selected.Select(i => i.key).ToList();
+            string selFile = Path.Combine(PsBridge.WorkDir, action + "-" + Guid.NewGuid().ToString("N") + ".json");
+            JavaScriptSerializer ser = new JavaScriptSerializer();
+            try { File.WriteAllText(selFile, ser.Serialize(new Dictionary<string, object> { { "keys", keys } }), new UTF8Encoding(false)); }
+            catch (Exception ex) { _expStatus.Text = "实验性操作失败（Beta）：" + ex.Message; return; }
+            _experimentalBusy = true;
+            _showCleanResult = false;
+            UpdateButtons();
+            UpdateExperimentalButtons();
+            ShowProgress(title, hint);
+            string error = null;
+            CompressionResult res = null;
+            try
+            {
+                string json = await Task.Run(() => PsBridge.Invoke(action, selFile));
+                ser.MaxJsonLength = 16 * 1024 * 1024;
+                res = ser.Deserialize<CompressionResult>(json);
+                if (res == null) error = "操作返回为空";
+                else if (!res.ok) error = res.error ?? "操作失败";
+            }
+            catch (Exception ex) { error = ex.Message; }
+            finally
+            {
+                _experimentalBusy = false;
+                HideProgress();
+                try { File.Delete(selFile); } catch { }
+            }
+            if (IsDisposed) return;
+            if (error != null)
+            {
+                _expStatus.Text = "实验性操作失败（Beta）：" + error;
+                _lastLog = "实验性操作失败（Beta）：" + error + "\r\n时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+                UpdateButtons();
+                UpdateExperimentalButtons();
+                return;
+            }
+            string summary;
+            StringBuilder log = new StringBuilder();
+            if (action == "compress")
+            {
+                if (res.totalSavedBytes > 0)
+                {
+                    summary = "已压缩 " + res.compressedFiles + " 个文件，节省 " + Fmt.Bytes(res.totalSavedBytes) + "（Beta）";
+                    if (res.rolledBackFiles > 0) summary += " · 回滚" + res.rolledBackFiles;
+                    if (res.errors > 0) summary += " · 错" + res.errors;
+                }
+                else if (res.rolledBackFiles > 0)
+                {
+                    summary = "收益不足，已回滚 " + res.rolledBackFiles + " 个文件（Beta）";
+                }
+                else
+                {
+                    summary = "未压缩（Beta）· 跳过" + res.skippedFiles + " · 错误" + res.errors;
+                }
+                log.AppendLine("实验性功能（Beta）— 动态压缩：" + summary);
+                log.AppendLine("操作日志（journal）：" + (res.journalFile ?? ""));
+            }
+            else
+            {
+                if (res.decompressedFiles > 0)
+                {
+                    summary = "已解压 " + res.decompressedFiles + " 个文件，恢复 " + Fmt.Bytes(res.totalReleasedBytes) + "（Beta）" +
+                        (res.errors > 0 ? " · 错" + res.errors : "");
+                }
+                else
+                {
+                    summary = "未解压（Beta）· 跳过" + res.skippedFiles + " · 错误" + res.errors;
+                }
+                log.AppendLine("实验性功能（Beta）— 解压：" + summary);
+                log.AppendLine("操作日志（journal）：" + (res.journalFile ?? ""));
+            }
+            if (res.notes != null)
+            {
+                int n = 0;
+                foreach (string note in res.notes)
+                {
+                    if (n >= 6) break;
+                    log.AppendLine("• " + note);
+                    n++;
+                }
+            }
+            _lastLog = log.ToString() + "\r\n时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            _expStatus.Text = summary;
+            UpdateButtons();
+            UpdateExperimentalButtons();
+        }
+
         private void UpdateStats(ScanResult res)
         {
             if (res == null || res.stats == null) return;
@@ -1399,13 +1786,14 @@ namespace CacheSluiceGui
 
         private async Task StartScan()
         {
-            if (_scanning || _deleting) return;
+            if (_scanning || _deleting || _experimentalBusy) return;
             _scanning = true;
             if (!_showCleanResult) { UpdateSelectedDisplay(0, 0); }
             ShowScanProgress();
             _refreshButton.Enabled = false;
             _cleanButton.Enabled = false;
             _selectHigh.Enabled = false;
+            UpdateExperimentalButtons();
             _cleanStatus.Text = "正在读取软件清单与规则候选…";
             _lowLabel.Text = "绿=高置信度（可放心清理）  黄=中置信度（需确认）\n正在扫描（只读，不会删除任何文件）…";
             _headerCount.Text = "";
@@ -1415,9 +1803,18 @@ namespace CacheSluiceGui
             ClearGroups();
             string error = null;
             ScanResult res = null;
+            string optionsFile = Path.Combine(PsBridge.WorkDir, "scan-options-" + Guid.NewGuid().ToString("N") + ".json");
             try
             {
-                string json = await Task.Run(() => PsBridge.Invoke("scan", null));
+                File.WriteAllText(optionsFile,
+                    "{\"enableContent\":" + (_experimentalContentEnabled ? "true" : "false") + "}",
+                    new UTF8Encoding(false));
+            }
+            catch { optionsFile = null; }
+            try
+            {
+                string optForCall = optionsFile;
+                string json = await Task.Run(() => PsBridge.Invoke("scan", optForCall));
                 JavaScriptSerializer ser = new JavaScriptSerializer();
                 ser.MaxJsonLength = 16 * 1024 * 1024;
                 res = ser.Deserialize<ScanResult>(json);
@@ -1427,6 +1824,10 @@ namespace CacheSluiceGui
             catch (Exception ex)
             {
                 error = ex.Message;
+            }
+            finally
+            {
+                try { if (!string.IsNullOrEmpty(optionsFile)) File.Delete(optionsFile); } catch { }
             }
             _scanning = false;
             HideScanProgress();
@@ -1444,6 +1845,7 @@ namespace CacheSluiceGui
             _current = res;
             Populate(res);
             UpdateStats(res);
+            UpdateExperimentalSummary(res);
             if (_showCleanResult)
             {
                 _cleanStatus.Text = _cleanResultText;
@@ -1558,11 +1960,12 @@ namespace CacheSluiceGui
                 cb.Size = new Size(22, 22);
                 cb.Location = new Point(8, 9);
                 cb.BackColor = Theme.Card;
-                cb.Enabled = true;
+                cb.Enabled = item.deletable || item.running;
                 row.Controls.Add(cb);
 
-                Label nameLabel = MakeLabel(item.label ?? item.ruleId ?? "缓存", 9.5f,
-                    item.deletable ? Theme.Text : Theme.Muted, false);
+                string rowName = (item.label ?? item.ruleId ?? "缓存") + (item.contentVeto ? " · 实验性内容否决(Beta)" : "");
+                Label nameLabel = MakeLabel(rowName, 9.5f,
+                    item.contentVeto ? Theme.Amber : (item.deletable ? Theme.Text : Theme.Muted), false);
                 nameLabel.BackColor = Theme.Card;
                 nameLabel.AutoSize = false;
                 nameLabel.AutoEllipsis = true;
@@ -1603,8 +2006,20 @@ namespace CacheSluiceGui
                 if (!string.IsNullOrEmpty(item.aiHint)) {
                     aiTip = "\r\nAI 建议: " + item.aiHint + " (" + item.aiScore.ToString("0.00") + ") · " + (item.aiReason ?? "");
                 }
-                tip.SetToolTip(row, (item.path ?? "") + "\r\n" + (item.reason ?? "") + "\r\n规则: " + (item.ruleId ?? "") + aiTip);
-                tip.SetToolTip(nameLabel, (item.reason ?? "") + "\r\n检测: " + (item.detected ?? "") + aiTip);
+                string contentTip = "";
+                if (!string.IsNullOrEmpty(item.contentHint) || !string.IsNullOrEmpty(item.contentSafety) ||
+                    !string.IsNullOrEmpty(item.contentModelVersion) || !string.IsNullOrEmpty(item.contentReason) || item.contentVeto)
+                {
+                    contentTip = "\r\n实验性内容识别（Beta，仅供建议/误判风险）: ";
+                    contentTip += string.IsNullOrEmpty(item.contentHint) ? "（中性）" : item.contentHint;
+                    if (!string.IsNullOrEmpty(item.contentSafety)) contentTip += " [" + item.contentSafety + "]";
+                    if (item.contentScore > 0) contentTip += " · 删除安全分 " + item.contentScore.ToString("0.00");
+                    if (!string.IsNullOrEmpty(item.contentModelVersion)) contentTip += " · " + item.contentModelVersion;
+                    if (!string.IsNullOrEmpty(item.contentReason)) contentTip += "\r\n" + item.contentReason;
+                    if (item.contentVeto) contentTip += "\r\n已触发实验性内容否决：该缓存项被降级为不可自动选择（Beta）";
+                }
+                tip.SetToolTip(row, (item.path ?? "") + "\r\n" + (item.reason ?? "") + "\r\n规则: " + (item.ruleId ?? "") + aiTip + contentTip);
+                tip.SetToolTip(nameLabel, (item.reason ?? "") + "\r\n检测: " + (item.detected ?? "") + aiTip + contentTip);
 
                 RowBinding binding = new RowBinding();
                 binding.Item = item;
@@ -1623,6 +2038,16 @@ namespace CacheSluiceGui
                 {
                     if (_syncing) return;
                     _showCleanResult = false;
+                    if (binding.Item.contentVeto && cb.Checked)
+                    {
+                        _syncing = true;
+                        cb.Checked = false;
+                        _syncing = false;
+                        UpdateGroupHeader(binding.Group);
+                        UpdateSelectionState();
+                        _cleanStatus.Text = "实验性内容识别（Beta）判定疑似用户数据，已否决该项；可在“实验性功能（Beta）”区域关闭内容识别后重新扫描。";
+                        return;
+                    }
                     if (binding.Item.running && cb.Checked)
                     {
                         if (IsProcessStillRunning(binding.Item.processNames))
@@ -1805,10 +2230,11 @@ namespace CacheSluiceGui
         private void UpdateButtons()
         {
             if (_cleanButton == null) return;
-            _cleanButton.Enabled = !_scanning && !_deleting && _rows.Any(r => r.Box.Checked && r.Item.deletable);
-            _refreshButton.Enabled = !_scanning && !_deleting;
-            _selectHigh.Enabled = !_scanning && !_deleting && _rows.Any(r => r.Item.tier == "high" && r.Item.deletable);
+            _cleanButton.Enabled = !_scanning && !_deleting && !_experimentalBusy && _rows.Any(r => r.Box.Checked && r.Item.deletable);
+            _refreshButton.Enabled = !_scanning && !_deleting && !_experimentalBusy;
+            _selectHigh.Enabled = !_scanning && !_deleting && !_experimentalBusy && _rows.Any(r => r.Item.tier == "high" && r.Item.deletable);
             if (_selectHighLabel != null) _selectHighLabel.ForeColor = _selectHigh.Enabled ? Theme.Text : Theme.Muted;
+            UpdateExperimentalButtons();
         }
 
         private void ScheduleRelayout()
@@ -2075,7 +2501,7 @@ namespace CacheSluiceGui
 
         private async Task CleanSelected()
         {
-            if (_scanning || _deleting) return;
+            if (_scanning || _deleting || _experimentalBusy) return;
             List<CacheItem> selected = _rows.Where(r => r.Box.Checked && r.Item.deletable).Select(r => r.Item).ToList();
             if (selected.Count == 0) return;
             long bytes = selected.Sum(i => i.sizeBytes);
@@ -2183,6 +2609,15 @@ namespace CacheSluiceGui
                 "本地离线运行；不发起网络请求，无遥测。"));
             blocks.Add(new InfoBlock("清理规则",
                 "只清理规则命中的缓存目录；运行中的软件跳过（关闭后可点击复选框重新检测）；删除前会重新扫描并校验；始终保留 never 列表中的文件。"));
+            blocks.Add(new InfoBlock("实验性功能（Beta，默认关闭）",
+                "• 动态压缩（Beta）：使用 NTFS 透明压缩（FSCTL_SET_COMPRESSION）仅修改你所选缓存目录内普通文件的压缩属性，不删除文件、不替换为自定义压缩包，应用读写无感知。\r\n" +
+                "  风险：实验性功能，可能影响个别程序兼容性/性能或产生误判；默认关闭，启用需确认，每次执行“压缩所选/解压所选”还需再次确认。\r\n" +
+                "  保护：只对当前扫描中你显式勾选且可清理的候选生效；跳过 never 列表、受保护路径、用户数据/文档/存档、EFS/稀疏/已压缩/被占用文件；仅支持本地固定 NTFS 盘。\r\n" +
+                "  回退：实测收益≤阈值自动回滚；“解压所选”取消压缩属性；操作日志默认在 %LOCALAPPDATA%\\CacheSluice\\compression-journal.jsonl，可由引擎按日志撤销。\r\n" +
+                "• 内容识别（Beta）：本地 KB 级 CNN 仅抽样读取每个文件最多 4KB（每候选最多 12 个文件），输出内容类别与删除安全建议（content* 字段）。\r\n" +
+                "  风险：模型仅用合成数据训练（ml/gen_content_dataset.py），对真实数据可能误判；结果仅作实验性建议，高置信用户数据证据会否决自动可清理状态，不改变 never/PathGuard/运行中跳过。\r\n" +
+                "  隐私：完全离线进程内推理，不联网、不上传、不写日志；模型或文件缺失/损坏时中性降级。\r\n" +
+                "• 以上两项均为实验性（Beta）选项，不构成默认安全功能；关闭并重新扫描后内容识别结果恢复中性。"));
             blocks.Add(new InfoBlock("免责声明",
                 "1. 本软件按“现状”提供，不作任何明示或默示的保证，包括但不限于适销性、特定用途适用性及不侵权的保证。\r\n" +
                 "2. 缓存识别与清理结果受软件版本、运行状态、权限及系统环境影响。用户应在确认清理范围后自行决定是否执行，并自行承担使用风险。\r\n" +

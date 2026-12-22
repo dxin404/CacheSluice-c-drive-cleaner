@@ -21,6 +21,20 @@ Coverage includes:
 
 The test output is git-ignored (`build/test-output.txt`) and is also produced in CI.
 
+## Discovery, experimental compression and content-CNN suites
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-CompressionTests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-ContentCnnTests.ps1
+```
+
+- `Run-DiscoveryTests.ps1` — synthetic cache-rule discovery, multi-drive/Steam, classifier and never/relative-path fixtures.
+- `Run-CompressionTests.ps1` — experimental NTFS transparent compression: real compress/decompress roundtrip on a fixed NTFS temp fixture, measured savings, rollback when gain ≤ threshold, journal undo, never/protected/user-data exclusion, locked file (`ERROR_SHARING_VIOLATION`), sparse file, junction escape, EFS skip path (not exercised at runtime because creating an EFS file requires a certificate; the guard is implemented in `NtfsCompression.SetCompression`), simulated non-NTFS/non-fixed volume rejection via `CACHESLUICE_TEST_VOLUME_FS`/`CACHESLUICE_TEST_DRIVE_TYPE` (only honored with `CACHESLUICE_TEST_HARNESS=1`), and default-off GUI source checks. If the temp volume is not NTFS the NTFS roundtrip block prints `SKIP` and is not faked.
+- `Run-ContentCnnTests.ps1` — real C# inference against the committed model: model schema/size, Python↔C# parity probes, cache/user/unknown fixtures, missing/corrupt/incompatible-model neutral degradation, wrapper aggregation, 4 KB sampling, latency, Discovery scan integration (fields/ veto-only downgrade/neutral default), and (when a numpy-capable Python is found via `CACHESLUICE_PYTHON`, the bundled DSH Python path or `python` on PATH) deterministic generator reproducibility and C#↔Python sampling parity. No network is used.
+
+The content-CNN suite needs no Python for its core checks; the generator/sampling parity checks are reported as `SKIP` if no suitable Python is available.
+
 ## Real-machine read-only check
 
 Before a release, run a read-only preview against a real Windows machine:

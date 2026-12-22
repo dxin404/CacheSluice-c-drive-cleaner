@@ -9,6 +9,7 @@
 ## New capabilities in this build
 
 - **Offline cache-safety classifier (advisory only)**: a tiny logistic-regression model (`config/cache-classifier.json`, ~1 KB; trained by `ml/train_classifier.py` on CPU) adds an `AI 建议` in each row's tooltip and in scan JSON. It never changes tier, selection or deletion permission; rule/path guards and user confirmation remain authoritative. See [docs/CLASSIFIER.md](docs/CLASSIFIER.md).
+- **Experimental (Beta) dynamic compression + KB content recognition — default OFF, opt-in only**: the right-hand card **“实验性功能（Beta）”** contains two default-off toggles (dynamic NTFS transparent compression via `FSCTL_SET_COMPRESSION`, and a KB-level content CNN that only adds advisory content evidence). Both require an explicit opt-in confirmation; compression/decompression require a second confirmation, skip never/protected/user-data/EFS/sparse/locked files, measure real on-disk gain and roll back when gain ≤ 4 KB, and write a per-file journal for undo. Content recognition is local in-process C# (model `config/cache-content-cnn.json`, 35,398 bytes, synthetic-data holdout metrics — **not** real-world accuracy), disabled unless enabled, and can only veto/downgrade (`ContentVeto`: `Deletable=false`, `high`→`medium`); missing/corrupt models return neutral. See [docs/EXPERIMENTAL_AI_COMPRESS.md](docs/EXPERIMENTAL_AI_COMPRESS.md), [docs/CONTENT_CNN.md](docs/CONTENT_CNN.md), [docs/CONTENT_CNN_EVAL.md](docs/CONTENT_CNN_EVAL.md) and [ml/README.md](ml/README.md).
 - **Expanded rule database v2**: `config/app-rules.json` now uses schema v2 (49 families / 165 rules) with `category`, `source`, `evidence`, review/expiry ordering and `never`-path validation. Added curated Electron apps (Cursor, VSCodium, Signal, Figma, GitHub Desktop, ClickUp, Linear, Trello, Mattermost, Element, Bitwarden) and game launchers (Riot Client, GOG GALAXY, EA app).
 - **Other local fixed drives**: PathGuard no longer hard-codes `C:\`; it allows local fixed drives, protects every drive root/system directory, and Steam shadercache discovery follows `libraryfolders.vdf` across all local fixed Steam libraries (GUI+CLI). New rules can use `%STEAMLIBRARIES%`/`%FIXEDDRIVES%` roots. See [docs/MULTI_DRIVE_AND_GAMES.md](docs/MULTI_DRIVE_AND_GAMES.md).
 - **Game player mode**: game launcher families carry `category: game` (shown as `游戏 · <name>` in the GUI), game install/workshop/userdata/downloading/temp and Saved Games areas are protected, and running Steam/game processes are skipped.
@@ -24,7 +25,17 @@
 
 Requirements: Windows 10/11 x64. The GUI uses the built-in Windows PowerShell 5.1 / .NET Framework 4.x engine in-process; no installer and no network connection are required.
 
-SHA-256 of the current repo-root `CacheSluice.Gui.exe`: `4e615d5eb4f5017a1c08a2a94f345eb6aa34532c87e9fe5a13444663b776f01d`. (The earlier v1.2.0 GitHub pre-release asset was built before later GUI fixes; verify whichever file you download against its corresponding release notes/hash.)
+SHA-256 of the current repo-root `CacheSluice.Gui.exe`: `13f2820e550a0d382e82dde94800e9f66749144ccf02d20db398fd7d0d9b2c66`. (The earlier v1.2.0 GitHub pre-release asset was built before later GUI fixes and experimental features; verify whichever file you download against its corresponding release notes/hash.)
+
+### Experimental (Beta) features — default off, use at your own risk
+
+The GUI 1.2.0 build on branch `feature/ai-compress` adds an experimental card at the bottom of the right column: **“实验性功能（Beta）” — 动态压缩（NTFS 透明压缩） / 内容识别**. **Both features are off by default on every launch and are not default safety features.**
+
+- **Enable flow**: tick one of the two experimental checkboxes → warning dialog (default **No**) → for compression, tick cache rows and click **压缩所选** / **解压所选** → second warning confirmation (default **No**). Content recognition re-scans read-only after its opt-in confirmation.
+- **Risks**: experimental misjudgement, data/compatibility/performance risk. NTFS compression is transparent to apps but may affect some programs; content recognition is trained only on synthetic data (`ml/gen_content_dataset.py`), is advisory only, and can only veto/downgrade a candidate. High-confidence user-data content evidence sets `ContentVeto=true`, `Deletable=false`, downgrades `high`→`medium` and marks the row “实验性内容否决(Beta)”; `never` lists, PathGuard and running-app skips are unchanged. Missing/corrupt models degrade to neutral.
+- **Undo / revert**: **解压所选** removes the NTFS compression attribute; the engine also supports journal undo (`Invoke-CacheSluiceCompressionUndo`, journal default `%LOCALAPPDATA%\CacheSluice\compression-journal.jsonl`). Unchecking the toggles (or restarting) disables the features; deleting/ignoring `config/cache-content-cnn.json` makes content analysis neutral.
+- **Data / privacy**: synthetic dataset and training scripts live in `ml/` (dataset written outside the repo, default `D:\CacheSluiceDataset`); inference is entirely local in-process, reads at most 4 KB per sampled file (≤12 files per candidate), never uploads and writes no content to logs.
+- **Measured (synthetic holdout only, 13 held-out families / 583 samples)**: CNN int8 content-class accuracy 96.05%, safety accuracy 95.37% vs baseline 90.05%/88.51%; user_data 183/188 `block`, 3 `review`, 2 `clean` (known failure mode: LevelDB-like Local Storage); model 35,398 bytes; C# warmed inference ~5.4 ms/call; C#↔Python parity 5e-7. These are **not** real-world precision claims. See [docs/CONTENT_CNN_EVAL.md](docs/CONTENT_CNN_EVAL.md).
 
 ### Portable console mode (advanced / legacy)
 
@@ -55,7 +66,7 @@ No. The GUI engine only targets cache directories under `%LOCALAPPDATA%`, `%APPD
 | | Windows Disk Cleanup / Storage Sense | CacheSluice GUI 1.2.0 |
 |---|---|---|
 | Primary target | Windows temp/update/OS leftovers and Recycle Bin (varies by Windows version) | Per-application cache directories of installed software (browsers, Electron apps, GPU drivers, game launchers, dev package managers, media tools) |
-| Discovery | OS-maintained cleanup categories | Registry/Start Menu/AppX inventory + 35 app families / 106 reviewed rules + bounded generic cache-name fallback |
+| Discovery | OS-maintained cleanup categories | Registry/Start Menu/AppX inventory + 49 app families / 165 reviewed rules + bounded generic cache-name fallback |
 | Confidence model | Not applicable | High / medium / low; high items are preselected but require confirmation; medium is opt-in; low is counted only |
 | User data | OS categories | Explicit never-lists protect cookies, logins, history, local storage, IndexedDB, chat data, drafts, saves and similar user data |
 | Whole-disk scan | No | No (bounded rule paths; generic fallback max depth 3, 2 s, 60 candidates) |
@@ -87,7 +98,7 @@ The inline card and **清理日志** show the reason. Common causes: files are s
 
 ### What are the measured facts?
 
-Measured on 2026-12-15 on the maintainer's Windows 11 test machine (hardware- and install-dependent, not a general benchmark): single-file GUI exe 323,072 bytes (about 316 KB); rule library 35 app families / 106 rules; inventory 192 installed apps; scan result 7 high items (~342.8 MB, including 3 running Edge items that were disabled), 61 medium items (~1.84 GB, 58 of them generic fallback), 124 low-confidence apps ignored; GUI scan about 8–10 seconds including the bounded generic fallback. Test suites: `tests/Run-Tests.ps1` PASS=394, `tests/Run-DiscoveryTests.ps1` PASS=27. Individual app rules are schema/fixture-tested, not proven for every app version; long-tail rules are mostly medium.
+Measured on 2026-12-22 on the maintainer's Windows 11 test machine (hardware- and install-dependent, not a general benchmark): single-file GUI exe **468,992 bytes (about 458.0 KB)**; rule library 49 app families / 165 rules; experimental content model 35,398 bytes (34.57 KB); content CNN synthetic holdout class accuracy 96.05% / safety accuracy 95.37%, C# warmed inference ≈5.4 ms/call; test suites `tests/Run-Tests.ps1` PASS=401, `tests/Run-DiscoveryTests.ps1` PASS=37, `tests/Run-CompressionTests.ps1` PASS=53, `tests/Run-ContentCnnTests.ps1` PASS=49 (all FAIL=0, SKIP=0 on this NTFS machine; EFS skip branch not exercised). Earlier scan measurements (2026-12-15): inventory 192 installed apps; scan result 7 high items (~342.8 MB, including 3 running Edge items that were disabled), 61 medium items (~1.84 GB, 58 of them generic fallback), 124 low-confidence apps ignored; GUI scan about 8–10 seconds including the bounded generic fallback. Individual app rules are schema/fixture-tested, not proven for every app version; long-tail rules are mostly medium.
 
 ## What it never automatically deletes
 
@@ -121,14 +132,18 @@ From Windows PowerShell 5.1 / .NET Framework 4.x:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.2.0
 # console single exe
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.2.0
-# tests
+# tests (401 + 37 + 53 + 49 checks)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-CompressionTests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-ContentCnnTests.ps1
+# stop the console/GUI build before packing Store MSIX
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.2.0
 ```
 
 Builds embed the PowerShell engine/scripts and rule JSON into a single C# host: `dist\CacheSluice.Gui.exe` and `dist\CacheSluice.exe`. A convenience copy of the GUI executable is committed at the repository root (`CacheSluice.Gui.exe`) so users can download and run it directly; CI also builds and verifies PE metadata/hash on GitHub-hosted Windows runners; see [docs/BUILDING.md](docs/BUILDING.md), [docs/TESTING.md](docs/TESTING.md) and [.github/workflows/](.github/workflows/).
 
-Coverage: **81 executable console rules** (30 Standard, 51 Deep; 11 sensitive/opt-in), **41 guidance-only items**, and the GUI's **35 app families / 106 cache rules** plus bounded generic fallback. Full lists: [docs/RULES.md](docs/RULES.md), [config/app-rules.json](config/app-rules.json).
+Coverage: **81 executable console rules** (30 Standard, 51 Deep; 11 sensitive/opt-in), **41 guidance-only items**, and the GUI's **49 app families / 165 cache rules** plus bounded generic fallback. Full lists: [docs/RULES.md](docs/RULES.md), [config/app-rules.json](config/app-rules.json).
 
 ## Privacy
 
