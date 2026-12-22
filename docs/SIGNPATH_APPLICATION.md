@@ -106,7 +106,7 @@ best-effort basis (no formal SLA).
 ## Pre-submission checklist
 
 - [x] LICENSE / README / PRIVACY / SECURITY / CODE_SIGNING / CHANGELOG committed.
-- [ ] Repository public; no personal data or real scan reports in history (`git log --all --stat`). (An earlier commit still contains a local DSH path in `ml/README.md`; it was removed from the working tree, history rewrite is pending a maintainer decision.)
+- [x] Repository public; no personal data or real scan reports in history (`git log --all --stat`); all branch/tag refs were rewritten and force-pushed on 2026-12-22 to remove the earlier local-machine path. (GitHub may retain cached unreachable objects by SHA until a support purge.)
 - [x] Public unsigned release with `CacheSluice.exe`, SHA-256, and an honest unsigned label.
 - [x] CI workflow, unsigned release workflow, signed release workflow and `.signpath/artifact-configuration.xml` committed.
 - [x] Build on GitHub-hosted runner verifies `ProductName`/`ProductVersion`.
