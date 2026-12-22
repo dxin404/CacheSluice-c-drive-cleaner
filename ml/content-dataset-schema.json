@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "description": "Synthetic content-safety dataset for the experimental CacheSluice KB CNN. No real user data is included.",
+  "sampling": {
+    "sampleBytes": 4096,
+    "blockBytes": 1024,
+    "layout": "files <= 4096 bytes are read whole and zero padded; larger files contribute 4 blocks of 1024 bytes at offsets 0, (size-1024)//3, (2*(size-1024))//3, size-1024",
+    "notReadFullFile": true
+  },
+  "inputShape": [
+    1,
+    64,
+    64
+  ],
+  "normalization": "byte/255.0 - 0.5",
+  "labels": {
+    "contentClass": [
+      "cache_artifact",
+      "unknown",
+      "user_data"
+    ],
+    "safety": [
+      "clean",
+      "review",
+      "block"
+    ],
+    "definition": "aligned index order: cache_artifact=clean=0, unknown=review=1, user_data=block=2; cache_artifact=regenerable cache/log/dump/package-cache content; user_data=cookies/logins/chat/saves/documents/configs/source; unknown=random/empty/other binary"
+  },
+  "fields": [
+    "inputs(uint8 N,4096)",
+    "class_idx(int8)",
+    "safety_idx(int8)",
+    "family",
+    "source",
+    "split"
+  ],
+  "splits": "grouped by app family (every 4th family held out as test); source breakdown is reported in the evaluation",
+  "license_note": "synthetic fixtures only; generated deterministically from config/app-rules.json + built-in templates"
+}

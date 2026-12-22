@@ -36,3 +36,17 @@ Thumbs.db
 
 # GUI runtime work directories
 *-Gui-*/
+
+# Experimental ML dataset/training artifacts (kept outside the repo; only the
+# small final model config/cache-content-cnn.json and eval report are committed)
+CacheSluiceDataset/
+ml/data/
+ml/dataset/
+ml/out/
+ml/runs/
+*.npz
+*.npy
+
+# Python cache
+__pycache__/
+*.pyc
