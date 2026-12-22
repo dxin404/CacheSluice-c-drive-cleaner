@@ -9,11 +9,15 @@ $scriptRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $scriptRoot 'lib\PathGuard.ps1')
 . (Join-Path $scriptRoot 'lib\Classifier.ps1')
 . (Join-Path $scriptRoot 'lib\ContentClassifier.ps1')
+. (Join-Path $scriptRoot 'lib\Compression.ps1')
 . (Join-Path $scriptRoot 'lib\Handlers.ps1')
 . (Join-Path $scriptRoot 'lib\Discovery.ps1')
 
 if (-not ('CacheSluice.ContentCnn' -as [type])) {
     Add-Type -Path (Join-Path $scriptRoot 'build\ContentCnn.cs')
+}
+if (-not ('CacheSluice.NtfsCompression' -as [type])) {
+    Add-Type -Path (Join-Path $scriptRoot 'build\NtfsCompression.cs')
 }
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -366,7 +370,6 @@ $fixture = Join-Path $env:TEMP ('CacheSluiceContentCnn-' + [guid]::NewGuid().ToS
 $envNames = @('LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'USERPROFILE', 'CACHESLUICE_TEST_HARNESS', 'CACHESLUICE_IGNORE_REAL_PROCESSES', 'CACHESLUICE_FAKE_PROCESSES')
 $savedEnv = @{}
 foreach ($n in $envNames) { $savedEnv[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
-$realUserProfile = $env:USERPROFILE
 
 try {
     Ensure-Dir $fixture
@@ -558,8 +561,12 @@ try {
 
     $cacheDir = Join-Path $env:LOCALAPPDATA 'ContentApp\Cache'
     $userDir = Join-Path $env:LOCALAPPDATA 'ContentApp\CacheUser'
+    $lateDir = Join-Path $env:LOCALAPPDATA 'ContentApp\CacheLate'
     foreach ($k in @('cache_index.bin', 'cache_data.bin', 'simple_cache.bin', 'dxbc_shader.bin', 'app_cache.log')) {
         Write-Bytes -Path (Join-Path $cacheDir $k) -Bytes $cacheFiles[$k]
+    }
+    foreach ($k in @('cache_index.bin', 'cache_data.bin', 'dxbc_shader.bin')) {
+        Write-Bytes -Path (Join-Path $lateDir $k) -Bytes $cacheFiles[$k]
     }
     Write-Bytes -Path (Join-Path $userDir 'a_cache_index.bin') -Bytes $cacheFiles['cache_index.bin']
     Write-Bytes -Path (Join-Path $userDir 'b_cache_data.bin') -Bytes $cacheFiles['cache_data.bin']
@@ -578,7 +585,8 @@ try {
                 weak = @{ nameKeywords = @(); exeNames = @() };
                 cacheRules = @(
                     @{ id = 'cache'; label = 'Content Cache'; root = '%LOCALAPPDATA%'; path = 'ContentApp\Cache'; markers = @(); never = @('Cookies'); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' },
-                    @{ id = 'usercache'; label = 'Content Cache With User Data'; root = '%LOCALAPPDATA%'; path = 'ContentApp\CacheUser'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' }
+                    @{ id = 'usercache'; label = 'Content Cache With User Data'; root = '%LOCALAPPDATA%'; path = 'ContentApp\CacheUser'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' },
+                    @{ id = 'latecache'; label = 'Content Cache Changed Later'; root = '%LOCALAPPDATA%'; path = 'ContentApp\CacheLate'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' }
                 )
             },
             @{
@@ -646,6 +654,60 @@ try {
     # content veto must not touch never / PathGuard behavior (never list still reported)
     Check (@($onUser.Never).Count -eq 0 -and (@($onCache.Never) -contains 'Cookies')) 'Never lists and PathGuard remain intact alongside content evidence'
 
+    # stats stay consistent after content veto downgrades a high candidate (GUI-05)
+    $sumHigh = @($scanOn.Items | Where-Object { $_.Tier -eq 'high' })
+    $sumMed = @($scanOn.Items | Where-Object { $_.Tier -eq 'medium' })
+    $sumHighBytes = [int64]0; foreach ($x in $sumHigh) { $sumHighBytes += [int64]$x.SizeBytes }
+    $sumMedBytes = [int64]0; foreach ($x in $sumMed) { $sumMedBytes += [int64]$x.SizeBytes }
+    Check ($scanOn.Stats.HighCount -eq $sumHigh.Count -and $scanOn.Stats.MediumCount -eq $sumMed.Count -and [int64]$scanOn.Stats.HighBytes -eq $sumHighBytes -and [int64]$scanOn.Stats.MediumBytes -eq $sumMedBytes) 'Scan stats (HighCount/HighBytes/MediumCount/MediumBytes) stay consistent after content veto downgrade'
+    Check ($onUser.Tier -eq 'medium' -and $sumHigh.Count -eq 2 -and $sumMed.Count -eq 1) 'Vetoed high candidate moves from high to medium stats'
+
+    # ---------- CORE-01: content veto survives delete/compress rescan ----------
+    $onLate = @($scanOn.Items | Where-Object { $_.RuleId -eq 'latecache' })[0]
+    Check ($null -ne $onLate -and $onLate.ContentVeto -eq $false -and $onLate.Deletable -eq $true -and $onLate.Tier -eq 'high') 'Late-change fixture is clean/high at scan time'
+    $vetoSel = Join-Path $fixture 'sel-veto-content.json'
+    [System.IO.File]::WriteAllText($vetoSel, ([pscustomobject]@{ keys = @($onUser.Key); enableContent = $true } | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    $vetoDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $vetoSel -Apply
+    $userFilesLeft = (Test-Path -LiteralPath (Join-Path $userDir 'c_report.docx')) -and (Test-Path -LiteralPath (Join-Path $userDir 'd_save.dat')) -and (Test-Path -LiteralPath (Join-Path $userDir 'e_notes.txt'))
+    Check ($vetoDel.Items[0].Status -eq 'skipped-content-veto' -and $vetoDel.DeletedFiles -eq 0 -and $userFilesLeft) 'Content-vetoed key is skipped by delete when selection carries enableContent=true'
+    $staleDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onUser.Key) -Apply
+    Check ($staleDel.Items[0].Status -eq 'skipped-not-found' -and $staleDel.DeletedFiles -eq 0 -and $userFilesLeft) 'Stale content-analysis key without enableContent proof is rejected by delete'
+    $selNoFlag = Join-Path $fixture 'sel-no-content-flag.json'
+    [System.IO.File]::WriteAllText($selNoFlag, ([pscustomobject]@{ keys = @($onUser.Key) } | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    $staleDel2 = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $selNoFlag -Apply
+    Check ($staleDel2.Items[0].Status -eq 'skipped-not-found' -and $staleDel2.DeletedFiles -eq 0 -and $userFilesLeft) 'Selection without enableContent does not silently drop content veto protection'
+    $vetoDel2 = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onUser.Key) -EnableContentAnalysis -Apply
+    Check ($vetoDel2.Items[0].Status -eq 'skipped-content-veto' -and $vetoDel2.DeletedFiles -eq 0 -and $userFilesLeft) 'Content-vetoed key is skipped by delete with -EnableContentAnalysis'
+    $vetoComp = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $vetoSel -Apply -JournalFile (Join-Path $fixture 'veto-journal.jsonl')
+    Check ($vetoComp.Items[0].Status -eq 'skipped-content-veto' -and $vetoComp.CompressedFiles -eq 0 -and $userFilesLeft) 'Content-vetoed key is skipped by compression when enableContent=true'
+    $staleComp = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onUser.Key) -Apply -JournalFile (Join-Path $fixture 'stale-journal.jsonl')
+    Check ($staleComp.Items[0].Status -eq 'skipped-not-found' -and $staleComp.CompressedFiles -eq 0) 'Stale content-analysis key is rejected by compression'
+    $cleanComp = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onCache.Key) -EnableContentAnalysis -JournalFile (Join-Path $fixture 'clean-journal.jsonl')
+    Check (@('planned', 'skipped-volume') -contains [string]$cleanComp.Items[0].Status) 'Clean candidate still passes content-enabled compression preview'
+    $cleanDelPreview = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onCache.Key) -EnableContentAnalysis
+    Check ($cleanDelPreview.Items[0].Status -eq 'planned') 'Clean candidate still passes content-enabled delete preview'
+    # content changed after scan: user data added to the late candidate after its clean scan
+    Write-Bytes -Path (Join-Path $lateDir 'z_report.docx') -Bytes $userFiles['report.docx']
+    Write-Bytes -Path (Join-Path $lateDir 'z_save.dat') -Bytes $userFiles['save.dat']
+    Write-Bytes -Path (Join-Path $lateDir 'z_notes.txt') -Bytes $userFiles['notes.txt']
+    $lateSel = Join-Path $fixture 'sel-late-content.json'
+    [System.IO.File]::WriteAllText($lateSel, ([pscustomobject]@{ keys = @($onLate.Key); enableContent = $true } | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    $lateDelRes = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $lateSel -Apply
+    Check ($lateDelRes.Items[0].Status -eq 'skipped-content-veto' -and $lateDelRes.DeletedFiles -eq 0 -and (Test-Path -LiteralPath (Join-Path $lateDir 'z_report.docx'))) 'Content changed after scan is re-checked on delete when content analysis is enabled'
+    $lateCompRes = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $lateSel -Apply -JournalFile (Join-Path $fixture 'late-content-journal.jsonl')
+    Check ($lateCompRes.Items[0].Status -eq 'skipped-content-veto' -and $lateCompRes.CompressedFiles -eq 0) 'Content changed after scan is re-checked on compression when content analysis is enabled'
+    $offDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($offCache.Key) -Apply
+    Check ($offDel.Items[0].Status -eq 'deleted' -and $offDel.DeletedFiles -ge 1 -and -not (Test-Path -LiteralPath (Join-Path $cacheDir 'cache_index.bin'))) 'With content analysis disabled (default) normal delete behavior is unchanged'
+
+    # ---------- PLAT-09: training default epochs metadata consistency ----------
+    $trainSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'ml\train_content_cnn.py'), [System.Text.Encoding]::UTF8)
+    $evalDoc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'docs\CONTENT_CNN_EVAL.md'), [System.Text.Encoding]::UTF8)
+    $mlReadme = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'ml\README.md'), [System.Text.Encoding]::UTF8)
+    $epochsMatch = [regex]::Match($trainSrc, '--epochs",\s*type=int,\s*default=(\d+)')
+    $defaultEpochs = if ($epochsMatch.Success) { [int]$epochsMatch.Groups[1].Value } else { -1 }
+    Check ($defaultEpochs -eq [int]$modelJson.training.epochs -and $defaultEpochs -eq 36) ('Training --epochs default matches committed model training.epochs (' + $defaultEpochs + ')')
+    Check ($trainSrc.Contains('--epochs 36') -and $evalDoc.Contains('--epochs 36') -and $mlReadme.Contains('--epochs 36')) 'Docstring and both reproduce commands pass --epochs 36'
+
     # ---------- GUI experimental markers (source-level) ----------
     $guiSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'build\GuiHost.cs'), [System.Text.Encoding]::UTF8)
     Check ($guiSrc.Contains('实验性内容识别（Beta') -and $guiSrc.Contains('实验性内容否决(Beta)') -and $guiSrc.Contains('实验性功能（Beta）— 内容识别')) 'GUI labels content results as experimental (Beta) with risk/confirmation text'
@@ -654,7 +716,6 @@ try {
     # ---------- Python pipeline reproducibility + sampling parity (offline) ----------
     $pyCandidates = New-Object System.Collections.Generic.List[string]
     if (-not [string]::IsNullOrWhiteSpace($env:CACHESLUICE_PYTHON)) { [void]$pyCandidates.Add([string]$env:CACHESLUICE_PYTHON) }
-    [void]$pyCandidates.Add((Join-Path $realUserProfile 'python.exe'))
     $pyCmd = Get-Command python -ErrorAction SilentlyContinue
     if ($null -ne $pyCmd -and $pyCmd.Source) { [void]$pyCandidates.Add([string]$pyCmd.Source) }
     $pyCmd2 = Get-Command py -ErrorAction SilentlyContinue
@@ -667,8 +728,18 @@ try {
             if ($LASTEXITCODE -eq 0 -and ([string](@($probeOut) | Select-Object -Last 1)).Trim() -eq 'dsh-python-ok') { $py = $cand; break }
         } catch { }
     }
+    $requirePy = ($env:CACHESLUICE_REQUIRE_PYTHON -eq '1')
+    $configuredPy = [string]$env:CACHESLUICE_PYTHON
+    if (-not [string]::IsNullOrWhiteSpace($configuredPy) -and ([string]::IsNullOrWhiteSpace($py) -or ($py -ine $configuredPy))) {
+        Check $false ('CACHESLUICE_PYTHON is set but was not a usable numpy Python: ' + $configuredPy)
+        $py = $null
+    }
     if ([string]::IsNullOrWhiteSpace($py)) {
-        Skip 'Python runtime not found (set CACHESLUICE_PYTHON to run generator/sampling reproducibility checks)'
+        if ($requirePy) {
+            Check $false 'Python runtime not found while CACHESLUICE_REQUIRE_PYTHON=1 (content suite may not silently SKIP in CI)'
+        } else {
+            Skip 'Python runtime not found (set CACHESLUICE_PYTHON to run generator/sampling reproducibility checks)'
+        }
     } else {
         Info ("Python: " + $py)
         # static: no network usage in the offline ML pipeline or C# inference

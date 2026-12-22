@@ -3,6 +3,29 @@
 
 Set-StrictMode -Version 2.0
 
+# Tool version constant (single source: version.json; build scripts verify equality).
+$script:CacheSluiceToolVersion = '1.3.1'
+
+# Shared global user-data protection policy for destructive cache operations.
+# Used by BOTH deletion (Handlers/Discovery) and compression (Compression) so
+# the two paths cannot drift. Matching is basename-style (case-insensitive -like).
+$script:CacheSluiceUserDataNames = @(
+    'Cookies', 'Login Data', 'Login Data For Account', 'History', 'Bookmarks', 'Web Data',
+    'Local State', 'Preferences', 'Local Storage', 'IndexedDB', 'Session Storage',
+    'Saved Games', '*.sav', '*.docx', '*.xlsx', '*.pptx', '*.pdf', '*.kdbx', '*.pst', '*.ost', '*.txt'
+)
+# Backwards-compatible alias for the compression module.
+$script:CacheSluiceCompressionUserDataNames = $script:CacheSluiceUserDataNames
+
+function Test-CacheSluiceUserDataName {
+    param([string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { return $false }
+    foreach ($tok in $script:CacheSluiceUserDataNames) {
+        if ($Name -like $tok) { return $true }
+    }
+    return $false
+}
+
 function Get-CacheSluiceProp {
     param($Obj, [string]$Name, $Default = $null)
     if ($null -eq $Obj) { return $Default }
@@ -38,7 +61,8 @@ function ConvertFrom-CacheSluiceExtendedPath {
 
 function Get-CacheSluiceFixedDriveRoots {
     $override = $env:CACHESLUICE_TEST_FIXED_DRIVES
-    if (-not [string]::IsNullOrWhiteSpace($override)) {
+    # Test hooks are honored only when the harness flag is also set.
+    if ($env:CACHESLUICE_TEST_HARNESS -eq '1' -and -not [string]::IsNullOrWhiteSpace($override)) {
         $roots = @()
         foreach ($raw in ($override -split '[,; ]+')) {
             $r = $raw.Trim()
@@ -387,7 +411,8 @@ function Test-CacheSluiceNeverMatch {
 }
 
 function Test-CacheSluiceProcessesRunning {
-    param([string[]]$Processes)
+    param([string[]]$Processes, [switch]$Fresh)
+    if ($Fresh) { Reset-CacheSluiceProcessCache }
     if ($null -eq $Processes -or $Processes.Count -eq 0) { return [pscustomobject]@{ Running = $false; Matches = @() } }
     $running = Get-CacheSluiceRunningProcessNames
     $matches = @()

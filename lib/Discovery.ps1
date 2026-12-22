@@ -85,11 +85,19 @@ function Get-CacheSluiceAppRuleDb {
             }
         }
     }
+    $minEngine = [string]$db.minEngineVersion
+    $curEngine = [string]$script:CacheSluiceToolVersion
+    if (-not [string]::IsNullOrWhiteSpace($minEngine)) {
+        $mv = $null; $cv = $null
+        if ([version]::TryParse(($minEngine -replace '^v', ''), [ref]$mv) -and [version]::TryParse(($curEngine -replace '^v', ''), [ref]$cv)) {
+            if ($mv -gt $cv) { throw "App rule database requires engine $minEngine or newer (current $curEngine)" }
+        }
+    }
     $result = [pscustomobject]@{
         SchemaVersion = $schemaVersion
         DbVersion = [string]$db.dbVersion
         PublishedAt = [string]$db.publishedAt
-        MinEngineVersion = [string]$db.minEngineVersion
+        MinEngineVersion = $minEngine
         Apps = $apps
         RuleFile = $full
     }
@@ -468,8 +476,14 @@ function Test-CacheSluiceMarkerPresent {
 }
 
 function Get-CacheSluiceCandidateKey {
-    param([string]$AppId, [string]$RuleId, [string]$Path)
+    param([string]$AppId, [string]$RuleId, [string]$Path, [bool]$ContentAware = $false)
     $text = $AppId + '|' + $RuleId + '|' + $Path.ToLowerInvariant()
+    # A key from a content-analysis-enabled scan is intentionally distinct from
+    # a plain scan key: a stale key cannot be used without proving (via the
+    # selection's enableContent flag or -EnableContentAnalysis) that content
+    # analysis was enabled, so a content-vetoed candidate cannot be deleted or
+    # compressed through a stale-key bypass.
+    if ($ContentAware) { $text += '|content-analysis' }
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try {
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($text)
@@ -483,7 +497,8 @@ function Get-CacheSluiceGenericCacheCandidates {
         [hashtable]$ExistingPaths = @{},
         [int]$MaxCandidates = 60,
         [int]$MaxDepth = 3,
-        [int]$TimeBudgetMs = 2000
+        [int]$TimeBudgetMs = 2000,
+        [bool]$ContentAware = $false
     )
     $cacheNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($n in @('Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'ShaderCache', 'GrShaderCache', 'CacheStorage', 'Crashpad', 'Media Cache', 'webcache', 'cache2')) { [void]$cacheNames.Add($n) }
@@ -536,7 +551,7 @@ function Get-CacheSluiceGenericCacheCandidates {
                 if ([string]::IsNullOrWhiteSpace($parentName)) { $parentName = $name }
                 $appId = 'generic-' + $parentName.ToLowerInvariant()
                 [void]$out.Add([pscustomobject]@{
-                    Key = Get-CacheSluiceCandidateKey -AppId $appId -RuleId 'generic' -Path $full
+                    Key = Get-CacheSluiceCandidateKey -AppId $appId -RuleId 'generic' -Path $full -ContentAware $ContentAware
                     AppId = $appId
                     AppName = $parentName + '（通用匹配）'
                     Category = 'generic'
@@ -565,7 +580,7 @@ function Get-CacheSluiceGenericCacheCandidates {
 }
 function Get-CacheSluiceSteamLibraryRoots {
     $override = $env:CACHESLUICE_TEST_STEAM_LIBRARIES
-    if (-not [string]::IsNullOrWhiteSpace($override)) {
+    if ($env:CACHESLUICE_TEST_HARNESS -eq '1' -and -not [string]::IsNullOrWhiteSpace($override)) {
         $roots = @()
         foreach ($raw in ($override -split ';')) {
             if ([string]::IsNullOrWhiteSpace($raw)) { continue }
@@ -693,7 +708,7 @@ function Get-CacheSluiceCacheScan {
                 $deletable = (-not $running) -and ($tier -eq 'high' -or $tier -eq 'medium')
                 $appName = [string]$app.name
                 $candidate = [pscustomobject]@{
-                    Key = Get-CacheSluiceCandidateKey -AppId $appId -RuleId ([string]$r.id) -Path $dir
+                    Key = Get-CacheSluiceCandidateKey -AppId $appId -RuleId ([string]$r.id) -Path $dir -ContentAware ([bool]$EnableContentAnalysis)
                     AppId = $appId
                     AppName = $appName
                     Category = [string](Get-CacheSluiceProp $app 'category' 'app')
@@ -724,7 +739,7 @@ function Get-CacheSluiceCacheScan {
         if ($truncated) { break }
     }
     if (-not $SkipGeneric -and -not $truncated) {
-        foreach ($gc in @(Get-CacheSluiceGenericCacheCandidates -ExistingPaths $seenPaths -MaxCandidates 60)) {
+        foreach ($gc in @(Get-CacheSluiceGenericCacheCandidates -ExistingPaths $seenPaths -MaxCandidates 60 -ContentAware ([bool]$EnableContentAnalysis))) {
             if ($candidates.Count -ge $MaxCandidates) { $truncated = $true; break }
             [void]$candidates.Add($gc)
             $seenPaths[$gc.Path.ToLowerInvariant()] = $true
@@ -787,7 +802,14 @@ function Get-CacheSluiceCacheScan {
                 # Veto-only downgrade: never upgrades, only removes auto-deletability.
                 $cVeto = $true
                 if ($hasContent) {
-                    if ([string]$cand.Tier -eq 'high') { $cand.Tier = 'medium' }
+                    if ([string]$cand.Tier -eq 'high') {
+                        $cand.Tier = 'medium'
+                        # Keep scan statistics consistent with the vetoed row state.
+                        $highCount--
+                        $highBytes -= [int64]$cand.SizeBytes
+                        $mediumCount++
+                        $mediumBytes += [int64]$cand.SizeBytes
+                    }
                     $cand.Deletable = $false
                     $oldReason = [string]$cand.Reason
                     $extra = '实验性内容识别（Beta）：疑似用户数据，已否决自动可清理状态'
@@ -848,17 +870,22 @@ function Invoke-CacheSluiceCacheDelete {
         [string]$SelectionFile = '',
         [object[]]$Inventory = $null,
         [datetime]$Now = (Get-Date),
-        [switch]$Apply
+        [switch]$Apply,
+        [switch]$EnableContentAnalysis,
+        [string]$ContentModelFile = '',
+        [scriptblock]$BeforeItemAction = $null
     )
+    $contentEnabled = [bool]$EnableContentAnalysis
     if (-not [string]::IsNullOrWhiteSpace($SelectionFile)) {
         $raw = [System.IO.File]::ReadAllText($SelectionFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($raw -isnot [array] -and $null -ne $raw.PSObject.Properties['enableContent'] -and [bool]$raw.enableContent) { $contentEnabled = $true }
         if ($null -ne $raw.keys) { $Keys = @($raw.keys | ForEach-Object { [string]$_ }) }
         elseif ($raw -is [array]) { $Keys = @($raw | ForEach-Object { [string]$_ }) }
     }
     $keys = @($Keys | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique)
     if ($keys.Count -eq 0) { return [pscustomobject]@{ Ok = $true; Applied = [bool]$Apply; Selected = 0; Items = @(); DeletedFiles = 0; DeletedBytes = [int64]0; SkippedFiles = 0; Errors = 0; Notes = @() } }
     Reset-CacheSluiceProcessCache
-    $scan = Get-CacheSluiceCacheScan -RuleFile $RuleFile -Inventory $Inventory -Now $Now
+    $scan = Get-CacheSluiceCacheScan -RuleFile $RuleFile -Inventory $Inventory -Now $Now -EnableContentAnalysis:$contentEnabled -ContentModelFile $ContentModelFile
     $byKey = @{}
     foreach ($it in @($scan.Items)) { $byKey[[string]$it.Key] = $it }
     $script:CacheSluiceEvents = New-Object System.Collections.Generic.List[string]
@@ -869,13 +896,29 @@ function Invoke-CacheSluiceCacheDelete {
     $notes = New-Object System.Collections.Generic.List[string]
     foreach ($key in $keys) {
         if (-not $byKey.ContainsKey($key)) {
-            [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'skipped-not-found'; Message = '当前扫描中未找到该候选（可能已被删除或环境变化）'; DeletedFiles = 0; DeletedBytes = [int64]0 })
+            [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'skipped-not-found'; Message = '当前扫描中未找到该候选（可能已被删除或环境变化，或内容分析状态不一致）'; DeletedFiles = 0; DeletedBytes = [int64]0 })
             continue
         }
         $cand = $byKey[$key]
+        if ($null -ne $BeforeItemAction) { try { & $BeforeItemAction $key $cand } catch { } }
+        if ([bool](Get-CacheSluiceProp $cand 'ContentVeto' $false)) {
+            [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'skipped-content-veto'; Message = ('实验性内容识别（Beta）已否决该项：' + [string]$cand.Reason); DeletedFiles = 0; DeletedBytes = [int64]0; Path = [string]$cand.Path })
+            continue
+        }
         if (-not $cand.Deletable) {
             [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'skipped-not-deletable'; Message = [string]$cand.Reason; DeletedFiles = 0; DeletedBytes = [int64]0; Path = [string]$cand.Path })
             continue
+        }
+        # Re-check running state for this specific candidate right before any destructive work
+        # (the scan snapshot may be stale after a long selection loop).
+        if ($Apply) {
+            $procs = @()
+            if ($null -ne $cand.PSObject.Properties['ProcessNames']) { $procs = @($cand.ProcessNames) }
+            $pr = Test-CacheSluiceProcessesRunning -Processes ([string[]]$procs) -Fresh
+            if ($pr.Running) {
+                [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'skipped-running'; Message = ('应用运行中（' + (@($pr.Matches) -join ', ') + '），关闭后重试'); DeletedFiles = 0; DeletedBytes = [int64]0; Path = [string]$cand.Path })
+                continue
+            }
         }
         $allowed = Test-CacheSluicePathAllowed -Path ([string]$cand.Path) -Root ([string]$cand.Root)
         if (-not $allowed.Ok) {

@@ -163,4 +163,4 @@ ECE (safety, 10 bins): **0.0239**
 - **Not a deletion authority.** The model only adds experimental content evidence (`content*` fields). It never bypasses PathGuard/never lists/running-app checks; content evidence can only downgrade (`block` veto), never upgrade, a candidate's selection. GUI defaults this experimental feature OFF; user must enable it explicitly and confirm.
 - **Class/format ambiguity.** Some cache formats (e.g. SQLite/LevelDB/gzip/zip) overlap with user data; correctness relies on schema/keyword differences inside the 4 KB sample. Verify on read-only real-scan fixtures with human review before trusting thresholds.
 - **Privacy.** Inference is fully local in-process (C# in the host exe); samples are read from disk up to 4 KB per analyzed file and are never uploaded or written to logs.
-- **Reproduce:** `python ml/gen_content_dataset.py --out D:\CacheSluiceDataset` then `python ml/train_content_cnn.py --data D:\CacheSluiceDataset`.
+- **Reproduce:** `python ml/gen_content_dataset.py --out D:\CacheSluiceDataset` then `python ml/train_content_cnn.py --data D:\CacheSluiceDataset --epochs 36`.

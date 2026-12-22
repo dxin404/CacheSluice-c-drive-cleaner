@@ -174,6 +174,9 @@ function Invoke-CacheSluiceDirContents {
         return
     }
     if (Test-CacheSluiceProtectedPath $Dir) { return }
+    # Shared global user-data policy: the candidate directory's own name segment
+    # must not be a user-data name/extension either.
+    try { if (Test-CacheSluiceUserDataName -Name ([System.IO.Path]::GetFileName((ConvertTo-CacheSluiceNormalPath $Dir)))) { return } } catch { }
     $extDir = ConvertTo-CacheSluiceExtendedPath $Dir
     try {
         $di = [System.IO.DirectoryInfo]::new($extDir)
@@ -187,6 +190,7 @@ function Invoke-CacheSluiceDirContents {
         $full = ConvertFrom-CacheSluiceExtendedPath $it.FullName
         if (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
         if (Test-CacheSluiceNeverMatch -FullPath $full -Root $Root -Name ([string]$it.Name) -Patterns $ExcludeNames) { continue }
+        if (Test-CacheSluiceUserDataName -Name ([string]$it.Name)) { continue }
         if (Test-CacheSluiceProtectedPath $full) { continue }
         if (($it.Attributes -band [System.IO.FileAttributes]::Directory) -ne 0) {
             Invoke-CacheSluiceDirContents -Dir $full -Root $Root -Apply $Apply -Cutoff $Cutoff -MinAge $MinAge -ExcludeNames $ExcludeNames -Stats $Stats -RuleId $RuleId -RemoveRoot $true

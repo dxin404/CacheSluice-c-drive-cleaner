@@ -12,7 +12,7 @@ if (-not (Get-Command New-CacheSluiceStats -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Handlers.ps1')
 }
 
-$script:CacheSluiceToolVersion = '1.3.0'
+$script:CacheSluiceToolVersion = '1.3.1'
 
 function ConvertTo-CacheSluiceAsciiJson {
     param([string]$Json)
@@ -186,7 +186,8 @@ function Invoke-CacheSluiceRuleSet {
                 $procs = $null
                 $pProp = $target.PSObject.Properties['processes']
                 if ($null -ne $pProp) { $procs = @($pProp.Value) } else { $procs = @(Get-CacheSluiceProp $rule 'processes' @()) }
-                $pr = Test-CacheSluiceProcessesRunning -Processes $procs
+                # Fresh per-target snapshot: detect apps started after the previous item/apply began.
+                $pr = Test-CacheSluiceProcessesRunning -Processes $procs -Fresh
                 if ($pr.Running) { $skipReason = '应用运行中: ' + ($pr.Matches -join ', ') }
             }
             if ($skipReason) {

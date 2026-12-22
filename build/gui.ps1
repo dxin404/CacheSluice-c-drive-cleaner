@@ -20,6 +20,8 @@ function Invoke-CacheSluiceGuiAction {
         return ($scan | ConvertTo-Json -Depth 10 -Compress)
     }
     if ($Action -eq 'delete') {
+        # The selection JSON carries {"keys":[...],"enableContent":true|false}; the
+        # deletion engine reads it and rescans with the same content-analysis setting.
         $res = Invoke-CacheSluiceCacheDelete -RuleFile $ruleFile -SelectionFile $SelectionFile -Apply
         return ($res | ConvertTo-Json -Depth 10 -Compress)
     }

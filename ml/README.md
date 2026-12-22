@@ -26,11 +26,12 @@ Everything here is synthetic and offline:
 
 ## Reproduce
 
-Requires Python 3 with `numpy` only (no torch/onnx/network). On this machine the
-bundled DSH Python runtime was used:
+Requires Python 3 with `numpy` only (no torch/onnx/network). Set `$py` to your
+Python 3 executable (for CI, `actions/setup-python` provides it; tests honor
+`CACHESLUICE_PYTHON`):
 
 ```powershell
-$py = "python"
+$py = "python"   # or the full path to a Python 3 interpreter with numpy
 & $py .\ml\gen_content_dataset.py --out D:\CacheSluiceDataset
 & $py .\ml\train_content_cnn.py --data D:\CacheSluiceDataset --epochs 36
 ```

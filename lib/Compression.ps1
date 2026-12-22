@@ -9,11 +9,10 @@
 
 Set-StrictMode -Version 2.0
 
-$script:CacheSluiceCompressionUserDataNames = @(
-    'Cookies', 'Login Data', 'Login Data For Account', 'History', 'Bookmarks', 'Web Data',
-    'Local State', 'Preferences', 'Local Storage', 'IndexedDB', 'Session Storage',
-    'Saved Games', '*.sav', '*.docx', '*.xlsx', '*.pptx', '*.pdf', '*.kdbx', '*.pst', '*.ost'
-)
+# Shared global user-data policy lives in PathGuard.ps1 (also enforced by deletion).
+if (-not (Get-Command Test-CacheSluiceUserDataName -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'PathGuard.ps1')
+}
 
 function New-CacheSluiceCompressionItem {
     param(
@@ -85,16 +84,25 @@ function Get-CacheSluiceCompressionVolumeInfo {
     return [pscustomobject]@{ Ok = $true; Reason = ''; FileSystem = $fs; DriveType = $driveType; Root = $root }
 }
 
-function Read-CacheSluiceCompressionKeys {
+function Read-CacheSluiceCompressionSelection {
     param([string[]]$Keys = @(), [string]$SelectionFile = '')
+    $enableContent = $false
+    $readOk = $true
     if (-not [string]::IsNullOrWhiteSpace($SelectionFile)) {
         try {
             $raw = [System.IO.File]::ReadAllText($SelectionFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            if ($raw -isnot [array] -and $null -ne $raw.PSObject.Properties['enableContent'] -and [bool]$raw.enableContent) { $enableContent = $true }
             if ($null -ne $raw.keys) { $Keys = @($raw.keys | ForEach-Object { [string]$_ }) }
             elseif ($raw -is [array]) { $Keys = @($raw | ForEach-Object { [string]$_ }) }
-        } catch { $Keys = @() }
+        } catch { $Keys = @(); $readOk = $false }
     }
-    return @($Keys | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique)
+    $list = @($Keys | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique)
+    return [pscustomobject]@{ Keys = $list; EnableContent = $enableContent; ReadOk = $readOk }
+}
+
+function Read-CacheSluiceCompressionKeys {
+    param([string[]]$Keys = @(), [string]$SelectionFile = '')
+    return @((Read-CacheSluiceCompressionSelection -Keys $Keys -SelectionFile $SelectionFile).Keys)
 }
 
 # True when a path (file or directory) must never be compressed/decompressed:
@@ -118,16 +126,29 @@ function Test-CacheSluiceCompressionExcludedPath {
             $rel = $nf.Substring($nr.Length).TrimStart('\')
         }
     } catch { return $true }
-    if ([string]::IsNullOrWhiteSpace($rel)) { return $false }
-    foreach ($seg in ($rel -split '\\')) {
-        if ([string]::IsNullOrWhiteSpace($seg)) { continue }
+    # Check every relevant path segment: the root's own leaf name (even when rel
+    # is empty), the relative path segments, and the leaf name. This closes the
+    # early-return gap where a candidate root itself was named like user data.
+    $segments = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($Name)) { [void]$segments.Add($Name) }
+    try {
+        $rootTrim = $nr.TrimEnd('\')
+        if ($rootTrim.Length -gt 2) {
+            $rootLeaf = [System.IO.Path]::GetFileName($rootTrim)
+            if (-not [string]::IsNullOrWhiteSpace($rootLeaf)) { [void]$segments.Add($rootLeaf) }
+        }
+    } catch { }
+    if (-not [string]::IsNullOrWhiteSpace($rel)) {
+        foreach ($seg in ($rel -split '\\')) {
+            if (-not [string]::IsNullOrWhiteSpace($seg)) { [void]$segments.Add($seg) }
+        }
+    }
+    foreach ($seg in $segments) {
         foreach ($pat in @($NeverPatterns)) {
             if ([string]::IsNullOrWhiteSpace([string]$pat)) { continue }
             if ([string]$pat -notmatch '[\\/]' -and $seg -like [string]$pat) { return $true }
         }
-        foreach ($tok in $script:CacheSluiceCompressionUserDataNames) {
-            if ($seg -like $tok) { return $true }
-        }
+        if (Test-CacheSluiceUserDataName -Name $seg) { return $true }
     }
     return $false
 }
@@ -185,9 +206,9 @@ function Add-CacheSluiceCompressionJournal {
 }
 
 function Get-CacheSluiceCompressionScanMap {
-    param([string]$RuleFile = '', [object[]]$Inventory = $null, [datetime]$Now = (Get-Date))
+    param([string]$RuleFile = '', [object[]]$Inventory = $null, [datetime]$Now = (Get-Date), [switch]$EnableContentAnalysis, [string]$ContentModelFile = '')
     Reset-CacheSluiceProcessCache
-    $scan = Get-CacheSluiceCacheScan -RuleFile $RuleFile -Inventory $Inventory -Now $Now
+    $scan = Get-CacheSluiceCacheScan -RuleFile $RuleFile -Inventory $Inventory -Now $Now -EnableContentAnalysis:$EnableContentAnalysis -ContentModelFile $ContentModelFile
     $byKey = @{}
     foreach ($it in @($scan.Items)) { $byKey[[string]$it.Key] = $it }
     return $byKey
@@ -206,10 +227,15 @@ function Invoke-CacheSluiceCompress {
         [switch]$Apply,
         [int]$MinGainBytes = 4096,
         [int]$MaxFilesPerItem = 20000,
-        [string]$JournalFile = ''
+        [string]$JournalFile = '',
+        [switch]$EnableContentAnalysis,
+        [string]$ContentModelFile = '',
+        [scriptblock]$BeforeItemAction = $null
     )
     $journalPath = Get-CacheSluiceCompressionJournalPath -JournalFile $JournalFile
-    $keys = @(Read-CacheSluiceCompressionKeys -Keys $Keys -SelectionFile $SelectionFile)
+    $selection = Read-CacheSluiceCompressionSelection -Keys $Keys -SelectionFile $SelectionFile
+    $keys = @($selection.Keys)
+    $contentEnabled = ([bool]$EnableContentAnalysis) -or ([bool]$selection.EnableContent)
     $helper = 'CacheSluice.NtfsCompression' -as [type]
     if ($null -eq $helper) {
         return New-CacheSluiceCompressionResult -Ok $false -Error '压缩组件不可用（NtfsCompression）' -Operation 'compress' -Applied ([bool]$Apply) -JournalFile $journalPath
@@ -217,7 +243,7 @@ function Invoke-CacheSluiceCompress {
     if ($keys.Count -eq 0) {
         return New-CacheSluiceCompressionResult -Ok $true -Operation 'compress' -Applied ([bool]$Apply) -Selected 0 -JournalFile $journalPath
     }
-    $byKey = Get-CacheSluiceCompressionScanMap -RuleFile $RuleFile -Inventory $Inventory -Now $Now
+    $byKey = Get-CacheSluiceCompressionScanMap -RuleFile $RuleFile -Inventory $Inventory -Now $Now -EnableContentAnalysis:$contentEnabled -ContentModelFile $ContentModelFile
     $outItems = New-Object System.Collections.Generic.List[object]
     $notes = New-Object System.Collections.Generic.List[string]
     $totalSaved = [int64]0; $totalCompressed = 0; $totalRolledBack = 0; $totalSkipped = 0; $totalErrors = 0
@@ -230,9 +256,23 @@ function Invoke-CacheSluiceCompress {
         $cand = $byKey[$key]
         $candPath = [string]$cand.Path
         $candRoot = [string]$cand.Root
+        if ($null -ne $BeforeItemAction) { try { & $BeforeItemAction $key $cand } catch { } }
+        if ([bool](Get-CacheSluiceProp $cand 'ContentVeto' $false)) {
+            [void]$outItems.Add((New-CacheSluiceCompressionItem -Key $key -Path $candPath -AppName ([string]$cand.AppName) -Tier ([string]$cand.Tier) -Status 'skipped-content-veto' -Message ('实验性内容识别（Beta）已否决该项：' + [string]$cand.Reason)))
+            continue
+        }
         if (-not ([bool]$cand.Deletable)) {
             [void]$outItems.Add((New-CacheSluiceCompressionItem -Key $key -Path $candPath -AppName ([string]$cand.AppName) -Tier ([string]$cand.Tier) -Status 'skipped-not-deletable' -Message ('当前状态不允许压缩：' + [string]$cand.Reason)))
             continue
+        }
+        if ($Apply) {
+            $procs = @()
+            if ($null -ne $cand.PSObject.Properties['ProcessNames']) { $procs = @($cand.ProcessNames) }
+            $pr = Test-CacheSluiceProcessesRunning -Processes ([string[]]$procs) -Fresh
+            if ($pr.Running) {
+                [void]$outItems.Add((New-CacheSluiceCompressionItem -Key $key -Path $candPath -AppName ([string]$cand.AppName) -Tier ([string]$cand.Tier) -Status 'skipped-running' -Message ('应用运行中（' + (@($pr.Matches) -join ', ') + '），关闭后重试')))
+                continue
+            }
         }
         $allowed = Test-CacheSluicePathAllowed -Path $candPath -Root $candRoot
         if (-not $allowed.Ok) {
@@ -341,10 +381,14 @@ function Invoke-CacheSluiceDecompress {
         [datetime]$Now = (Get-Date),
         [switch]$Apply,
         [int]$MaxFilesPerItem = 20000,
-        [string]$JournalFile = ''
+        [string]$JournalFile = '',
+        [switch]$EnableContentAnalysis,
+        [string]$ContentModelFile = ''
     )
     $journalPath = Get-CacheSluiceCompressionJournalPath -JournalFile $JournalFile
-    $keys = @(Read-CacheSluiceCompressionKeys -Keys $Keys -SelectionFile $SelectionFile)
+    $selection = Read-CacheSluiceCompressionSelection -Keys $Keys -SelectionFile $SelectionFile
+    $keys = @($selection.Keys)
+    $contentEnabled = ([bool]$EnableContentAnalysis) -or ([bool]$selection.EnableContent)
     $helper = 'CacheSluice.NtfsCompression' -as [type]
     if ($null -eq $helper) {
         return New-CacheSluiceCompressionResult -Ok $false -Error '压缩组件不可用（NtfsCompression）' -Operation 'decompress' -Applied ([bool]$Apply) -JournalFile $journalPath
@@ -352,7 +396,7 @@ function Invoke-CacheSluiceDecompress {
     if ($keys.Count -eq 0) {
         return New-CacheSluiceCompressionResult -Ok $true -Operation 'decompress' -Applied ([bool]$Apply) -Selected 0 -JournalFile $journalPath
     }
-    $byKey = Get-CacheSluiceCompressionScanMap -RuleFile $RuleFile -Inventory $Inventory -Now $Now
+    $byKey = Get-CacheSluiceCompressionScanMap -RuleFile $RuleFile -Inventory $Inventory -Now $Now -EnableContentAnalysis:$contentEnabled -ContentModelFile $ContentModelFile
     $outItems = New-Object System.Collections.Generic.List[object]
     $notes = New-Object System.Collections.Generic.List[string]
     $totalDecompressed = 0; $totalSkipped = 0; $totalErrors = 0; $totalReleased = [int64]0

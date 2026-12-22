@@ -2,7 +2,7 @@
 
 ## Multi-drive (local fixed drives)
 
-- `Get-CacheSluiceFixedDriveRoots` enumerates ready fixed drives; tests can override with `CACHESLUICE_TEST_FIXED_DRIVES`.
+- `Get-CacheSluiceFixedDriveRoots` enumerates ready fixed drives; tests can override with `CACHESLUICE_TEST_FIXED_DRIVES` only when `CACHESLUICE_TEST_HARNESS=1` is also set (test hook, not a security boundary).
 - `Test-CacheSluicePathAllowed` now allows local fixed drives instead of hard-coding `C:\`. Network, removable, optical and unknown drives are rejected.
 - Every fixed drive root, system directory (`Windows`, `Program Files`, `ProgramData`, `Users`, `Recovery`, `Boot`, `EFI`, `$Recycle.Bin`, `System Volume Information`, update residue, etc.) is protected. `C:\Users` / drive `Users` roots are exact-only protection; user caches remain cleanable.
 - App-rule roots `%FIXEDDRIVES%` and `%STEAMLIBRARIES%` are supported for schema-2 rules and validated at load time.

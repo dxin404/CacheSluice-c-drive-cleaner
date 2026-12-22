@@ -453,8 +453,8 @@ try {
     # ===== static config assertions =====
     $rulesDoc = Get-Content (Join-Path $scriptRoot 'config\rules.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $guideDoc = Get-Content (Join-Path $scriptRoot 'config\guidance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    Check ($rulesDoc.rules.Count -ge 75 -and $rulesDoc.rules.Count -le 85) ('Rule count in target range (75-85): ' + $rulesDoc.rules.Count)
-    Check ($guideDoc.items.Count -ge 40 -and $guideDoc.items.Count -le 50) ('Guidance count in target range (40-50): ' + $guideDoc.items.Count)
+    Check ($rulesDoc.rules.Count -eq 81) ('Rule count locked to 81: ' + $rulesDoc.rules.Count)
+    Check ($guideDoc.items.Count -eq 41) ('Guidance count locked to 41: ' + $guideDoc.items.Count)
     $allIds = @($rulesDoc.rules | ForEach-Object id) + @($guideDoc.items | ForEach-Object id)
     $dupIds = @($allIds | Group-Object | Where-Object { $_.Count -gt 1 })
     Check ($dupIds.Count -eq 0) 'No duplicate IDs across rules and guidance'
@@ -977,13 +977,116 @@ try {
     Check (Test-PathExists (Join-Path $CROOT 'UnknownBig\data.bin')) 'Audit did not delete unknown directory'
     Check (Test-PathExists (Join-Path $CROOT 'VendorRecovery\boot.wim')) 'Audit did not delete R guidance path'
 
-    # ===== 11. static zero-subprocess scan =====
+    # ===== 11. static zero-subprocess / no-network scan =====
     $scanFiles = @((Join-Path $scriptRoot 'CacheSluice.ps1')) + @(Get-ChildItem (Join-Path $scriptRoot 'lib') -Filter *.ps1 | ForEach-Object { $_.FullName })
     $all = ($scanFiles | ForEach-Object { [System.IO.File]::ReadAllText($_) }) -join "`n"
     $forbidden = @('Start-Process', 'Add-Type', 'ProcessStartInfo', '[System.Diagnostics.Process]::Start', 'DISM.exe', 'cleanmgr.exe', 'powercfg.exe', 'vssadmin.exe', 'pnputil.exe', 'wevtutil.exe', 'nvidia-smi.exe', 'schtasks.exe', 'cmd.exe', 'powershell.exe')
     $hits = @()
     foreach ($f in $forbidden) { if ($all.IndexOf($f, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $hits += $f } }
     Check ($hits.Count -eq 0) ('No forbidden external-process primitives in scripts (hits: ' + ($hits -join ',') + ')')
+    $csScanFiles = @('GuiHost.cs', 'Host.cs', 'ContentCnn.cs', 'NtfsCompression.cs') | ForEach-Object { Join-Path $scriptRoot ('build\' + $_) }
+    $csAll = ($csScanFiles | ForEach-Object { [System.IO.File]::ReadAllText($_) }) -join "`n"
+    $csForbidden = @('ProcessStartInfo', 'Process.Start(', 'Process]::Start', 'HttpClient', 'WebClient', 'WebRequest', 'System.Net.')
+    $csHits = @()
+    foreach ($f in $csForbidden) { if ($csAll.IndexOf($f, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $csHits += $f } }
+    Check ($csHits.Count -eq 0) ('No forbidden external-process/network primitives in C# host files (hits: ' + ($csHits -join ',') + ')')
+
+    # ===== 12. privacy scan: no local username / DSH runtime paths in repository text files =====
+    $privExtSkip = @('.exe', '.png', '.ico', '.jpg', '.jpeg', '.gif', '.msix', '.zip', '.dll', '.pfx', '.wim', '.npz', '.npy', '.pyc', '.pyo')
+    $privFiles = New-Object System.Collections.Generic.List[string]
+    $repoRootFull = [System.IO.Path]::GetFullPath($scriptRoot)
+    foreach ($f in @(Get-ChildItem -LiteralPath $repoRootFull -Recurse -File -Force)) {
+        $rel = $f.FullName.Substring($repoRootFull.Length).TrimStart('\')
+        $first = ($rel -split '\\')[0]
+        if (@('.git', 'dist', 'reports', 'logs', 'tmp', 'TestResults') -contains $first) { continue }
+        if ($rel -match '(^|\\)__pycache__(\\|$)') { continue }
+        if ($rel -like 'build\CacheSluice*.ps1' -or $rel -eq 'build\AssemblyInfo.generated.cs') { continue }
+        if ($privExtSkip -contains $f.Extension.ToLowerInvariant()) { continue }
+        if ($f.Length -gt 2MB) { continue }
+        [void]$privFiles.Add($f.FullName)
+    }
+    $privNeedles = @(
+        ('C:\Users\' + ('cu' + 'iha')),
+        ('.' + 'dsh' + '\'),
+        ('dsh-' + 'runtimes'),
+        ('cu' + 'iha')
+    )
+    $privHits = New-Object System.Collections.Generic.List[string]
+    foreach ($pf in $privFiles) {
+        $text = ''
+        try { $text = [System.IO.File]::ReadAllText($pf) } catch { continue }
+        foreach ($needle in $privNeedles) {
+            if ($text.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                [void]$privHits.Add(($pf.Substring($repoRootFull.Length).TrimStart('\') + ' :: ' + $needle))
+                break
+            }
+        }
+    }
+    Check ($privFiles.Count -ge 25) ('Privacy scan covered repository text files (' + $privFiles.Count + ' files)')
+    Check ($privHits.Count -eq 0) ('No personal username / DSH runtime paths in repository text files (hits: ' + ($privHits -join '; ') + ')')
+
+    # ===== 13. version single source (version.json == runtime constants == manifest == README) =====
+    $versionPath = Join-Path $scriptRoot 'version.json'
+    Check (Test-Path -LiteralPath $versionPath) 'version.json exists at repository root'
+    if (Test-Path -LiteralPath $versionPath) {
+        $versionDoc = [System.IO.File]::ReadAllText($versionPath) | ConvertFrom-Json
+        $ver = [string]$versionDoc.version
+        $engineSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'lib\Engine.ps1'))
+        $pathGuardSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'lib\PathGuard.ps1'))
+        $guiHostSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'build\GuiHost.cs'))
+        $manifestSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'msix\Package.appxmanifest'))
+        $readmeSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'README.md'))
+        Check ($ver -match '^\d+\.\d+\.\d+$') ('version.json is semver (' + $ver + ')')
+        Check ($engineSrc.Contains("`$script:CacheSluiceToolVersion = '$ver'")) 'lib/Engine.ps1 version constant matches version.json'
+        Check ($pathGuardSrc.Contains("`$script:CacheSluiceToolVersion = '$ver'")) 'lib/PathGuard.ps1 version constant matches version.json'
+        Check ($guiHostSrc.Contains('private const string AppVersion = "' + $ver + '";')) 'build/GuiHost.cs AppVersion matches version.json'
+        Check ($manifestSrc.Contains('Version="' + $ver + '.0"')) 'MSIX manifest Identity Version matches version.json'
+        Check ($readmeSrc.Contains($ver)) ('README mentions current version ' + $ver)
+        $guiExePath = Join-Path $scriptRoot 'CacheSluice.Gui.exe'
+        if (Test-Path -LiteralPath $guiExePath) {
+            $guiHash = (Get-FileHash -LiteralPath $guiExePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            Check ($readmeSrc.ToLowerInvariant().Contains($guiHash)) 'README GUI SHA-256 matches repository-root CacheSluice.Gui.exe'
+            $guiVer = (Get-Item -LiteralPath $guiExePath).VersionInfo.ProductVersion
+            Check ($guiVer -eq $ver) ('Root CacheSluice.Gui.exe ProductVersion matches version.json (' + $guiVer + ')')
+        }
+    }
+
+    # ===== 14. test hooks require CACHESLUICE_TEST_HARNESS=1 =====
+    $savedGate = @{}
+    foreach ($n in @('CACHESLUICE_TEST_HARNESS', 'CACHESLUICE_IGNORE_REAL_PROCESSES', 'CACHESLUICE_FAKE_PROCESSES', 'CACHESLUICE_TEST_FIXED_DRIVES')) { $savedGate[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
+    try {
+        $env:CACHESLUICE_TEST_HARNESS = '0'
+        $env:CACHESLUICE_IGNORE_REAL_PROCESSES = '1'
+        $env:CACHESLUICE_FAKE_PROCESSES = 'harness-probe-proc'
+        $env:CACHESLUICE_TEST_FIXED_DRIVES = 'Q,Z'
+        Reset-CacheSluiceRuntimeCaches
+        $prFake = Test-CacheSluiceProcessesRunning -Processes @('harness-probe-proc')
+        Check (-not $prFake.Running) 'CACHESLUICE_FAKE_PROCESSES is ignored unless harness=1'
+        $curProc = [System.Diagnostics.Process]::GetCurrentProcess().ProcessName
+        $prReal = Test-CacheSluiceProcessesRunning -Processes @($curProc)
+        Check ($prReal.Running) 'CACHESLUICE_IGNORE_REAL_PROCESSES is ignored unless harness=1'
+        $gateRoots = @(Get-CacheSluiceFixedDriveRoots)
+        Check (-not ($gateRoots -contains 'Q:\') -and -not ($gateRoots -contains 'Z:\')) 'CACHESLUICE_TEST_FIXED_DRIVES is ignored unless harness=1'
+        Check ($gateRoots.Count -ge 1) 'Real fixed drives are still enumerated without harness'
+    } finally {
+        foreach ($n in $savedGate.Keys) { [Environment]::SetEnvironmentVariable($n, $savedGate[$n], 'Process') }
+        Reset-CacheSluiceRuntimeCaches
+    }
+
+    # ===== 15. fresh per-item process snapshots =====
+    $savedFakeFresh = $env:CACHESLUICE_FAKE_PROCESSES
+    try {
+        $env:CACHESLUICE_FAKE_PROCESSES = ''
+        Reset-CacheSluiceProcessCache
+        $prA = Test-CacheSluiceProcessesRunning -Processes @('fresh-probe-proc')
+        $env:CACHESLUICE_FAKE_PROCESSES = 'fresh-probe-proc'
+        $prCached = Test-CacheSluiceProcessesRunning -Processes @('fresh-probe-proc')
+        $prFresh = Test-CacheSluiceProcessesRunning -Processes @('fresh-probe-proc') -Fresh
+        Check ((-not $prA.Running) -and (-not $prCached.Running) -and $prFresh.Running) 'Per-item -Fresh process check sees apps started after the cached snapshot'
+    } finally {
+        $env:CACHESLUICE_FAKE_PROCESSES = $savedFakeFresh
+        Reset-CacheSluiceRuntimeCaches
+    }
 
 } finally {
     foreach ($s in $script:LockStreams) { try { $s.Close() } catch { } }

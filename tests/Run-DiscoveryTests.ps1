@@ -182,25 +182,44 @@ try {
     $threw = $false
     try { [void](Get-CacheSluiceAppRuleDb -RuleFile $badFile) } catch { $threw = $true }
     Check $threw 'Rule DB rejects .. traversal in cache path'
+    # 10a-2. minEngineVersion newer than current engine is rejected (CORE-08)
+    $futureRules = @{ schemaVersion = 2; dbVersion = 'future'; publishedAt = '2026-12-22'; minEngineVersion = '99.0.0'; apps = @(@{ id = 'future-app'; name = 'Future App'; processNames = @(); match = @{ exeNames = @(); signers = @(); registryNames = @('^Future App$'); registryPublishers = @(); appxPrefixes = @() }; weak = @{ nameKeywords = @(); exeNames = @() }; cacheRules = @(@{ id = 'cache'; label = 'Cache'; root = '%LOCALAPPDATA%'; path = 'FutureApp\Cache'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' }) }) }
+    $futureFile = Join-Path $fixture 'future-rules.json'
+    Write-File $futureFile ($futureRules | ConvertTo-Json -Depth 12)
+    $futureThrew = $false
+    try { [void](Get-CacheSluiceAppRuleDb -RuleFile $futureFile) } catch { $futureThrew = $true }
+    Check $futureThrew 'Rule DB with minEngineVersion newer than the engine is rejected'
 
     # 10b. expanded seed rule database covers many families and passes schema validation
     $seedDb = Get-CacheSluiceAppRuleDb -RuleFile (Join-Path $scriptRoot 'config\app-rules.json')
     $seedRules = (@($seedDb.Apps) | ForEach-Object { @($_.cacheRules).Count } | Measure-Object -Sum).Sum
     Check ($seedDb.SchemaVersion -eq 2) 'Seed rule database uses schemaVersion 2'
-    Check (@($seedDb.Apps).Count -ge 45) ('Seed rule database has at least 45 app families (' + @($seedDb.Apps).Count + ')')
-    Check ($seedRules -ge 150) ('Seed rule database has at least 150 cache rules (' + $seedRules + ')')
+    Check (@($seedDb.Apps).Count -eq 49) ('Seed rule database family count locked to 49 (' + @($seedDb.Apps).Count + ')')
+    Check ($seedRules -eq 165) ('Seed rule database cache rule count locked to 165 (' + $seedRules + ')')
 
     # 10c. generic bounded fallback only creates medium candidates and respects never names
     $genericRoot = Join-Path $env:LOCALAPPDATA 'UnknownVendor\Cache'
     Write-File (Join-Path $genericRoot 'data.bin') ('g' * 1024)
     Write-File (Join-Path $genericRoot 'Cookies') 'keep'
+    Write-File (Join-Path $genericRoot 'report.docx') 'keep-office-doc'
+    Write-File (Join-Path $genericRoot 'notes.txt') 'keep-notes'
+    Write-File (Join-Path $genericRoot 'document.pdf') 'keep-pdf'
+    Write-File (Join-Path $genericRoot 'game.sav') 'keep-save'
+    Write-File (Join-Path $genericRoot 'Local Storage\leveldb.bin') 'keep-localstorage'
     $genScan = Get-CacheSluiceCacheScan -RuleFile $ruleFile -Inventory @() -Now $now
     $gen = @($genScan.Items | Where-Object { $_.RuleId -eq 'generic' -and $_.Path.EndsWith('\UnknownVendor\Cache', [System.StringComparison]::OrdinalIgnoreCase) })
     Check ($gen.Count -eq 1 -and $gen[0].Tier -eq 'medium' -and $gen[0].Detected -eq 'generic') 'Generic fallback yields medium-only candidate'
     Check ($genScan.Stats.GenericCount -ge 1) 'Generic candidate count is reported'
     $genDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleFile -Inventory @() -Now $now -Keys @($gen[0].Key) -Apply
-    Check ($genDel.DeletedFiles -ge 1) 'Generic medium candidate can be explicitly deleted'
+    Check ($genDel.DeletedFiles -ge 1 -and -not (Test-Path -LiteralPath (Join-Path $genericRoot 'data.bin'))) 'Generic medium candidate can be explicitly deleted (plain cache file removed)'
     Check (Test-Path -LiteralPath (Join-Path $genericRoot 'Cookies')) 'Generic never-list Cookies is preserved'
+    Check ((Test-Path -LiteralPath (Join-Path $genericRoot 'report.docx')) -and (Test-Path -LiteralPath (Join-Path $genericRoot 'notes.txt')) -and (Test-Path -LiteralPath (Join-Path $genericRoot 'document.pdf')) -and (Test-Path -LiteralPath (Join-Path $genericRoot 'game.sav')) -and (Test-Path -LiteralPath (Join-Path $genericRoot 'Local Storage\leveldb.bin'))) 'Shared user-data policy preserves docx/txt/pdf/sav files and Local Storage during directory cleanup'
+    # 10c-2. shared user-data filename policy also covers the candidate root segment itself
+    $udRoot = Join-Path $env:LOCALAPPDATA 'RootNameProbe\Local Storage'
+    Write-File (Join-Path $udRoot 'leveldb.bin') 'keep-root-segment'
+    $udStats = New-CacheSluiceStats
+    Invoke-CacheSluiceDirContents -Dir $udRoot -Root $udRoot -Apply $true -Cutoff (Get-Date).AddDays(1) -MinAge 0 -ExcludeNames @() -Stats $udStats -RuleId 'test-userdata-root'
+    Check (Test-Path -LiteralPath (Join-Path $udRoot 'leveldb.bin')) 'Directory cleanup skips a candidate whose own root segment is a protected user-data name'
     # 10d. Chromium Local State profile names cannot traverse outside User Data
     $chromeBase = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'
     Ensure-Dir $chromeBase
@@ -264,7 +283,14 @@ try {
     $steamItems = @($steamScan.Items | Where-Object { $_.RuleId -eq 'shadercache' })
     Check ($steamItems.Count -eq 1 -and $steamItems[0].Path.EndsWith('steamapps\shadercache', [System.StringComparison]::OrdinalIgnoreCase)) 'Steam shadercache is discovered via library roots'
     Check (Test-CacheSluiceProtectedPath (Join-Path $steamCommon 'game.exe')) 'Steam common game files are protected on other libraries'
+    # 10g-2. Steam library test override also requires the harness flag
+    $env:CACHESLUICE_TEST_HARNESS = '0'
+    Reset-CacheSluiceRuntimeCaches
+    $gateSteam = @(Get-CacheSluiceSteamLibraryRoots)
+    Check (-not ($gateSteam -contains $steamLib)) 'CACHESLUICE_TEST_STEAM_LIBRARIES is ignored unless harness=1'
+    $env:CACHESLUICE_TEST_HARNESS = '1'
     $env:CACHESLUICE_TEST_STEAM_LIBRARIES = ''
+    Reset-CacheSluiceRuntimeCaches
     # 11. no host identity in scan output (absolute cache paths legitimately contain LOCALAPPDATA under USERPROFILE)
     $json = $scan | ConvertTo-Json -Depth 12
     Check (($json.IndexOf($env:COMPUTERNAME, [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) 'Scan JSON does not contain COMPUTERNAME'

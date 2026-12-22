@@ -15,7 +15,7 @@ synthetic holdout split; they are NOT real-world precision claims.
 
 Usage:
   python ml/train_content_cnn.py --data D:\\CacheSluiceDataset
-  python ml/train_content_cnn.py --data <dir> --epochs 24 --report docs/CONTENT_CNN_EVAL.md
+  python ml/train_content_cnn.py --data <dir> --epochs 36 --report docs/CONTENT_CNN_EVAL.md
 """
 import argparse
 import base64
@@ -606,7 +606,7 @@ def main():
     ap.add_argument("--data", default=DEFAULT_DATA)
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--report", default=DEFAULT_REPORT)
-    ap.add_argument("--epochs", type=int, default=22)
+    ap.add_argument("--epochs", type=int, default=36)
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--lr", type=float, default=0.004)
     ap.add_argument("--seed", type=int, default=20261222)

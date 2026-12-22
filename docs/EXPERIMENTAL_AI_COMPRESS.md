@@ -23,20 +23,31 @@ no telemetry, no external processes, no elevation.
 ### Engine (`lib/Compression.ps1`)
 
 - `Invoke-CacheSluiceCompress` only accepts **currently scanned cache candidates
-  explicitly selected by the user** (selection keys, same model as delete). It
-  re-scans and re-validates each key; a forged/stale key is skipped.
+  explicitly selected by the user** (selection keys, same model as delete). The
+  selection JSON may carry `{"keys":[...],"enableContent":true|false}` (written
+  by the GUI) and the engine also accepts `-EnableContentAnalysis`; the rescan
+  uses that same setting. Content-analysis keys embed that state in the key
+  hash, so a stale content-analysis key presented without `enableContent` /
+  `-EnableContentAnalysis` proof is rejected as `skipped-not-found` instead of
+  being silently processed without the veto. A vetoed candidate returns
+  `skipped-content-veto` on both delete and compress, including when content
+  changed after the scan (re-evaluated on the destructive rescan).
 - Hard guards before any file is touched: candidate must be currently
   `Deletable` (so running apps and content-vetoed items are refused),
   `Test-CacheSluicePathAllowed` (PathGuard, protected paths, reparse points),
-  local fixed **NTFS** volume check.
+  and a **fresh per-item process check** right before applying (apps started
+  after the scan are skipped as `skipped-running`); local fixed **NTFS** volume
+  check.
 - Per candidate, files are walked without following junctions/reparse points and
   bounded (`MaxFilesPerItem`, default 20000). Always skipped: rule `never`
-  patterns (basename, relative path, or any path segment), global user-data names
-  (`Cookies`, `Login Data`, `History`, `Bookmarks`, `Web Data`, `Local State`,
-  `Preferences`, `Local Storage`, `IndexedDB`, `Session Storage`, `Saved Games`,
-  `*.sav`, `*.docx`, `*.xlsx`, `*.pptx`, `*.pdf`, `*.kdbx`, `*.pst`, `*.ost`),
-  protected paths, EFS-encrypted files, sparse files, zero-length files, files
-  already compressed, and read-only/failed opens.
+  patterns (basename, relative path, or any path segment), the shared global
+  user-data names from `lib/PathGuard.ps1` (the same list used by deletion:
+  `Cookies`, `Login Data`, `Login Data For Account`, `History`, `Bookmarks`,
+  `Web Data`, `Local State`, `Preferences`, `Local Storage`, `IndexedDB`,
+  `Session Storage`, `Saved Games`, `*.sav`, `*.docx`, `*.xlsx`, `*.pptx`,
+  `*.pdf`, `*.txt`, `*.kdbx`, `*.pst`, `*.ost`; the candidate root's own name
+  segment is checked too), protected paths, EFS-encrypted files, sparse files,
+  zero-length files, files already compressed, and read-only/failed opens.
 - Only individual files are compressed (the directory compression flag is not
   set, so newly created never files are not silently compressed).
 - Measured gain is `GetCompressedFileSize` before minus after. A file with no
@@ -94,7 +105,7 @@ unchanged).
 - NTFS compression is only meaningful on local fixed NTFS volumes. Non-NTFS or
   non-fixed volumes are rejected (testable via the existing test-harness env
   overrides `CACHESLUICE_TEST_VOLUME_FS` / `CACHESLUICE_TEST_DRIVE_TYPE`, honored
-  only when `CACHESLUICE_TEST_HARNESS=1`).
+  only when `CACHESLUICE_TEST_HARNESS=1`; test hooks are not a security boundary).
 - NTFS compression may add CPU overhead for some apps or interact with
   backup/sync/antivirus tools; it is offered as an experimental, user-confirmed
   space-saving option only. It is not a substitute for cleanup.

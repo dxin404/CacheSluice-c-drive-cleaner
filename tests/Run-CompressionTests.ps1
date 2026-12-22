@@ -128,13 +128,22 @@ try {
                 cacheRules = @(
                     @{ id = 'cache'; label = 'Running Cache'; root = '%LOCALAPPDATA%'; path = 'RunningApp\Cache'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-15'; expiresAt = '2027-06-30' }
                 )
+            },
+            @{
+                id = 'late-app'; name = 'Late App'; processNames = @('late-proc'); category = 'app';
+                match = @{ exeNames = @(); signers = @(); registryNames = @('^Late App$'); registryPublishers = @('^Late Publisher$'); appxPrefixes = @() };
+                weak = @{ nameKeywords = @(); exeNames = @() };
+                cacheRules = @(
+                    @{ id = 'cache'; label = 'Late Cache'; root = '%LOCALAPPDATA%'; path = 'LateApp\Cache'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-15'; expiresAt = '2027-06-30' }
+                )
             }
         )
     }
     [System.IO.File]::WriteAllText($ruleFile, ($rules | ConvertTo-Json -Depth 12), (New-Object System.Text.UTF8Encoding($false)))
     $inv = @(
         (New-FakeApp -Name 'Comp App' -Publisher 'Comp Publisher'),
-        (New-FakeApp -Name 'Running App' -Publisher 'Running Publisher')
+        (New-FakeApp -Name 'Running App' -Publisher 'Running Publisher'),
+        (New-FakeApp -Name 'Late App' -Publisher 'Late Publisher')
     )
     $now = [datetime]'2026-12-22'
 
@@ -168,6 +177,9 @@ try {
     $runDir = Join-Path $env:LOCALAPPDATA 'RunningApp\Cache'
     $runFile = Join-Path $runDir 'data_0'
     Write-Bytes -Path $runFile -Bytes $compressible
+    $lateDir = Join-Path $env:LOCALAPPDATA 'LateApp\Cache'
+    $lateFile = Join-Path $lateDir 'late.bin'
+    Write-Bytes -Path $lateFile -Bytes $compressible
     # junction inside the cache directory pointing outside the candidate
     $junction = Join-Path $cacheDir 'linked'
     [void](New-Item -ItemType Junction -Path $junction -Target $outsideDir -ErrorAction Stop)
@@ -184,6 +196,20 @@ try {
     Check ($null -ne $cand -and $cand.Tier -eq 'high' -and $cand.Deletable -eq $true) 'Scan finds the fixture cache candidate as high/deletable'
     $runCand = @($scan.Items | Where-Object { $_.AppId -eq 'running-app' })[0]
     Check ($null -ne $runCand -and $runCand.Running -eq $true -and $runCand.Deletable -eq $false) 'Running app candidate is present but not deletable'
+    $lateCand = @($scan.Items | Where-Object { $_.AppId -eq 'late-app' -and $_.RuleId -eq 'cache' })[0]
+    Check ($null -ne $lateCand -and $lateCand.Deletable -eq $true) 'Late-start fixture candidate is high/deletable before its app starts'
+
+    # ---------- per-item runtime re-check (CORE-04): app starting mid-selection is detected ----------
+    $env:CACHESLUICE_FAKE_PROCESSES = ''
+    Reset-CacheSluiceRuntimeCaches
+    $lateDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleFile -Inventory $inv -Now $now -Keys @($lateCand.Key) -Apply -BeforeItemAction { param($k, $c) $env:CACHESLUICE_FAKE_PROCESSES = 'late-proc' }
+    Check ($lateDel.Items[0].Status -eq 'skipped-running' -and $lateDel.DeletedFiles -eq 0 -and (Test-Path -LiteralPath $lateFile)) 'Delete re-checks the running state per item right before deleting'
+    $env:CACHESLUICE_FAKE_PROCESSES = ''
+    Reset-CacheSluiceRuntimeCaches
+    $lateComp = Invoke-CacheSluiceCompress -RuleFile $ruleFile -Inventory $inv -Now $now -Keys @($lateCand.Key) -Apply -JournalFile (Join-Path $fixture 'late-journal.jsonl') -BeforeItemAction { param($k, $c) $env:CACHESLUICE_FAKE_PROCESSES = 'late-proc' }
+    Check ($lateComp.Items[0].Status -eq 'skipped-running' -and $lateComp.CompressedFiles -eq 0 -and -not (Is-Compressed $lateFile)) 'Compression re-checks the running state per item right before applying'
+    $env:CACHESLUICE_FAKE_PROCESSES = ''
+    Reset-CacheSluiceRuntimeCaches
     Check ((-not (Is-Compressed $dataFile)) -and (-not (Is-Compressed $subFile))) 'Default scan does not automatically compress any file'
     $journalDir = Join-Path $fixture 'journals'
     $journal1 = Join-Path $journalDir 'compress-1.jsonl'
@@ -247,6 +273,16 @@ try {
         $env:CACHESLUICE_FAKE_PROCESSES = 'comp-running-proc'
         Reset-CacheSluiceProcessCache
 
+        # ---------- volume test overrides require the harness flag (CORE-03) ----------
+        $env:CACHESLUICE_TEST_HARNESS = '0'
+        $env:CACHESLUICE_TEST_VOLUME_FS = 'FAT32'
+        $env:CACHESLUICE_TEST_DRIVE_TYPE = 'Network'
+        $gateVol = Get-CacheSluiceCompressionVolumeInfo -Path $cacheDir
+        $env:CACHESLUICE_TEST_HARNESS = '1'
+        $env:CACHESLUICE_TEST_VOLUME_FS = ''
+        $env:CACHESLUICE_TEST_DRIVE_TYPE = ''
+        Check ($gateVol.Ok -and $gateVol.FileSystem -ne 'FAT32' -and $gateVol.DriveType -ne 'Network') 'Compression volume test overrides are ignored unless harness=1'
+
         # ---------- non-NTFS / non-fixed drive simulated guards ----------
         $env:CACHESLUICE_TEST_VOLUME_FS = 'FAT32'
         $resFat = Invoke-CacheSluiceCompress -RuleFile $ruleFile -Inventory $inv -Now $now -Keys @($cand.Key) -Apply -JournalFile (Join-Path $journalDir 'fat32.jsonl')
@@ -303,6 +339,11 @@ try {
         $savedGame = Join-Path $env:USERPROFILE 'Saved Games\Game\save.dat'
         Check (Test-CacheSluiceCompressionExcludedPath -FullPath $savedGame -Root $env:USERPROFILE -Name 'save.dat' -NeverPatterns @()) 'Saved Games user-data path is classified as excluded from compression'
         Check (Test-CacheSluiceCompressionExcludedPath -FullPath (Join-Path $cacheDir 'report.docx') -Root $cacheDir -Name 'report.docx' -NeverPatterns @()) 'User document name inside a cache directory is excluded from compression'
+        Check (Test-CacheSluiceCompressionExcludedPath -FullPath (Join-Path $cacheDir 'notes.txt') -Root $cacheDir -Name 'notes.txt' -NeverPatterns @()) 'Text note file inside a cache directory is excluded from compression'
+        $rootSegDir = Join-Path $env:LOCALAPPDATA 'SomeApp\Local Storage'
+        Check (Test-CacheSluiceCompressionExcludedPath -FullPath $rootSegDir -Root $rootSegDir -Name '' -NeverPatterns @()) 'Candidate root whose own name is a global user-data name is excluded from compression'
+        Check (Test-CacheSluiceCompressionExcludedPath -FullPath (Join-Path $cacheDir 'document.pdf') -Root $cacheDir -Name 'document.pdf' -NeverPatterns @()) 'PDF document inside a cache directory is excluded from compression'
+        Check (Test-CacheSluiceCompressionExcludedPath -FullPath (Join-Path $cacheDir 'game.sav') -Root $cacheDir -Name 'game.sav' -NeverPatterns @()) 'Save file inside a cache directory is excluded from compression'
     }
 
     # ---------- GUI experimental defaults (source-level checks) ----------
@@ -312,6 +353,25 @@ try {
     Check ($guiSrc.Contains('private bool _experimentalCompressEnabled;') -and $guiSrc.Contains('private bool _experimentalContentEnabled;') -and $guiSrc.Contains('_expCompressCheck.Checked = false;') -and $guiSrc.Contains('_expContentCheck.Checked = false;')) 'GUI experimental toggles are declared default-off (false)'
     Check ($guiSrc.Contains('MessageBoxButtons.YesNo') -and $guiSrc.Contains('实验性功能（Beta）— 压缩确认') -and $guiSrc.Contains('实验性功能（Beta）— 动态压缩')) 'GUI requires an opt-in confirmation and a second action confirmation'
     Check ($guiPs.Contains('$enableContent = $false') -and $guiPs.Contains('-EnableContentAnalysis:$enableContent')) 'GUI scan dispatcher defaults experimental content analysis to off'
+    Check ($guiSrc.Contains('private ToolTip _rowTip;') -and $guiSrc.Contains('_rowTip.Dispose()') -and $guiSrc.Contains('_rowTip = new ToolTip();')) 'GUI reuses one ToolTip per scan generation and disposes it'
+    $ttCount = ([regex]::Matches($guiSrc, 'new ToolTip\(\)')).Count
+    Check ($ttCount -eq 1) ('GUI creates ToolTip in exactly one place (count=' + $ttCount + ')')
+    Check ($guiSrc.Contains('_infoBody.AutoScroll = true;') -and $guiSrc.Contains('_infoBody.AutoScrollMinSize = new Size(0, y);')) 'GUI info/settings body is scrollable and sets AutoScrollMinSize'
+    $cleanStart = $guiSrc.IndexOf('private async Task CleanSelected()')
+    $cleanEnd = $guiSrc.IndexOf('private void ShowRulesInfo()')
+    $cleanBody = if ($cleanStart -ge 0 -and $cleanEnd -gt $cleanStart) { $guiSrc.Substring($cleanStart, $cleanEnd - $cleanStart) } else { '' }
+    Check ($cleanBody.Contains('try') -and $cleanBody.Contains('finally') -and $cleanBody.Contains('"enableContent"') -and $cleanBody.Contains('无法写入清理选择文件') -and ($cleanBody.IndexOf('_deleting = true;') -lt $cleanBody.IndexOf('File.WriteAllText(selFile'))) 'CleanSelected wraps selection I/O in try/finally, carries enableContent and sets deleting state before I/O'
+    $procStart = $guiSrc.IndexOf('private static bool IsProcessStillRunning(string[] names)')
+    $procEnd = $guiSrc.IndexOf('private void ReportUiError(')
+    $procBody = if ($procStart -ge 0 -and $procEnd -gt $procStart) { $guiSrc.Substring($procStart, $procEnd - $procStart) } else { '' }
+    Check ($procBody.Contains('EndsWith(".exe", StringComparison.OrdinalIgnoreCase)')) 'GUI IsProcessStillRunning strips .exe like the backend process check'
+    Check ($guiSrc.Contains('_expStatus.Text = (_experimentalContentEnabled || _experimentalCompressEnabled)') -and $guiSrc.Contains('实验性功能（Beta）扫描失败：')) 'GUI scan failure updates experimental status instead of leaving the scanning message'
+    Check ($guiSrc.Contains('try { await ToggleExperimentalContentAsync(); }') -and $guiSrc.Contains('ReportUiError("清理失败", ex)') -and $guiSrc.Contains('ReportUiError("压缩失败（Beta）", ex)') -and $guiSrc.Contains('ReportUiError("解压失败（Beta）", ex)')) 'GUI async event handlers catch and surface exceptions'
+    $toggleStart = $guiSrc.IndexOf('private async Task ToggleExperimentalContentAsync()')
+    $toggleEnd = $guiSrc.IndexOf('private RoundedPanel MakeCard(', $toggleStart)
+    $toggleBody = if ($toggleStart -ge 0 -and $toggleEnd -gt $toggleStart) { $guiSrc.Substring($toggleStart, $toggleEnd - $toggleStart) } else { '' }
+    Check ($toggleBody.Contains('if (_scanning || _deleting || _experimentalBusy)')) 'Experimental content toggle cannot change state while scanning/deleting'
+    Check ($guiSrc.Contains('private const string AppVersion = "1.3.1";')) 'GUI AppVersion is 1.3.1'
 } finally {
     try { if ($null -ne $lockStream -and $lockStream.CanRead) { $lockStream.Close() } } catch { }
     if ($null -ne $junction -and [System.IO.Directory]::Exists($junction)) {

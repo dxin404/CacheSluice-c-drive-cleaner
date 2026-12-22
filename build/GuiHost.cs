@@ -758,7 +758,7 @@ namespace CacheSluiceGui
 
     internal class MainForm : Form, IMessageFilter
     {
-        private const string AppVersion = "1.3.0";
+        private const string AppVersion = "1.3.1";
         private readonly string _version = AppVersion;
         private readonly List<AppGroup> _groups = new List<AppGroup>();
         private readonly List<RowBinding> _rows = new List<RowBinding>();
@@ -819,13 +819,14 @@ namespace CacheSluiceGui
         private Label _expStatus;
         private RoundButton _compressButton;
         private RoundButton _decompressButton;
+        private ToolTip _rowTip;
 
         public MainForm()
         {
             Text = "CacheSluice";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             ClientSize = new Size(1120, 720);
-            MinimumSize = new Size(1000, 700);
+            MinimumSize = new Size(1000, 600);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
             BackColor = Color.FromArgb(18, 11, 13);
@@ -1085,6 +1086,7 @@ namespace CacheSluiceGui
             _infoBody = new Panel();
             _infoBody.BackColor = Theme.Bg;
             _infoBody.Location = new Point(0, 66);
+            _infoBody.AutoScroll = true;
             _infoPage.Controls.Add(_infoBody);
             _infoPage.Resize += delegate { RelayoutInfoPage(); };
             host.Controls.Add(_infoPage);
@@ -1125,6 +1127,7 @@ namespace CacheSluiceGui
             _infoSub.Text = sub;
             _infoBlocks = blocks ?? new List<InfoBlock>();
             _infoNeedRender = true;
+            try { _infoBody.AutoScrollPosition = new Point(0, 0); } catch { }
             _infoPage.Visible = true;
             _cachePage.Visible = true;
             PositionInfoPage();
@@ -1148,7 +1151,9 @@ namespace CacheSluiceGui
             _infoBody.SuspendLayout();
             try
             {
-                int w = Math.Max(320, _infoBody.ClientSize.Width - 16);
+                // Reserve the vertical scrollbar width so the scrollbar appearing
+                // never shrinks the client width into a horizontal scrollbar.
+                int w = Math.Max(320, _infoBody.ClientSize.Width - 22 - SystemInformation.VerticalScrollBarWidth);
                 int y = 0;
                 foreach (Control c in _infoBody.Controls)
                 {
@@ -1165,6 +1170,7 @@ namespace CacheSluiceGui
                     card.Location = new Point(0, y);
                     y += card.Height + 10;
                 }
+                _infoBody.AutoScrollMinSize = new Size(0, y);
             }
             finally { _infoBody.ResumeLayout(); }
         }
@@ -1173,7 +1179,7 @@ namespace CacheSluiceGui
         {
             if (_infoBody == null) return;
             ClearControlsSafe(_infoBody);
-            int w = Math.Max(320, _infoBody.ClientSize.Width - 16);
+            int w = Math.Max(320, _infoBody.ClientSize.Width - 22 - SystemInformation.VerticalScrollBarWidth);
             foreach (InfoBlock b in _infoBlocks)
             {
                 RoundedPanel card = new RoundedPanel();
@@ -1333,7 +1339,7 @@ namespace CacheSluiceGui
             right.Dock = DockStyle.Fill;
             right.FlowDirection = FlowDirection.TopDown;
             right.WrapContents = false;
-            right.AutoScroll = false;
+            right.AutoScroll = true;
             right.BackColor = Theme.Bg;
             right.Padding = new Padding(0, 0, 2, 0);
             right.Margin = new Padding(0);
@@ -1348,7 +1354,7 @@ namespace CacheSluiceGui
             _cleanButton.Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
             _cleanButton.FlatAppearance.MouseOverBackColor = Theme.AccentHover;
             _cleanButton.Enabled = false;
-            _cleanButton.Click += async (s, e) => { await CleanSelected(); };
+            _cleanButton.Click += async (s, e) => { try { await CleanSelected(); } catch (Exception ex) { ReportUiError("清理失败", ex); } };
             controlCard.Controls.Add(_cleanButton);
 
             _refreshButton = new RoundButton();
@@ -1359,7 +1365,7 @@ namespace CacheSluiceGui
             _refreshButton.ForeColor = Theme.Text;
             _refreshButton.Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold);
             _refreshButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 54, 60);
-            _refreshButton.Click += async (s, e) => { _showCleanResult = false; await StartScan(); };
+            _refreshButton.Click += async (s, e) => { try { _showCleanResult = false; await StartScan(); } catch (Exception ex) { ReportUiError("扫描失败", ex); } };
             controlCard.Controls.Add(_refreshButton);
 
             _selectedSub = MakeLabel("未选择", 8.5f, Theme.Muted, false);
@@ -1465,7 +1471,7 @@ namespace CacheSluiceGui
             _compressButton.Font = new Font("Microsoft YaHei UI", 7.4f, FontStyle.Bold);
             _compressButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 54, 60);
             _compressButton.Enabled = false;
-            _compressButton.Click += async (s, e) => { await CompressSelected(); };
+            _compressButton.Click += async (s, e) => { try { await CompressSelected(); } catch (Exception ex) { ReportUiError("压缩失败（Beta）", ex); } };
             card.Controls.Add(_compressButton);
 
             _decompressButton = new RoundButton();
@@ -1477,7 +1483,7 @@ namespace CacheSluiceGui
             _decompressButton.Font = new Font("Microsoft YaHei UI", 7.4f, FontStyle.Bold);
             _decompressButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 54, 60);
             _decompressButton.Enabled = false;
-            _decompressButton.Click += async (s, e) => { await DecompressSelected(); };
+            _decompressButton.Click += async (s, e) => { try { await DecompressSelected(); } catch (Exception ex) { ReportUiError("解压失败（Beta）", ex); } };
             card.Controls.Add(_decompressButton);
 
             _expStatus = MakeLabel("实验性功能默认关闭（Beta）", 6.8f, Theme.Muted, false);
@@ -1503,6 +1509,14 @@ namespace CacheSluiceGui
         private void OnExperimentalCompressToggled()
         {
             if (_syncing) return;
+            if (_scanning || _deleting || _experimentalBusy)
+            {
+                _syncing = true;
+                _expCompressCheck.Checked = _experimentalCompressEnabled;
+                _syncing = false;
+                UpdateExperimentalButtons();
+                return;
+            }
             if (_expCompressCheck.Checked)
             {
                 DialogResult ans = MessageBox.Show(this,
@@ -1535,7 +1549,21 @@ namespace CacheSluiceGui
 
         private async void OnExperimentalContentToggled()
         {
+            try { await ToggleExperimentalContentAsync(); }
+            catch (Exception ex) { ReportUiError("内容识别（Beta）失败", ex); }
+        }
+
+        private async Task ToggleExperimentalContentAsync()
+        {
             if (_syncing) return;
+            if (_scanning || _deleting || _experimentalBusy)
+            {
+                _syncing = true;
+                _expContentCheck.Checked = _experimentalContentEnabled;
+                _syncing = false;
+                UpdateExperimentalButtons();
+                return;
+            }
             if (_expContentCheck.Checked)
             {
                 DialogResult ans = MessageBox.Show(this,
@@ -1680,9 +1708,10 @@ namespace CacheSluiceGui
         private async Task RunExperimentAction(string action, List<CacheItem> selected, string title, string hint)
         {
             List<string> keys = selected.Select(i => i.key).ToList();
+            bool enableContent = _experimentalContentEnabled;
             string selFile = Path.Combine(PsBridge.WorkDir, action + "-" + Guid.NewGuid().ToString("N") + ".json");
             JavaScriptSerializer ser = new JavaScriptSerializer();
-            try { File.WriteAllText(selFile, ser.Serialize(new Dictionary<string, object> { { "keys", keys } }), new UTF8Encoding(false)); }
+            try { File.WriteAllText(selFile, ser.Serialize(new Dictionary<string, object> { { "keys", keys }, { "enableContent", enableContent } }), new UTF8Encoding(false)); }
             catch (Exception ex) { _expStatus.Text = "实验性操作失败（Beta）：" + ex.Message; return; }
             _experimentalBusy = true;
             _showCleanResult = false;
@@ -1838,8 +1867,15 @@ namespace CacheSluiceGui
                 HideScanProgress();
                 _cleanStatus.Text = "扫描失败";
                 _lowLabel.Text = "扫描失败：" + error;
-                MessageBox.Show(this, "扫描失败：\n" + error, "CacheSluice", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (_expStatus != null)
+                {
+                    _expStatus.Text = (_experimentalContentEnabled || _experimentalCompressEnabled)
+                        ? "实验性功能（Beta）扫描失败：" + error
+                        : "扫描失败";
+                }
                 UpdateButtons();
+                UpdateExperimentalButtons();
+                MessageBox.Show(this, "扫描失败：\n" + error, "CacheSluice", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
             _current = res;
@@ -1865,6 +1901,7 @@ namespace CacheSluiceGui
             _syncing = true;
             _groups.Clear();
             _rows.Clear();
+            if (_rowTip != null) { try { _rowTip.Dispose(); } catch { } _rowTip = null; }
             if (_listPanel != null) ClearControlsSafe(_listPanel);
             _syncing = false;
         }
@@ -1998,10 +2035,16 @@ namespace CacheSluiceGui
                 tierLabel.BackColor = item.tier == "high" ? Theme.Green : Theme.Amber;
                 row.Controls.Add(tierLabel);
 
-                ToolTip tip = new ToolTip();
-                tip.AutoPopDelay = 12000;
-                tip.InitialDelay = 350;
-                tip.ReshowDelay = 100;
+                // One ToolTip per rendered row generation (not per row); disposed in
+                // ClearGroups / Dispose to avoid leaking native tooltip windows.
+                if (_rowTip == null)
+                {
+                    _rowTip = new ToolTip();
+                    _rowTip.AutoPopDelay = 12000;
+                    _rowTip.InitialDelay = 350;
+                    _rowTip.ReshowDelay = 100;
+                }
+                ToolTip tip = _rowTip;
                 string aiTip = "";
                 if (!string.IsNullOrEmpty(item.aiHint)) {
                     aiTip = "\r\nAI 建议: " + item.aiHint + " (" + item.aiScore.ToString("0.00") + ") · " + (item.aiReason ?? "");
@@ -2487,7 +2530,11 @@ namespace CacheSluiceGui
                 if (string.IsNullOrWhiteSpace(name)) continue;
                 try
                 {
-                    System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName(name);
+                    // Match the backend process check: strip a trailing .exe before lookup.
+                    string procName = name.Trim();
+                    if (procName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) procName = procName.Substring(0, procName.Length - 4);
+                    if (string.IsNullOrWhiteSpace(procName)) continue;
+                    System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName(procName);
                     if (ps != null && ps.Length > 0)
                     {
                         foreach (System.Diagnostics.Process p in ps) { try { p.Dispose(); } catch { } }
@@ -2497,6 +2544,16 @@ namespace CacheSluiceGui
                 catch { }
             }
             return false;
+        }
+
+        private void ReportUiError(string label, Exception ex)
+        {
+            if (IsDisposed) return;
+            string msg = label + "：" + (ex != null ? ex.Message : "未知错误");
+            try { if (_cleanStatus != null) _cleanStatus.Text = msg; } catch { }
+            try { if (_expStatus != null) _expStatus.Text = "操作失败（Beta）：" + (ex != null ? ex.Message : "未知错误"); } catch { }
+            _lastLog = msg + "\r\n时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            try { UpdateButtons(); UpdateExperimentalButtons(); } catch { }
         }
 
         private async Task CleanSelected()
@@ -2510,30 +2567,48 @@ namespace CacheSluiceGui
                 "运行中的软件会被跳过；清理后不可恢复。\r\n\r\n确认清理？";
             DialogResult answer = MessageBox.Show(this, msg, "确认清理", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
             if (answer != DialogResult.Yes) return;
-            List<string> keys = selected.Select(i => i.key).ToList();
-            string selFile = Path.Combine(PsBridge.WorkDir, "selection-" + Guid.NewGuid().ToString("N") + ".json");
-            JavaScriptSerializer ser = new JavaScriptSerializer();
-            File.WriteAllText(selFile, ser.Serialize(new Dictionary<string, object> { { "keys", keys } }), new UTF8Encoding(false));
-            _showCleanResult = false;
-            _deleting = true;
-            _refreshButton.Enabled = false;
-            _cleanButton.Enabled = false;
-            _selectHigh.Enabled = false;
-            ShowProgress("正在清理所选缓存", "正在删除已确认的缓存内容，不会处理未选项目…");
+            string selFile = null;
             string error = null;
             DeleteResult res = null;
+            _showCleanResult = false;
+            _deleting = true;
+            UpdateButtons();
+            UpdateExperimentalButtons();
+            ShowProgress("正在清理所选缓存", "正在删除已确认的缓存内容，不会处理未选项目…");
             try
             {
-                string json = await Task.Run(() => PsBridge.Invoke("delete", selFile));
-                ser.MaxJsonLength = 8 * 1024 * 1024;
-                res = ser.Deserialize<DeleteResult>(json);
-                if (res == null) error = "清理返回为空";
-                else if (!res.ok) error = res.error ?? "清理失败";
+                List<string> keys = selected.Select(i => i.key).ToList();
+                bool enableContent = _experimentalContentEnabled;
+                selFile = Path.Combine(PsBridge.WorkDir, "selection-" + Guid.NewGuid().ToString("N") + ".json");
+                JavaScriptSerializer ser = new JavaScriptSerializer();
+                // The selection carries the content-analysis state used for the scan so
+                // deletion rescans with the same setting and honors content vetoes.
+                File.WriteAllText(selFile, ser.Serialize(new Dictionary<string, object> { { "keys", keys }, { "enableContent", enableContent } }), new UTF8Encoding(false));
+                try
+                {
+                    string json = await Task.Run(() => PsBridge.Invoke("delete", selFile));
+                    ser.MaxJsonLength = 8 * 1024 * 1024;
+                    res = ser.Deserialize<DeleteResult>(json);
+                    if (res == null) error = "清理返回为空";
+                    else if (!res.ok) error = res.error ?? "清理失败";
+                }
+                catch (Exception ex) { error = ex.Message; }
             }
-            catch (Exception ex) { error = ex.Message; }
-            _deleting = false;
-            HideProgress();
-            try { File.Delete(selFile); } catch { }
+            catch (Exception ex)
+            {
+                error = "无法写入清理选择文件：" + ex.Message;
+            }
+            finally
+            {
+                _deleting = false;
+                HideProgress();
+                try { if (!string.IsNullOrEmpty(selFile)) File.Delete(selFile); } catch { }
+                if (!IsDisposed)
+                {
+                    UpdateButtons();
+                    UpdateExperimentalButtons();
+                }
+            }
             if (IsDisposed) return;
             if (error != null)
             {
@@ -2541,6 +2616,7 @@ namespace CacheSluiceGui
                 _cleanStatus.Text = "清理失败：" + error;
                 _lastLog = "清理失败：" + error + "\r\n时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                 UpdateButtons();
+                UpdateExperimentalButtons();
                 return;
             }
             StringBuilder sb = new StringBuilder();
@@ -2624,6 +2700,16 @@ namespace CacheSluiceGui
                 "3. 在适用法律允许的最大范围内，开发者及贡献者不对因使用或无法使用本软件造成的任何直接、间接、偶然、特殊或后果性损失承担责任，包括但不限于数据丢失、业务中断或设备损坏，即使已被告知发生该等损失的可能性。\r\n" +
                 "4. 本软件不构成任何专业、法律或安全建议；用户应遵守其所在地区法律法规及软件许可协议。本声明不排除或限制依法不得排除或限制的责任。"));
             ShowInfoPage("设置", "CacheSluice " + _version + " · 本地离线", blocks, _navSettings);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (_rowTip != null) { try { _rowTip.Dispose(); } catch { } _rowTip = null; }
+                if (_scanTimer != null) { try { _scanTimer.Stop(); } catch { } }
+            }
+            base.Dispose(disposing);
         }
 
         [DllImport("user32.dll")]
