@@ -93,7 +93,7 @@ The inline card and **清理日志** show the reason. Common causes: files are s
 
 ### Is CacheSluice signed? Is it on the Microsoft Store?
 
-- GitHub builds are **unsigned** pre-releases; Windows SmartScreen may warn. Code-signing via SignPath Foundation is prepared but not submitted; see [CODE_SIGNING.md](CODE_SIGNING.md).
+- GitHub builds are **unsigned** pre-releases; Windows SmartScreen may warn. A SignPath Foundation application was submitted on 2026-12-22 and is awaiting review; releases remain unsigned until a signed release is published; see [CODE_SIGNING.md](CODE_SIGNING.md).
 - The legacy Microsoft Store product **ClearC 1.0.0** (Store ID `9NJPMG5780LS`) is now in the Microsoft Store under its old name. The new `CacheSluice` Store product (Store ID `9N04NXJY3W`) is also **in the Microsoft Store** (Partner Center status confirmed 2026-12-22): <https://apps.microsoft.com/detail/9N04NXJY3W>. A 1.3.0 Store update was submitted for certification on 2026-12-22 and is awaiting certification; see [docs/STORE.md](docs/STORE.md).
 
 ### What are the measured facts?
@@ -165,7 +165,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - Reviewers: dxin404 ([@dxin404](https://github.com/dxin404))
 - Approvers: dxin404 ([@dxin404](https://github.com/dxin404))
 
-Signing status: **application pending — not yet submitted**; releases are unsigned until approved; see [CODE_SIGNING.md](CODE_SIGNING.md). Privacy policy: [PRIVACY.md](PRIVACY.md) — This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+Signing status: **application submitted 2026-12-22; awaiting SignPath review**; releases are unsigned until approved; see [CODE_SIGNING.md](CODE_SIGNING.md). Privacy policy: [PRIVACY.md](PRIVACY.md) — This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
 ## License
 
