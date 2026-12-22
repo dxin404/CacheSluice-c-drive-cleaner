@@ -1,6 +1,17 @@
 # Testing
 
-## Synthetic test suite
+Current suite counts for v1.3.1 (2026-12-22, Windows 11 NTFS): **418 + 41 + 70 + 65 = 594 checks**, FAIL=0, SKIP=0 (content suite run with `CACHESLUICE_PYTHON`; EFS skip branch not exercised).
+
+Run all four suites with the CI wrapper (recommended):
+
+```powershell
+# set CACHESLUICE_PYTHON to a Python 3 with numpy (or have `python`/`py` on PATH)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-AllTests.ps1
+```
+
+CI sets `CACHESLUICE_PYTHON` from `actions/setup-python` and `CACHESLUICE_REQUIRE_PYTHON=1`; with the requirement flag, a missing/unusable Python is a **FAIL** (not a silent SKIP). Test-harness environment overrides (`CACHESLUICE_TEST_FIXED_DRIVES`, `CACHESLUICE_TEST_STEAM_LIBRARIES`, `CACHESLUICE_TEST_VOLUME_FS`, `CACHESLUICE_TEST_DRIVE_TYPE`, `CACHESLUICE_IGNORE_REAL_PROCESSES`, `CACHESLUICE_FAKE_PROCESSES`, `CACHESLUICE_FAKE_PENDING`, `CACHESLUICE_AUDIT_*`) are honored **only** when `CACHESLUICE_TEST_HARNESS=1` is also set; tests cover that gating. These hooks are test seams, **not a security boundary**.
+
+## Synthetic test suite (`Run-Tests.ps1`)
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
@@ -13,13 +24,15 @@ Coverage includes:
 - read-only preview makes no changes; Standard/Deep separation; sensitive rules skipped by `-Yes` unless explicitly included;
 - protected workspaces and saves (chat data, editing drafts, game saves, browser identity, Service Worker `Database`, IndexedDB, cookies);
 - reparse-point/junction escape, read-only files, locked files, >260-character paths;
-- age thresholds and active-temp skipping; pending reboot/admin/process guards;
+- age thresholds and active-temp skipping; pending reboot/admin/process guards (including fresh per-target process snapshots);
 - audit read-only behavior; include/exclude validation; recycle-bin parameter gating;
-- idempotent re-runs; manifest CSV output; report privacy (no `host`/`user`);
-- static scan: no external process APIs or cleaner tools in the shipped scripts;
+- idempotent re-runs; manifest CSV output; report field privacy (no `host`/`user` fields; absolute paths may contain the Windows user name, see PRIVACY.md);
+- static scan: no external process/network primitives in shipped PowerShell scripts **or** the C# host files (`GuiHost.cs`, `Host.cs`, `ContentCnn.cs`, `NtfsCompression.cs`);
+- privacy scan: repository text files contain no local maintainer username or local DSH runtime path (the scanned literals are assembled at runtime so the test file itself does not contain them; binary/generated caches and `__pycache__` are skipped);
+- version single source: `version.json` equals Engine/PathGuard/GuiHost constants, MSIX manifest, README hash and root GUI ProductVersion;
+- test-hook harness gating and `-Fresh` process snapshot semantics;
+- locked rule counts (81 console rules / 41 guidance items);
 - generic rules: browser caches, Firefox, VS Code family, teams/telegram/dingtalk, game launchers, updater installers, tokens such as `%PROGRAMFILES%`.
-
-The test output is git-ignored (`build/test-output.txt`) and is also produced in CI.
 
 ## Discovery, experimental compression and content-CNN suites
 
@@ -29,11 +42,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-CompressionTests
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-ContentCnnTests.ps1
 ```
 
-- `Run-DiscoveryTests.ps1` — synthetic cache-rule discovery, multi-drive/Steam, classifier and never/relative-path fixtures.
-- `Run-CompressionTests.ps1` — experimental NTFS transparent compression: real compress/decompress roundtrip on a fixed NTFS temp fixture, measured savings, rollback when gain ≤ threshold, journal undo, never/protected/user-data exclusion, locked file (`ERROR_SHARING_VIOLATION`), sparse file, junction escape, EFS skip path (not exercised at runtime because creating an EFS file requires a certificate; the guard is implemented in `NtfsCompression.SetCompression`), simulated non-NTFS/non-fixed volume rejection via `CACHESLUICE_TEST_VOLUME_FS`/`CACHESLUICE_TEST_DRIVE_TYPE` (only honored with `CACHESLUICE_TEST_HARNESS=1`), and default-off GUI source checks. If the temp volume is not NTFS the NTFS roundtrip block prints `SKIP` and is not faked.
-- `Run-ContentCnnTests.ps1` — real C# inference against the committed model: model schema/size, Python↔C# parity probes, cache/user/unknown fixtures, missing/corrupt/incompatible-model neutral degradation, wrapper aggregation, 4 KB sampling, latency, Discovery scan integration (fields/ veto-only downgrade/neutral default), and (when a numpy-capable Python is found via `CACHESLUICE_PYTHON`, the bundled DSH Python path or `python` on PATH) deterministic generator reproducibility and C#↔Python sampling parity. No network is used.
+- `Run-DiscoveryTests.ps1` — synthetic cache-rule discovery, multi-drive/Steam, classifier and never/relative-path fixtures; shared user-data deletion policy (docx/txt/pdf/sav/Local Storage, candidate root segment); generic candidate preservation; `minEngineVersion` rejection; rule DB locked to 49 families / 165 rules; Steam test-override harness gating.
+- `Run-CompressionTests.ps1` — experimental NTFS transparent compression: real compress/decompress roundtrip on a fixed NTFS temp fixture, measured savings, rollback when gain ≤ threshold, journal undo, never/protected/user-data exclusion (including `*.txt`, `*.pdf`, `*.sav` and candidate root name segment), locked file (`ERROR_SHARING_VIOLATION`), sparse file, junction escape, EFS skip path (not exercised at runtime because creating an EFS file requires a certificate; the guard is implemented in `NtfsCompression.SetCompression`), simulated non-NTFS/non-fixed volume rejection via `CACHESLUICE_TEST_VOLUME_FS`/`CACHESLUICE_TEST_DRIVE_TYPE` (only honored with `CACHESLUICE_TEST_HARNESS=1`), per-item `-BeforeItemAction` runtime process re-check for delete and compress, volume-override harness gating, and default-off GUI source checks (ToolTip reuse/disposal, CleanSelected try/finally + enableContent, info scrolling, .exe process-name consistency, scan-failure status, async exception handling, AppVersion 1.3.1). If the temp volume is not NTFS the NTFS roundtrip block prints `SKIP` and is not faked.
+- `Run-ContentCnnTests.ps1` — real C# inference against the committed model: model schema/size, Python↔C# parity probes, cache/user/unknown fixtures, missing/corrupt/incompatible-model neutral degradation, wrapper aggregation, 4 KB sampling, latency, Discovery scan integration (fields/veto-only downgrade/neutral default/stats consistency), **content-veto enforcement on delete and compress** (selection `enableContent=true`, direct `-EnableContentAnalysis`, stale-key rejection without proof, content change after scan re-checked, content-disabled behavior unchanged), training-epochs metadata consistency (`--epochs 36` == model `training.epochs`), and deterministic generator reproducibility / C#↔Python sampling parity when a numpy-capable Python is found via `CACHESLUICE_PYTHON` or `python`/`py` on PATH. No network is used.
 
-The content-CNN suite needs no Python for its core checks; the generator/sampling parity checks are reported as `SKIP` if no suitable Python is available.
+The content-CNN suite needs no Python for its core checks; locally the generator/sampling parity checks are `SKIP` if no suitable Python is available (CI sets `CACHESLUICE_REQUIRE_PYTHON=1` so this cannot pass silently in workflows).
+
+## Artifact smoke (`Verify-Artifacts.ps1`)
+
+Used by all CI/release workflows after building:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Verify-Artifacts.ps1 -Version 1.3.1 [-MsixPath dist\CacheSluice-1.3.1-x64.msix]
+```
+
+Checks CLI/GUI PE `ProductName`/`ProductVersion`, prints SHA-256, starts the built CLI for a menu-exit smoke (`4`), and (when an MSIX is given) verifies the MSIX's `CacheSluice.Gui.exe` hash matches the freshly built GUI and the manifest Identity Version matches `version.json` + `.0`.
 
 ## Real-machine read-only check
 

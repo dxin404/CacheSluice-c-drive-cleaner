@@ -1,6 +1,6 @@
 # CacheSluice
 
-**CacheSluice is a free, open-source Windows tool that frees space on the C: drive by finding regenerable cache directories of installed applications and deleting only the items you confirm.** It inventories software from the registry, Start Menu and AppX, matches a versioned cache-rule library, and never scans the whole disk or touches chats, drafts, saves, logins or source code. It is a C盘清理 / C drive cache cleaner with a dark WinForms GUI and a scriptable PowerShell engine.
+**CacheSluice is a free, open-source Windows tool that frees space by finding regenerable cache directories of installed applications and deleting only the items you confirm.** It inventories software from the registry, Start Menu and AppX, matches a versioned cache-rule library, and never scans the whole disk or touches chats, drafts, saves, logins or source code. It works on all ready local fixed drives (C:, D:, ...), not only C:, and ships as a dark WinForms GUI plus a scriptable PowerShell engine (C盘清理 / C drive cache cleaner).
 
 **中文简介：** CacheSluice（缓存闸）是一款开源的 Windows 缓存清理工具，默认清理 C 盘，也支持在本地固定盘（D/E 等）上清理已审核规则和 Steam 库中的着色器缓存。它按 49 个软件家族、165 条缓存规则定位可再生的缓存目录，按高/中/低置信度展示，并附带仅作建议的离线轻量 AI 分类提示；高置信度项默认勾选但仍需确认，中置信度项可选，低置信度项只计数不询问。程序不扫全盘、不删除聊天记录/草稿/存档/登录态，不联网、无遥测。
 
@@ -16,8 +16,8 @@
 
 ## Quick start: how do I free up C drive space with CacheSluice?
 
-1. Get `CacheSluice.Gui.exe` directly from the repository root (it is committed at the top level) or from the [v1.3.0 pre-release](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.3.0); no unzip or installer step is required. The same build is available in the Microsoft Store as the 1.3.0 update once Partner Center certification completes.
-2. Double-click `CacheSluice.Gui.exe`. The build is unsigned, so Windows SmartScreen may show “Windows protected your PC” — choose **More info → Run anyway**.
+1. Get `CacheSluice.Gui.exe` directly from the repository root (current v1.3.1, committed at the top level); no unzip or installer step is required. The latest published GitHub pre-release is [v1.3.0](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.3.0). The Microsoft Store currently serves 1.2.0 while the 1.3.0 Store update (submitted 2026-12-22) awaits certification; the 1.3.1 audit-fix build has not been released or submitted to the Store.
+2. Double-click `CacheSluice.Gui.exe`. GitHub builds are unsigned, so Windows SmartScreen may show “Windows protected your PC” — choose **More info → Run anyway**.
 3. The GUI automatically inventories installed software and scans rule-matched cache candidates (read-only). High-confidence items are selected by default; medium-confidence items are optional and unchecked; low-confidence items are counted but not shown.
 4. Review the selection and the large “selected / total size” number in the top-right **清理控制** card.
 5. Click **清理所选** and confirm. Cleanup uses the same progress overlay as scanning and shows the result inline in the card (“本次清理释放 …”) — there is no result pop-up. Details stay in **清理日志**.
@@ -25,21 +25,22 @@
 
 Requirements: Windows 10/11 x64. The GUI uses the built-in Windows PowerShell 5.1 / .NET Framework 4.x engine in-process; no installer and no network connection are required.
 
-SHA-256 of the current repo-root `CacheSluice.Gui.exe` (v1.3.0): `dd2a6eff78ef145f18bf5d96bbc050d3678e64b789601d5d36c74c8bef012e42`. (The earlier v1.2.0 GitHub pre-release asset and Store package were built before later GUI fixes and experimental features; verify whichever file you download against its corresponding release notes/hash.)
+SHA-256 of the current repo-root `CacheSluice.Gui.exe` (v1.3.1): `24876c9dcd113539b6e912e4ee22474d62a29a7b242ac19cd0f4a132b3343102`. (The v1.3.0 GitHub pre-release asset — SHA-256 `dd2a6eff78ef145f18bf5d96bbc050d3678e64b789601d5d36c74c8bef012e42` — and the earlier v1.2.0 assets were built before the audit fixes; verify whichever file you download against its corresponding release notes/hash.)
 
 ### Experimental (Beta) features — default off, use at your own risk
 
-The GUI 1.3.0 build adds an experimental card at the bottom of the right column: **“实验性功能（Beta）” — 动态压缩（NTFS 透明压缩） / 内容识别**. **Both features are off by default on every launch and are not default safety features.**
+The current GUI build (v1.3.1) adds an experimental card at the bottom of the right column: **“实验性功能（Beta）” — 动态压缩（NTFS 透明压缩） / 内容识别**. **Both features are off by default on every launch and are not default safety features.**
 
 - **Enable flow**: tick one of the two experimental checkboxes → warning dialog (default **No**) → for compression, tick cache rows and click **压缩所选** / **解压所选** → second warning confirmation (default **No**). Content recognition re-scans read-only after its opt-in confirmation.
 - **Risks**: experimental misjudgement, data/compatibility/performance risk. NTFS compression is transparent to apps but may affect some programs; content recognition is trained only on synthetic data (`ml/gen_content_dataset.py`), is advisory only, and can only veto/downgrade a candidate. High-confidence user-data content evidence sets `ContentVeto=true`, `Deletable=false`, downgrades `high`→`medium` and marks the row “实验性内容否决(Beta)”; `never` lists, PathGuard and running-app skips are unchanged. Missing/corrupt models degrade to neutral.
-- **Undo / revert**: **解压所选** removes the NTFS compression attribute; the engine also supports journal undo (`Invoke-CacheSluiceCompressionUndo`, journal default `%LOCALAPPDATA%\CacheSluice\compression-journal.jsonl`). Unchecking the toggles (or restarting) disables the features; deleting/ignoring `config/cache-content-cnn.json` makes content analysis neutral.
-- **Data / privacy**: synthetic dataset and training scripts live in `ml/` (dataset written outside the repo, default `D:\CacheSluiceDataset`); inference is entirely local in-process, reads at most 4 KB per sampled file (≤12 files per candidate), never uploads and writes no content to logs.
+- **Undo / revert**: **解压所选** removes the NTFS compression attribute; the engine also supports journal undo (`Invoke-CacheSluiceCompressionUndo`, journal default `%LOCALAPPDATA%\CacheSluice\compression-journal.jsonl`, which persists local paths until deleted). Unchecking the toggles (or restarting) disables the features; deleting/ignoring `config/cache-content-cnn.json` makes content analysis neutral.
+- **Data / privacy**: synthetic dataset and training scripts live in `ml/` (dataset written outside the repo, default `D:\CacheSluiceDataset`); inference is entirely local in-process, reads at most 4 KB per sampled file (≤12 files per candidate), never uploads and writes no content to logs. The compression journal stores local paths for undo; delete `%LOCALAPPDATA%\CacheSluice\compression-journal.jsonl` to clear it.
+- **Enforcement**: when content recognition was enabled at scan time, the GUI selection carries `enableContent=true`; delete and compress re-run content analysis with the same setting, so `ContentVeto` candidates are skipped and content changed after the scan is re-checked. Stale content-analysis keys without that proof are rejected. Deletion and compression share one global user-data policy (cookies/login data/history/bookmarks/Local Storage/IndexedDB/Saved Games, `*.sav`, `*.docx`, `*.xlsx`, `*.pptx`, `*.pdf`, `*.txt`, `*.kdbx`, `*.pst`, `*.ost`), applied to file names and path segments (including the candidate root segment).
 - **Measured (synthetic holdout only, 13 held-out families / 583 samples)**: CNN int8 content-class accuracy 96.05%, safety accuracy 95.37% vs baseline 90.05%/88.51%; user_data 183/188 `block`, 3 `review`, 2 `clean` (known failure mode: LevelDB-like Local Storage); model 35,398 bytes; C# warmed inference ~5.4 ms/call; C#↔Python parity 5e-7. These are **not** real-world precision claims. See [docs/CONTENT_CNN_EVAL.md](docs/CONTENT_CNN_EVAL.md).
 
 ### Portable console mode (advanced / legacy)
 
-The repository also contains the original 1/2/3/4 console engine (`CacheSluice.ps1`, 81 executable rules + 41 guidance items) and its single-file build (`build\build.ps1 -Version 1.3.0` → `dist\CacheSluice.exe`). The old `v1.0.0` GitHub pre-release is the legacy ClearC-named console build.
+The repository also contains the original 1/2/3/4 console engine (`CacheSluice.ps1`, 81 executable rules + 41 guidance items) and its single-file build (`build\build.ps1 -Version 1.3.1` → `dist\CacheSluice.exe`). The old `v1.0.0` GitHub pre-release is the legacy ClearC-named console build.
 
 ```powershell
 # read-only preview
@@ -59,11 +60,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\CacheSluice.ps1 -Audit
 
 ### Does CacheSluice delete system files?
 
-No. The GUI engine only targets cache directories under `%LOCALAPPDATA%`, `%APPDATA%` and `%PROGRAMDATA%` that are named by reviewed rules, with the drive restricted to C:. It does not scan the whole drive, does not traverse reparse points/junctions, and rejects protected paths. Browser cookies, login data, history, local storage, IndexedDB, chat records, drafts, saves, Office documents and source code are excluded through rule `never` lists and global protected-path checks. The legacy console mode follows its own allowlist in `config/rules.json` and `lib/PathGuard.ps1`.
+No. The GUI engine targets cache directories named by reviewed rules under `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%`, `%FIXEDDRIVES%` and `%STEAMLIBRARIES%` on ready **local fixed drives** (C:, D:, ...; network/removable drives are rejected). It does not scan the whole drive, does not traverse reparse points/junctions, and rejects protected paths. Browser cookies, login data, history, local storage, IndexedDB, chat records, drafts, saves, Office/text/PDF files and source code are excluded through rule `never` lists, shared global user-data name/extension checks (deletion and compression) and protected-path checks. The legacy console mode follows its own allowlist in `config/rules.json` and `lib/PathGuard.ps1`.
 
 ### How is CacheSluice different from Windows Disk Cleanup?
 
-| | Windows Disk Cleanup / Storage Sense | CacheSluice GUI 1.3.0 |
+| | Windows Disk Cleanup / Storage Sense | CacheSluice GUI 1.3.1 |
 |---|---|---|
 | Primary target | Windows temp/update/OS leftovers and Recycle Bin (varies by Windows version) | Per-application cache directories of installed software (browsers, Electron apps, GPU drivers, game launchers, dev package managers, media tools) |
 | Discovery | OS-maintained cleanup categories | Registry/Start Menu/AppX inventory + 49 app families / 165 reviewed rules + bounded generic cache-name fallback |
@@ -81,7 +82,7 @@ They are complementary: Disk Cleanup handles Windows-managed categories; CacheSl
 2. **Match** — strong anchors (executable + valid signer, registry display name + publisher, AppX identity) identify app families; weak anchors only downgrade candidates.
 3. **Candidate discovery** — expand reviewed relative rule paths only; a bounded generic fallback (cache-like directory names; max depth 3, 2 s time budget, 60 candidates) can surface unknown apps as **medium** only.
 4. **Grade** — high requires strong identity + reviewed rule + not expired + required markers (direct or nested 1–2 levels) + safe path. Running apps stay high in tier but are disabled and not deletable. Medium covers weak identity, missing marker, expired rule, unmatched leftovers and generic matches.
-5. **Confirm and delete** — deletion re-runs discovery, verifies keys/tier/safety/running state and re-checks each path; running or unsafe keys are skipped. A cache item deleted is gone permanently; applications rebuild caches.
+5. **Confirm and delete** — deletion re-runs discovery, verifies keys/tier/safety/running state and re-checks each path and the candidate's processes per item right before acting; running, content-vetoed or unsafe keys are skipped. If content recognition was enabled at scan time, the selection carries `enableContent` and the rescan re-runs content analysis with the same setting. A cache item deleted is gone permanently; applications rebuild caches.
 
 ### Does it send any data or require an account?
 
@@ -93,12 +94,21 @@ The inline card and **清理日志** show the reason. Common causes: files are s
 
 ### Is CacheSluice signed? Is it on the Microsoft Store?
 
-- GitHub builds are **unsigned** pre-releases; Windows SmartScreen may warn. A SignPath Foundation application was submitted on 2026-12-22 and is awaiting review; releases remain unsigned until a signed release is published; see [CODE_SIGNING.md](CODE_SIGNING.md).
-- The legacy Microsoft Store product **ClearC 1.0.0** (Store ID `9NJPMG5780LS`) is now in the Microsoft Store under its old name. The new `CacheSluice` Store product (Store ID `9N04NXJY3W`) is also **in the Microsoft Store** (Partner Center status confirmed 2026-12-22): <https://apps.microsoft.com/detail/9N04NXJY3W>. A 1.3.0 Store update was submitted for certification on 2026-12-22 and is awaiting certification; see [docs/STORE.md](docs/STORE.md).
+**Signing matrix (which artifact is signed by whom):**
+
+| Artifact | Signer / status |
+|---|---|
+| GitHub `CacheSluice.Gui.exe` (root / pre-release GUI) | **Unsigned**; Windows SmartScreen may warn |
+| GitHub console `CacheSluice.exe` (release asset) | **Unsigned** until the SignPath Foundation application is approved; once approved, only this console PE is configured to be signed by SignPath (`.signpath/artifact-configuration.xml`, `release.yml`) |
+| Microsoft Store MSIX (contains `CacheSluice.Gui.exe`) | **Signed by Microsoft Store** on submission; the uploaded MSIX is unsigned |
+| SignPath scope | Console `CacheSluice.exe` **only**; the GUI exe and MSIX are not in the SignPath artifact configuration |
+
+- A SignPath Foundation application was submitted on 2026-12-22 and is awaiting review; GitHub releases remain unsigned until a signed release is published; see [CODE_SIGNING.md](CODE_SIGNING.md).
+- The legacy Microsoft Store product **ClearC 1.0.0** (Store ID `9NJPMG5780LS`) is now in the Microsoft Store under its old name. The new `CacheSluice` Store product (Store ID `9N04NXJY3W`) is also **in the Microsoft Store** (Partner Center status confirmed 2026-12-22): <https://apps.microsoft.com/detail/9N04NXJY3W>. A 1.3.0 Store update (package 1.3.0.0) was **submitted for certification on 2026-12-22 and is awaiting certification**; the Store continues to serve 1.2.0 until it passes. The repository's 1.3.1 audit-fix build has not been released or submitted; see [docs/STORE.md](docs/STORE.md).
 
 ### What are the measured facts?
 
-Measured on 2026-12-22 on the maintainer's Windows 11 test machine (hardware- and install-dependent, not a general benchmark): single-file GUI exe **468,992 bytes (about 458.0 KB)**; rule library 49 app families / 165 rules; experimental content model 35,398 bytes (34.57 KB); content CNN synthetic holdout class accuracy 96.05% / safety accuracy 95.37%, C# warmed inference ≈5.4 ms/call; test suites `tests/Run-Tests.ps1` PASS=401, `tests/Run-DiscoveryTests.ps1` PASS=37, `tests/Run-CompressionTests.ps1` PASS=53, `tests/Run-ContentCnnTests.ps1` PASS=49 (all FAIL=0, SKIP=0 on this NTFS machine; EFS skip branch not exercised). Earlier scan measurements (2026-12-15): inventory 192 installed apps; scan result 7 high items (~342.8 MB, including 3 running Edge items that were disabled), 61 medium items (~1.84 GB, 58 of them generic fallback), 124 low-confidence apps ignored; GUI scan about 8–10 seconds including the bounded generic fallback. Individual app rules are schema/fixture-tested, not proven for every app version; long-tail rules are mostly medium.
+Measured on 2026-12-22 on the maintainer's Windows 11 test machine (hardware- and install-dependent, not a general benchmark): single-file GUI exe **479,744 bytes (about 468.5 KB)** (v1.3.1); console exe 357,376 bytes (about 349.0 KB); rule library 49 app families / 165 rules; experimental content model 35,398 bytes (34.57 KB); content CNN synthetic holdout class accuracy 96.05% / safety accuracy 95.37%, C# warmed inference ≈5.4 ms/call; test suites v1.3.1: `Run-Tests.ps1` PASS=418, `Run-DiscoveryTests.ps1` PASS=41, `Run-CompressionTests.ps1` PASS=70 (SKIP=0), `Run-ContentCnnTests.ps1` PASS=65 (SKIP=0 with `CACHESLUICE_PYTHON`) (all FAIL=0; EFS skip branch not exercised). Earlier scan measurements (2026-12-15): inventory 192 installed apps; scan result 7 high items (~342.8 MB, including 3 running Edge items that were disabled), 61 medium items (~1.84 GB, 58 of them generic fallback), 124 low-confidence apps ignored; GUI scan about 8–10 seconds including the bounded generic fallback. Individual app rules are schema/fixture-tested, not proven for every app version; long-tail rules are mostly medium.
 
 ## What it never automatically deletes
 
@@ -113,13 +123,14 @@ Regenerable caches are rebuilt by the applications. Deletion is irreversible; no
 
 ## Safety model
 
-- **C: only; bounded roots** — GUI: `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%`; no full-disk scan, no recursive enumeration of user profile roots, no junction/reparse traversal.
-- **Allowlisted roots + path guard** — every candidate and deletion is re-checked against `Test-ClearCPathAllowed` and protected-path lists.
+- **Local fixed drives only; bounded roots** — GUI: reviewed rule roots under `%LOCALAPPDATA%`, `%APPDATA%`, `%PROGRAMDATA%`, `%FIXEDDRIVES%` and `%STEAMLIBRARIES%`; no full-disk scan, no recursive enumeration of user profile roots, no junction/reparse traversal, network/removable drives rejected.
+- **Allowlisted roots + path guard** — every candidate and deletion is re-checked against `Test-CacheSluicePathAllowed` and protected-path lists; each drive root/system directory is protected.
 - **Confirm before delete** — high items are preselected but require the confirmation dialog; medium items are unchecked by default; low items are never prompted.
-- **Never-lists** — per-rule exclusions plus global protected paths; browser identities and session data are not removed.
-- **Running apps** — never terminated; their items are disabled and skipped. Clicking a running row re-checks process state locally.
-- **Backend re-validation** — cleanup re-scans, matches selected keys only, rejects non-deletable/unsafe/path-escaped keys; never trusts paths from the UI.
+- **Never-lists + shared user-data policy** — per-rule exclusions, global protected paths and the shared global user-data file-name/extension policy (cookies/login data/history/bookmarks/Local Storage/IndexedDB/Saved Games, `*.sav`, `*.docx`, `*.xlsx`, `*.pptx`, `*.pdf`, `*.txt`, `*.kdbx`, `*.pst`, `*.ost`) apply to both deletion and compression, including the candidate root segment.
+- **Running apps** — never terminated; their items are disabled and skipped. Clicking a running row re-checks process state locally; the backend also refreshes the process snapshot per item right before deleting/compressing.
+- **Backend re-validation** — cleanup re-scans, matches selected keys only, rejects non-deletable/unsafe/path-escaped keys and content-vetoed candidates, re-runs content analysis when the selection says it was enabled, and never trusts paths from the UI.
 - **No external processes** — the GUI hosts a PowerShell runspace in-process; it does not spawn cleaners, DISM, cleanmgr, cmd or PowerShell child processes; no elevation.
+- **Test hooks are not a security boundary** — `CACHESLUICE_TEST_*` environment overrides (fixed drives, fake processes, volume info, audit roots) are honored only when `CACHESLUICE_TEST_HARNESS=1` is also set, and are intended for the test fixtures only.
 
 See [docs/CACHE_DISCOVERY.md](docs/CACHE_DISCOVERY.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [lib/Discovery.ps1](lib/Discovery.ps1).
 
@@ -128,17 +139,17 @@ See [docs/CACHE_DISCOVERY.md](docs/CACHE_DISCOVERY.md), [docs/ARCHITECTURE.md](d
 From Windows PowerShell 5.1 / .NET Framework 4.x:
 
 ```powershell
+# version comes from version.json (currently 1.3.1); -Version is optional and must match it
 # GUI preview (single exe)
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.1
 # console single exe
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.0
-# tests (401 + 37 + 53 + 49 checks)
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-DiscoveryTests.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-CompressionTests.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-ContentCnnTests.ps1
-# stop the console/GUI build before packing Store MSIX
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.3.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.1
+# tests (four suites; set CACHESLUICE_PYTHON to a Python 3 with numpy for the content suite)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-AllTests.ps1
+# individual suites:
+#   tests\Run-Tests.ps1, tests\Run-DiscoveryTests.ps1, tests\Run-CompressionTests.ps1, tests\Run-ContentCnnTests.ps1
+# build the GUI first, then pack the Store MSIX (staged under TEMP; tracked msix/ stays clean)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.3.1
 ```
 
 Builds embed the PowerShell engine/scripts and rule JSON into a single C# host: `dist\CacheSluice.Gui.exe` and `dist\CacheSluice.exe`. A convenience copy of the GUI executable is committed at the repository root (`CacheSluice.Gui.exe`) so users can download and run it directly; CI also builds and verifies PE metadata/hash on GitHub-hosted Windows runners; see [docs/BUILDING.md](docs/BUILDING.md), [docs/TESTING.md](docs/TESTING.md) and [.github/workflows/](.github/workflows/).
@@ -147,7 +158,7 @@ Coverage: **81 executable console rules** (30 Standard, 51 Deep; 11 sensitive/op
 
 ## Privacy
 
-CacheSluice has no telemetry, no network functionality, and collects no personal data. Reports do not record the computer name or user name. Locally written reports/logs stay on the machine; temporary working directories are removed on exit. See [PRIVACY.md](PRIVACY.md).
+CacheSluice has no telemetry, no network functionality, and collects no personal data. Cleaning uses file metadata and paths by default; the opt-in experimental content recognition reads at most 4 KB per sampled file locally (never uploaded or written to logs). Reports/manifests have no separate host/user fields, but local absolute paths can include the Windows user name or profile path, so review reports before sharing. Locally written reports/logs stay on the machine; temporary working directories are removed on exit. The experimental compression journal persists at `%LOCALAPPDATA%\CacheSluice\compression-journal.jsonl` (delete it to clear). See [PRIVACY.md](PRIVACY.md).
 
 ## Citation and machine-readable metadata
 
@@ -165,7 +176,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - Reviewers: dxin404 ([@dxin404](https://github.com/dxin404))
 - Approvers: dxin404 ([@dxin404](https://github.com/dxin404))
 
-Signing status: **application submitted 2026-12-22; awaiting SignPath review**; releases are unsigned until approved; see [CODE_SIGNING.md](CODE_SIGNING.md). Privacy policy: [PRIVACY.md](PRIVACY.md) — This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+Signing status: **application submitted 2026-12-22; awaiting SignPath review**; releases are unsigned until approved. SignPath scope is the console `CacheSluice.exe` only (see the signing matrix above); see [CODE_SIGNING.md](CODE_SIGNING.md). Privacy policy: [PRIVACY.md](PRIVACY.md) — This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
 ## License
 

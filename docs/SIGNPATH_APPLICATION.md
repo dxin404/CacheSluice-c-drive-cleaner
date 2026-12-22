@@ -7,7 +7,9 @@ Application: <https://signpath.org/apply> (submitted by the maintainer; fields v
 
 > **Honesty note.** CacheSluice is a new, single-maintainer project. Public reputation (stars/downloads/external mentions) is currently minimal. The application must state this truthfully. SignPath Foundation requires "certain verifiable reputation" for executable software and may decline; a later re-application with real usage evidence is possible. Do not inflate numbers or claim prior users.
 >
-> **Current status (2026-12-15):** repository is public and one unsigned pre-release (`v1.0.0`) is published for evaluation. The maintainer decided to **accumulate real usage evidence before submitting** the application; this draft is prepared but **not yet submitted**.
+> **Current status (2026-12-22): application submitted 2026-12-22, awaiting SignPath Foundation review.** The repository is public, MIT-licensed, has released builds (v1.2.0 live in the Microsoft Store; v1.3.0 unsigned GitHub pre-release), and maintainer GitHub MFA is enabled. **Signing scope:** the artifact configuration (`.signpath/artifact-configuration.xml`) and `release.yml` cover **only the console `CacheSluice.exe`**. The GUI `CacheSluice.Gui.exe` (GitHub root/pre-release asset) is not signed by SignPath (remains unsigned on GitHub); the Microsoft Store MSIX contains the GUI and is signed by Microsoft Store when accepted. No release is described as signed until a valid Authenticode signature from SignPath Foundation exists.
+>
+> **Historical draft status (2026-12-15, kept for history):** repository public with one unsigned pre-release (`v1.0.0`); the draft below was prepared before submission and its reputation text reflects the 2026-12-15 snapshot — it is not a current status claim.
 
 ## Form fields
 
@@ -29,15 +31,16 @@ Application: <https://signpath.org/apply> (submitted by the maintainer; fields v
 | Company Name | (empty) |
 | Primary Discovery Channel | GitHub / search / community — state the real channel |
 | Exact license type | MIT License |
-| Signing status at submission | Application pending; one unsigned pre-release published for evaluation |
+| Signing status at submission | Submitted 2026-12-22; awaiting review; scope: console `CacheSluice.exe` only |
+| Signing scope matrix | SignPath: console `CacheSluice.exe` only · Store: MSIX/GUI · GitHub GUI `CacheSluice.Gui.exe`: unsigned |
 
 ## Project description (draft, ~156 words)
 
 CacheSluice is an open-source Windows disk-cache cleaner for individual PC users. It is distributed as a single portable executable (`CacheSluice.exe`, x64) that embeds a PowerShell cleaning engine and JSON rule set inside a small C# host. Users can first run a read-only preview, then choose standard or deep cleanup; protected user data such as chat histories, editing drafts, game saves, browser profiles, and Office files is never automatically deleted. CacheSluice does not install services, change startup entries, edit the registry, download updates, make network connections, or run external cleanup tools. Every release is built from the public source repository on GitHub-hosted Windows runners by a committed PowerShell/C# build script, with no downloaded binaries or caches. We ask SignPath Foundation to sign only the Windows x64 PE executable `CacheSluice.exe` so users can verify its publisher and origin instead of seeing an unknown-publisher warning. The project is fully open source, has no telemetry, and collects no user data.
 
-## Reputation (fill with real values at submission)
+## Reputation (historical snapshot from the 2026-12-15 draft; not current)
 
-At the time of writing (2026-12-15, initial release day):
+At the time of the 2026-12-15 draft (initial release day; submitted 2026-12-22 with updated real values outside this repository record):
 
 ```text
 Public GitHub repository since 2026-12-15. As of <DATE>, the repository has
@@ -102,11 +105,11 @@ best-effort basis (no formal SLA).
 
 ## Pre-submission checklist
 
-- [ ] LICENSE / README / PRIVACY / SECURITY / CODE_SIGNING / CHANGELOG committed.
-- [ ] Repository public; no personal data or real scan reports in history (`git log --all --stat`).
-- [ ] Public unsigned release with `CacheSluice.exe`, SHA-256, and an honest unsigned label.
-- [ ] CI workflow, unsigned release workflow, signed release workflow and `.signpath/artifact-configuration.xml` committed.
-- [ ] Build on GitHub-hosted runner verifies `ProductName`/`ProductVersion`.
-- [ ] Maintainer name/email and MFA ready; GitHub 2FA enabled.
-- [ ] Application submitted truthfully; no invented reputation.
-- [ ] After approval: configure SignPath organization/project/policy/artifact config, GitHub secrets/variables, approve manually, publish signed release, verify `Get-AuthenticodeSignature`.
+- [x] LICENSE / README / PRIVACY / SECURITY / CODE_SIGNING / CHANGELOG committed.
+- [ ] Repository public; no personal data or real scan reports in history (`git log --all --stat`). (An earlier commit still contains a local DSH path in `ml/README.md`; it was removed from the working tree, history rewrite is pending a maintainer decision.)
+- [x] Public unsigned release with `CacheSluice.exe`, SHA-256, and an honest unsigned label.
+- [x] CI workflow, unsigned release workflow, signed release workflow and `.signpath/artifact-configuration.xml` committed.
+- [x] Build on GitHub-hosted runner verifies `ProductName`/`ProductVersion`.
+- [x] Maintainer name/email and MFA ready; GitHub 2FA enabled.
+- [x] Application submitted 2026-12-22; awaiting review; no invented reputation.
+- [ ] After approval: configure SignPath organization/project/policy/artifact config (console `CacheSluice.exe` only), GitHub secrets/variables, approve manually, publish signed release, verify `Get-AuthenticodeSignature`.
