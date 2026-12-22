@@ -1,6 +1,6 @@
 # Microsoft Store listing — CacheSluice (new product)
 
-> **New product, not an update to legacy ClearC.** The legacy Store product `ClearC` 1.0.0 (Store ID `9NJPMG5780LS`, identity `isana.ClearC`) is live and must not be touched. This listing is for the **CacheSluice** product (Store ID **`9N04NXJY3W`**, identity `isana.CacheSluice`) created in Partner Center on 2026-12-15. Submission 1 (1.2.0.0) is **in the Microsoft Store**: <https://apps.microsoft.com/detail/9N04NXJY3W>. Submission 2 (1.3.0.0) carries the schema v2 rules, multi-drive support, game protections, offline classifier and experimental Beta compression/content analysis; certification/publication is not yet confirmed.
+> **New product, not an update to legacy ClearC.** The legacy Store product `ClearC` 1.0.0 (Store ID `9NJPMG5780LS`, identity `isana.ClearC`) is live and must not be touched. This listing is for the **CacheSluice** product (Store ID **`9N04NXJY3W`**, identity `isana.CacheSluice`) created in Partner Center on 2026-12-15. Submission 1 (1.2.0.0) is **in the Microsoft Store**: <https://apps.microsoft.com/detail/9N04NXJY3W>. Submission 2 (1.3.0.0) carries the schema v2 rules, multi-drive support, game protections, offline classifier and experimental Beta compression/content analysis; it was **submitted for certification on 2026-12-22** and is awaiting certification/publication (not yet confirmed).
 
 ## Identity
 
