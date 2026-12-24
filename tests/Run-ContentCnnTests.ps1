@@ -1,4 +1,4 @@
-# CacheSluice experimental KB content-CNN tests - isolated synthetic fixtures under TEMP.
+﻿# CacheSluice experimental KB content-CNN tests - isolated synthetic fixtures under TEMP.
 # Uses the real committed model config/cache-content-cnn.json and real C# in-process
 # inference (build/ContentCnn.cs); never reads real user caches or uses the network.
 # Usage:
