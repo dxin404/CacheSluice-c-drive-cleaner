@@ -1,6 +1,6 @@
 # Software cache discovery (GUI, v1.3.2)
 
-Status (2026-12-24): repository source is **v1.3.2** on `feature/cnn-v2` (experimental content CNN v2 upgrade; not yet released/submitted/tagged). The **v1.3.1** audit-fix build remains the latest unsigned GitHub pre-release (not submitted to the Store). CacheSluice 1.2.0 is live in the Microsoft Store; the 1.3.0 Store update (package 1.3.0.0: schema v2 rules, multi-drive, game protections, offline classifier, experimental Beta compression/content analysis) was **submitted for certification on 2026-12-22 and is awaiting certification**; v1.3.0 GitHub release is superseded by v1.3.1. Renamed from ClearC to **CacheSluice** on 2026-12-15; the legacy ClearC 1.0.0 Store product is untouched.
+Status (2026-12-24): **v1.3.2** (experimental content CNN v2 upgrade) is published as an unsigned GitHub pre-release; it has not been submitted to the Store. v1.3.1 (audit fixes) and v1.3.0 are superseded by v1.3.2. At the 2026-12-22 Partner Center check, CacheSluice 1.2.0 was live in the Microsoft Store and the 1.3.0 Store update (package 1.3.0.0: schema v2 rules, multi-drive, game protections, offline classifier, experimental Beta compression/content analysis) was **submitted for certification**. Renamed from ClearC to **CacheSluice** on 2026-12-15; the legacy ClearC 1.0.0 Store product is untouched.
 
 ## Goal
 
