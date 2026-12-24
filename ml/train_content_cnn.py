@@ -42,7 +42,8 @@ from content_common import (  # noqa: E402
     ROOT, SAMPLE_BYTES, SEGMENTS, SEGMENT_BYTES, CLASS_LABELS, SAFETY_LABELS, FINE_LABELS,
     FINE_TO_CLASS, CLASS_INDEX, SAFETY_INDEX, FINE_INDEX, THRESHOLDS, MODEL_SCHEMA_VERSION,
     MODEL_ARCH, MODEL_TYPE, MODEL_VERSION, MAGIC_NAMES, FEATURE_KEYWORDS, FEATURE_DIM,
-    FEATURE_KIND, baseline_features, softmax_np, aggregate_fine_np, normalized_entropy_np,
+    FEATURE_KIND, FEATURE_KIND_STRUCTURED, STRUCTURED_DIM, KEYWORD_START, KEYWORD_END,
+    baseline_features, structured_features, softmax_np, aggregate_fine_np, normalized_entropy_np,
     decide_from_probs,
 )
 
@@ -317,21 +318,34 @@ class ByteSegCnn:
 
 
 class FeatureBranch:
-    """Fixed content-feature linear branch (fine 22) over the 116 content-only features."""
+    """Fixed content-feature linear branch (fine 22) over content-only features.
 
-    def __init__(self, seed=20261222):
+    dim=116 (v3: scalars+magics+keywords+histogram) or dim=53 structured
+    (v3-nokw: no keyword indicators). Optional keyword dropout during feature
+    training (v3-kwdrop) zeroes the keyword block for a random half of each
+    mini-batch so the branch cannot rely on vocabulary shortcuts alone.
+    """
+
+    def __init__(self, seed=20261222, dim=FEATURE_DIM, kind=FEATURE_KIND, keywords=None):
+        self.dim = int(dim); self.kind = kind; self.keywords = list(keywords or [])
         rng = np.random.default_rng(seed + 101)
-        self.w = rng.normal(0.0, 0.01, (len(FINE_LABELS), FEATURE_DIM)).astype(np.float32)
+        self.w = rng.normal(0.0, 0.01, (len(FINE_LABELS), self.dim)).astype(np.float32)
         self.b = np.zeros(len(FINE_LABELS), dtype=np.float32)
 
-    def train(self, X, yf, epochs=350, lr=0.05):
+    def train(self, X, yf, epochs=350, lr=0.05, kw_dropout=0.0, kw_slice=None, seed=0):
         wf, bf = self.w, self.b
         wc = class_weights(yf, len(FINE_LABELS))
         params = [wf, bf]
         m = [np.zeros_like(p) for p in params]; v = [np.zeros_like(p) for p in params]
+        rng = np.random.default_rng(seed + 777) if kw_dropout > 0.0 else None
         for t in range(1, epochs + 1):
-            loss, df = ce_loss(X @ wf.T + bf, yf, wc, smoothing=0.01)
-            grads = [df.T @ X + 5e-4 * wf, df.sum(axis=0)]
+            Xe = X
+            if rng is not None and kw_slice is not None:
+                keep = rng.random(len(X)) >= kw_dropout
+                Xe = X.copy()
+                Xe[~keep, kw_slice[0]:kw_slice[1]] = 0.0
+            loss, df = ce_loss(Xe @ wf.T + bf, yf, wc, smoothing=0.01)
+            grads = [df.T @ Xe + 5e-4 * wf, df.sum(axis=0)]
             for i in range(2):
                 m[i] = 0.9 * m[i] + 0.1 * grads[i]
                 v[i] = 0.999 * v[i] + 0.001 * (grads[i] ** 2)
@@ -575,10 +589,10 @@ def build_spec(model, fb, thresholds, temps, group, cascade_threshold, version, 
         fw = np.zeros_like(fb.w); fbn = np.zeros_like(fb.b)
     else:
         fw = fb.w; fbn = fb.b
-    spec["features"] = {"kind": FEATURE_KIND, "dim": FEATURE_DIM, "magics": list(MAGIC_NAMES),
-                        "keywords": list(FEATURE_KEYWORDS), "mean": list(fb.mean), "sd": list(fb.sd)}
+    spec["features"] = {"kind": fb.kind, "dim": int(fb.dim), "magics": list(MAGIC_NAMES),
+                        "keywords": list(fb.keywords), "mean": list(fb.mean), "sd": list(fb.sd)}
     fq, fsc = quant_per_channel(fw, 0)
-    spec["featureHead"] = {"name": "feat_fine", "shape": [len(FINE_LABELS), FEATURE_DIM],
+    spec["featureHead"] = {"name": "feat_fine", "shape": [len(FINE_LABELS), int(fb.dim)],
                            "scales": [float(x) for x in fsc], "weights": b64(fq),
                            "bias": [float(round(float(x), 8)) for x in fbn]}
     qe, se = quant_embedding(model.emb)
@@ -698,9 +712,14 @@ class QuantizedModelV3:
         self.head_w = _dequant(spec["head"])
         self.head_b = np.asarray(spec["head"]["bias"], dtype=np.float64)
         self.magics = list(cf["magics"]); self.keywords = list(cf["keywords"])
+        self.feat_kind = cf.get("kind", FEATURE_KIND); self.feat_dim = int(cf.get("dim", FEATURE_DIM))
 
     def _features(self, X_u8):
-        F = np.asarray([baseline_features(bytes(row)) for row in X_u8], dtype=np.float64)
+        if self.feat_kind == FEATURE_KIND_STRUCTURED:
+            F = np.asarray([structured_features(bytes(row)) for row in X_u8], dtype=np.float64)
+        else:
+            F = np.asarray([baseline_features(bytes(row)) for row in X_u8], dtype=np.float64)
+        assert F.shape == (len(X_u8), self.feat_dim), (F.shape, self.feat_dim)
         return (F - self.feat_mean[None, :]) / self.feat_sd[None, :]
 
     def feature_logits(self, X_u8):
@@ -891,6 +910,8 @@ def main():
     ap.add_argument("--focal", type=float, default=0.0)
     ap.add_argument("--aug-prob", type=float, default=0.5)
     ap.add_argument("--seed-features", type=int, default=20261222)
+    ap.add_argument("--feature-variant", choices=["v3", "v3-nokw", "v3-kwdrop"], default="v3",
+                    help="feature-branch ablation: v3 (116-d with keywords), v3-nokw (53-d structured, no keywords), v3-kwdrop (116-d with 50%% keyword dropout during feature training)")
     ap.add_argument("--out-dir", default=DEFAULT_OUT)
     ap.add_argument("--version", default=MODEL_VERSION)
     ap.add_argument("--bootstrap", type=int, default=1500)
@@ -915,16 +936,26 @@ def main():
 
     cache_path = data_dir / ("features-%s.npy" % str(manifest.get("logicalHash", ""))[:16])
     if cache_path.exists():
-        F64 = np.load(cache_path).astype(np.float64)
-        assert F64.shape == (len(X), FEATURE_DIM)
+        F116 = np.load(cache_path).astype(np.float64)
+        assert F116.shape == (len(X), FEATURE_DIM)
     else:
-        F64 = np.array([baseline_features(X[i].tobytes()) for i in range(len(X))], dtype=np.float64)
-        np.save(cache_path, F64)
+        F116 = np.array([baseline_features(X[i].tobytes()) for i in range(len(X))], dtype=np.float64)
+        np.save(cache_path, F116)
+    if args.feature_variant == "v3-nokw":
+        # remove the 63 keyword indicators: 9 scalars + 28 magics + 16 histogram bins
+        F64 = np.concatenate([F116[:, :KEYWORD_START], F116[:, KEYWORD_END:]], axis=1)
+        assert F64.shape == (len(X), STRUCTURED_DIM)
+        feat_dim = STRUCTURED_DIM; feat_kind = FEATURE_KIND_STRUCTURED; feat_keywords = []
+        kw_slice = None
+    else:
+        F64 = F116; feat_dim = FEATURE_DIM; feat_kind = FEATURE_KIND; feat_keywords = list(FEATURE_KEYWORDS)
+        kw_slice = (KEYWORD_START, KEYWORD_END)
     mu = np.round(F64[data["tr"]].mean(axis=0), 8)
     sd = np.round(F64[data["tr"]].std(axis=0), 8); sd[sd < 1e-6] = 1.0
     Fn64 = (F64 - mu[None, :]) / sd[None, :]
-    fb = FeatureBranch(seed=args.seed_features)
-    fb.train(Fn64[data["tr"]].astype(np.float32), yf[data["tr"]])
+    fb = FeatureBranch(seed=args.seed_features, dim=feat_dim, kind=feat_kind, keywords=feat_keywords)
+    fb.train(Fn64[data["tr"]].astype(np.float32), yf[data["tr"]],
+             kw_dropout=(0.5 if args.feature_variant == "v3-kwdrop" else 0.0), kw_slice=kw_slice, seed=args.seed)
     fb.mean = [float(x) for x in mu]; fb.sd = [float(x) for x in sd]
     feat_logits_all = fb.logits(Fn64).astype(np.float32)
 
@@ -987,6 +1018,17 @@ def main():
         buckets = np.where(orig_len[idx] < 4096, "short", "long")
         ev, pred = eval_probs(p, spec["thresholds"], yc[idx], yf[idx], families=family[idx], templates=template[idx],
                               sources=source[idx], buckets=buckets, with_groups=(name == "test"))
+        # proxy slices for the keyword-adversarial / short-file hard cases (from this split only; test used only for final report)
+        tm_idx = template[idx]
+        safety_i = pred["predSafety"]
+        for nm, prefix in (("keywordCache", ("cache_http_auth_", "cache_js_sensitive_", "cache_dict_text_", "cache_short_snippet_")),
+                           ("shortCache", ("cache_short_snippet_",))):
+            mm = np.array([t.startswith(prefix) for t in tm_idx]) & (yc[idx] == 0)
+            if mm.any():
+                ev[nm + "N"] = int(mm.sum())
+                ev[nm + "CleanRecall"] = float((safety_i[mm] == 0).mean())
+                ev[nm + "NotBlockRecall"] = float((safety_i[mm] != 2).mean())
+                ev[nm + "BlockRate"] = float((safety_i[mm] == 2).mean())
         ev["cascadeEnabled"] = bool(cascade and spec["cascade"]["enabled"])
         if cascade and spec["cascade"]["enabled"]:
             ev["cascadeSkipped"] = int(d["cascadeSkipped"].sum())
@@ -1037,23 +1079,25 @@ def main():
                        "fineProbs": [float(round(float(v), 7)) for v in pf1[0]], "safety": int(dd["safety"][0]),
                        "cascadeSkipped": bool(dd["cascadeSkipped"][0])})
 
-    spec_path = out_dir / ("spec-%s-seed%d.json" % (args.group, args.seed))
+    run_name = args.group if args.group != "feature" else ("feature" if args.feature_variant == "v3" else "feature-" + args.feature_variant.split("-", 1)[1])
+    spec_path = out_dir / ("spec-%s-seed%d.json" % (run_name, args.seed))
     spec_path.write_text(json.dumps(spec, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     model_bytes = spec_path.stat().st_size
-    np.savez(out_dir / ("pred-%s-seed%d.npz" % (args.group, args.seed)),
+    np.savez(out_dir / ("pred-%s-seed%d.npz" % (run_name, args.seed)),
              test_idx=test_idx, predClass=test_pred["predClass"], predSafety=test_pred["predSafety"],
              correctClass=test_pred["correctClass"], correctSafety=test_pred["correctSafety"],
              coarseProbs=test_pred["coarseProbs"])
     float_safety = decide_from_probs(float_test_probs, spec["thresholds"])["safety"]
-    np.savez(out_dir / ("floatpred-%s-seed%d.npz" % (args.group, args.seed)),
+    np.savez(out_dir / ("floatpred-%s-seed%d.npz" % (run_name, args.seed)),
              correctSafety=(float_safety == yc[test_idx]).astype(np.uint8))
     run = {
-        "group": args.group, "seed": args.seed, "version": args.version, "modelHash": spec["modelHash"], "modelBytes": model_bytes,
+        "group": args.group, "runName": run_name, "seed": args.seed, "version": args.version, "modelHash": spec["modelHash"], "modelBytes": model_bytes,
         "specPath": str(spec_path), "modelArch": MODEL_ARCH, "schemaVersion": MODEL_SCHEMA_VERSION,
         "config": {"epochs": args.epochs, "patience": args.patience, "minEpochs": args.min_epochs, "batch": args.batch,
                    "lr": args.lr, "wd": args.wd, "coarseWeight": args.coarse_weight, "userWeight": args.user_weight,
-                   "focal": args.focal, "augProb": args.aug_prob, "seed": args.seed, "seedFeatures": args.seed_features, "group": args.group},
-        "params": {"cnn": model.param_count(), "feature": len(FINE_LABELS) * FEATURE_DIM + len(FINE_LABELS)},
+                   "focal": args.focal, "augProb": args.aug_prob, "seed": args.seed, "seedFeatures": args.seed_features, "group": args.group, "featureVariant": args.feature_variant},
+        "params": {"cnn": model.param_count(), "feature": len(FINE_LABELS) * feat_dim + len(FINE_LABELS)},
+        "featureVariant": args.feature_variant, "featureKind": feat_kind, "featureDim": feat_dim,
         "training": train_meta, "temperature": spec["temperature"], "thresholds": spec["thresholds"], "cnnWeight": spec["cnnWeight"],
         "cascade": spec["cascade"], "cascadeTuning": cascade_info,
         "val": val_full, "calib": calib_full, "test": test_full, "testDeploy": test_deploy,
@@ -1062,7 +1106,7 @@ def main():
         "dataset": {"logicalHash": manifest.get("logicalHash"), "artifactHash": manifest.get("artifactHash"),
                     "rawTemplateOverlap": manifest.get("rawTemplateOverlap")},
     }
-    (out_dir / ("run-%s-seed%d.json" % (args.group, args.seed))).write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out_dir / ("run-%s-seed%d.json" % (run_name, args.seed))).write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
     print("RESULT group=%s seed=%d test: classAcc=%.4f safetyAcc=%.4f severe=%d nonblock=%d cache=%d/%d unk=%d/%d deploySev=%d deployNonblock=%d skipped=%.3f" % (
         args.group, args.seed, test_full["classAcc"], test_full["safetyAcc"], test_full["severe"], test_full["nonblock"],
         test_full["cacheClean"], test_full["cacheTotal"], test_full["unknownReview"], test_full["unknownTotal"],

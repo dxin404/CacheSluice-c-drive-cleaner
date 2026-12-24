@@ -10,7 +10,7 @@
   only; copies the stripped deployment spec to config/cache-content-cnn.json and
   writes docs/CONTENT_CNN_EVAL.json + docs/CONTENT_CNN_EVAL.md.
 
-Usage: python ml/run_v3_experiments.py --data D:\\CacheSluiceCNNWork\\v3\\dataset --work D:\\CacheSluiceCNNWork\\v3\\runs --seeds 1,2,3 --epochs 10
+Usage: python ml/run_v3_experiments.py --data D:\\CacheSluiceCNNWork\\v3\\dataset --work D:\\CacheSluiceCNNWork\\v3\\runs --seeds 1,2,3 --epochs 16
 """
 import argparse
 import concurrent.futures
@@ -27,6 +27,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 TRAIN = ROOT / "ml" / "train_content_cnn.py"
 GROUPS = ["feature", "pure", "hybrid"]
+ABLATION_GROUPS = ["feature-nokw", "feature-kwdrop"]
+ALL_GROUPS = GROUPS + ABLATION_GROUPS
 KEYS = ["classAcc", "classMacroF1", "safetyAcc", "safetyMacroF1", "nll", "brier", "ece",
         "severe", "nonblock", "cacheCleanRecall", "unknownReviewRecall", "reviewPrecision"]
 CI_KEYS = ["classAcc", "safetyAcc", "cacheCleanRecall", "unknownReviewRecall", "userBlockRecall"]
@@ -97,10 +99,11 @@ def pooled_bootstrap(runs, group, yc_test, rng, n_boot=1500):
     return out
 
 
-def aggregate(work, data_dir, seeds, version, selected_group, selected_seed, selected_spec_path, deploy_spec_path):
+def aggregate(work, data_dir, seeds, version, selected_group, selected_seed, selected_spec_path, deploy_spec_path, groups=None):
+    groups = list(groups) if groups is not None else list(GROUPS)
     runs = {}
     runs_meta = []
-    for g in GROUPS:
+    for g in groups:
         runs[g] = []
         for s in seeds:
             p = work / ("run-%s-seed%d.json" % (g, s))
@@ -114,13 +117,15 @@ def aggregate(work, data_dir, seeds, version, selected_group, selected_seed, sel
     manifest = json.loads((Path(data_dir) / "manifest.json").read_text(encoding="utf-8"))
     group_summary = {}
     rng_ci = np.random.default_rng(20261224)
-    for g in GROUPS:
+    for g in groups:
         gs = {}
         for split in ("val", "calib", "test", "testDeploy"):
             gs[split] = {}
             for k in KEYS:
                 gs[split][k] = mean_std([r[split][k] for r in runs[g]])
-            for extra in ("userBlock", "userTotal", "cacheClean", "cacheTotal", "unknownReview", "unknownTotal", "userCleanUpper95Exact"):
+            for extra in ("userBlock", "userTotal", "cacheClean", "cacheTotal", "unknownReview", "unknownTotal", "userCleanUpper95Exact",
+                          "keywordCacheN", "keywordCacheCleanRecall", "keywordCacheNotBlockRecall", "keywordCacheBlockRate",
+                          "shortCacheN", "shortCacheCleanRecall", "shortCacheNotBlockRecall", "shortCacheBlockRate"):
                 vals = [r[split].get(extra) for r in runs[g] if r[split].get(extra) is not None]
                 if vals:
                     gs[split][extra] = mean_std(vals) if all(isinstance(v, (int, float)) for v in vals) else vals
@@ -145,17 +150,18 @@ def aggregate(work, data_dir, seeds, version, selected_group, selected_seed, sel
             pool_a.append(pa[key]); pool_b.append(pb[key])
         pooled = mcnemar_paired(np.concatenate(pool_a), np.concatenate(pool_b))
         return {"perSeed": per_seed, "pooled": pooled, "metric": kind}
-    mcnemar = {
-        "hybrid_vs_feature": {"safety": pair("hybrid", "feature", "safety"), "class": pair("hybrid", "feature", "class")},
-        "pure_vs_feature": {"safety": pair("pure", "feature", "safety"), "class": pair("pure", "feature", "class")},
-        "hybrid_vs_pure": {"safety": pair("hybrid", "pure", "safety"), "class": pair("hybrid", "pure", "class")},
-    }
+    mcnemar = {}
+    for ga, gb, name in [("hybrid", "feature", "hybrid_vs_feature"), ("pure", "feature", "pure_vs_feature"),
+                         ("hybrid", "pure", "hybrid_vs_pure")] + [(g, "feature", g.replace("-", "_") + "_vs_feature") for g in ABLATION_GROUPS if g in groups]:
+        mcnemar[name] = {"safety": pair(ga, gb, "safety"), "class": pair(ga, gb, "class")}
     # selection rationale on val/calib only
     sel = {}
-    for g in GROUPS:
+    for g in groups:
         sel[g] = {"valSafetyAcc": group_summary[g]["val"]["safetyAcc"]["mean"], "valClassAcc": group_summary[g]["val"]["classAcc"]["mean"],
                   "calibSafetyAcc": group_summary[g]["calib"]["safetyAcc"]["mean"], "calibClassAcc": group_summary[g]["calib"]["classAcc"]["mean"],
-                  "calibSev": group_summary[g]["calib"]["severe"]["mean"], "calibNonblock": group_summary[g]["calib"]["nonblock"]["mean"]}
+                  "calibSev": group_summary[g]["calib"]["severe"]["mean"], "calibNonblock": group_summary[g]["calib"]["nonblock"]["mean"],
+                  "calibCacheClean": group_summary[g]["calib"]["cacheCleanRecall"]["mean"], "calibUnknownReview": group_summary[g]["calib"]["unknownReviewRecall"]["mean"],
+                  "valCacheClean": group_summary[g]["val"]["cacheCleanRecall"]["mean"], "valUnknownReview": group_summary[g]["val"]["unknownReviewRecall"]["mean"]}
     # deployed run data + probes
     dep_run = json.loads((work / ("run-%s-seed%d.json" % (selected_group, selected_seed))).read_text(encoding="utf-8"))
     dep_spec = json.loads(Path(deploy_spec_path).read_text(encoding="utf-8"))
@@ -178,14 +184,15 @@ def aggregate(work, data_dir, seeds, version, selected_group, selected_seed, sel
                   "schemaVersion": dep_spec["schemaVersion"], "modelHash": dep_spec["modelHash"],
                   "modelBytes": Path(deploy_spec_path).stat().st_size, "selectedGroup": selected_group, "selectedSeed": selected_seed,
                   "thresholds": dep_spec["thresholds"], "temperature": dep_spec["temperature"], "cnnWeight": dep_spec["cnnWeight"],
-                  "cascade": dep_spec["cascade"], "featureMode": dep_spec["featureMode"]},
-        "selection": {"rule": "group chosen on validation/calibration only (mean across seeds): hybrid only if it beats feature-only on calib/val safety or class without safety regression; pure CNN only if it beats both; seed chosen by calib score; locked test not used for selection",
+                  "cascade": dep_spec["cascade"], "featureMode": dep_spec["featureMode"], "featureKind": dep_spec.get("features", {}).get("kind"), "featureDim": dep_spec.get("features", {}).get("dim")},
+        "selection": {"rule": "candidate group/variant chosen on validation/calibration only: every seed must have severe=0 and non-block not above the feature-only baseline on val and calib, no safety collapse, and higher mean val+calib utility (cache->clean + unknown->review + 0.5*class + keyword-cache clean) than feature-only; baseline feature-only is retained unless a candidate improves; seed chosen by calib score; locked test not used for selection",
                       "selectedGroup": selected_group, "selectedSeed": selected_seed, "groupSummary": sel},
         "groupSummary": group_summary,
+        "groups": groups,
         "perRun": {g: [{"seed": r["seed"], "val": r["val"], "calib": r["calib"], "test": r["test"], "testDeploy": r["testDeploy"],
                         "training": {k: r["training"][k] for k in ("bestEpoch", "epochsRun", "elapsedSeconds")},
                         "temperature": r["temperature"], "thresholds": r["thresholds"], "floatVsInt8": r["floatVsInt8"],
-                        "modelHash": r["modelHash"], "modelBytes": r["modelBytes"]} for r in runs[g]] for g in GROUPS},
+                        "modelHash": r["modelHash"], "modelBytes": r["modelBytes"]} for r in runs[g]] for g in groups},
         "deployed": {"group": selected_group, "seed": selected_seed, "metrics": dep_metrics, "worstGroups": worst,
                      "probes": dep_run["probes"], "floatVsInt8": dep_run["floatVsInt8"], "cascadeTuning": dep_run.get("cascadeTuning")},
         "probes": dep_run["probes"],
@@ -197,7 +204,7 @@ def aggregate(work, data_dir, seeds, version, selected_group, selected_seed, sel
 
 def write_report_md(path, report):
     L = []
-    L.append("# Experimental content model evaluation report (v3, synthetic-only)")
+    L.append("# Experimental content model evaluation report (v3 / v3.1, synthetic-only)")
     L.append("")
     L.append("Generated by `ml/run_v3_experiments.py` on %s. **All numbers are measured on synthetic v3 fixtures; they are not real-world precision/recall claims.**" % report["generatedAt"])
     L.append("")
@@ -211,6 +218,7 @@ def write_report_md(path, report):
         ds["stylesBySplit"]["train"], ds["stylesBySplit"]["val"], ds["stylesBySplit"]["calib"], ds["stylesBySplit"]["test"]))
     L.append("- **Raw original templates are assigned to exactly one split** (no style-prefix-based overlap): raw template overlap counts %s; templates/split: %s. Template holdout is the primary generalization test." % (
         ds["rawTemplateOverlap"], ds["templatesBySplit"]))
+    L.append("- Frozen dataset reproducible: two independent generator processes produced identical logicalHash/artifactHash (see docs/CONTENT_CNN_FREEZE.json); the frozen dataset is kept outside the repo at `D:\\CacheSluiceCNNWork\\v3\\dataset` and is not deleted.")
     L.append("- New adversarial/edge templates in every split (one raw variant per split): cached JS/HTML/dictionary text containing password/user/login/CREATE TABLE; plain user notes without keywords; CJK user/unknown text; short (<4KB zero-padded) user and cache files; encrypted and compressed user backups; short random binary.")
     L.append("- No safety head/labels: only coarse content (cache_artifact/unknown/user_data) and fine content (22) labels; clean/review/block is derived from calibrated coarse probabilities + confidence/entropy + cost-sensitive thresholds.")
     L.append("- Logical content hash `%s` (compression/archive independent); npz artifact hash `%s`; environment: Python %s, numpy %s, zlib %s." % (
@@ -228,11 +236,11 @@ def write_report_md(path, report):
         m["thresholds"]["clean"], m["thresholds"]["block"], m["thresholds"]["conf"], m["thresholds"]["entropy"], m["temperature"]["fine"], m["temperature"]["feat"]))
     L.append("- Deployment file is stripped: weights/config/thresholds/temperatures/cascade/hash only (no parity probes, metrics or training metadata; those live in this report).")
     L.append("")
-    L.append("## Three-group comparison (same data / decision / calibration pipeline; 3 training seeds)")
+    L.append("## Three-group comparison + feature-branch ablations (same data / decision / calibration pipeline; 3 training seeds)")
     L.append("")
     L.append("| Group | split | class acc | class macroF1 | safety acc | safety macroF1 | NLL | Brier | ECE | user→clean | user→nonblock | cache→clean | unknown→review | reviewP |")
     L.append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-    for g in GROUPS:
+    for g in report.get("groups", GROUPS):
         for split in ("test", "testDeploy"):
             s = report["groupSummary"][g][split]
             def ms(key, fmt="%.4f"):
@@ -250,7 +258,7 @@ def write_report_md(path, report):
     L.append("")
     L.append("| Group | seed | test classAcc | test safetyAcc | user→clean | user→nonblock | cache→clean | unknown→review | float−int8 safetyAcc | bestEpoch/epochs |")
     L.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-    for g in GROUPS:
+    for g in report.get("groups", GROUPS):
         for r in report["perRun"][g]:
             t = r["test"]
             L.append("| %s | %d | %.4f | %.4f | %d | %d | %.4f | %.4f | %+.4f | %d/%d |" % (
@@ -261,7 +269,7 @@ def write_report_md(path, report):
     L.append("")
     L.append("| Group | classAcc CI | safetyAcc CI | cache→clean CI | unknown→review CI | user→block CI | float−int8 classAcc | float−int8 safetyAcc |")
     L.append("|---|---|---|---|---|---|---:|---:|")
-    for g in GROUPS:
+    for g in report.get("groups", GROUPS):
         b = report["groupSummary"][g]["bootstrapCI"]
         fv = report["groupSummary"][g]["floatVsInt8"]
         L.append("| %s | [%.4f, %.4f] | [%.4f, %.4f] | [%.4f, %.4f] | [%.4f, %.4f] | [%.4f, %.4f] | %+.4f | %+.4f |" % (
@@ -286,7 +294,7 @@ def write_report_md(path, report):
     L.append("")
     sel = report["selection"]
     L.append("- Rule: %s." % sel["rule"])
-    for g in GROUPS:
+    for g in report.get("groups", GROUPS):
         v = sel["groupSummary"][g]
         L.append("- %s: val safety/class acc %.4f/%.4f; calib safety/class acc %.4f/%.4f; calib severe %.1f / nonblock %.1f." % (
             g, v["valSafetyAcc"], v["valClassAcc"], v["calibSafetyAcc"], v["calibClassAcc"], v["calibSev"], v["calibNonblock"]))
@@ -362,7 +370,7 @@ def main():
     ap.add_argument("--lr", type=float, default=0.002)
     ap.add_argument("--bootstrap", type=int, default=1500)
     ap.add_argument("--python", default=sys.executable)
-    ap.add_argument("--version", default="cache-cnn-2026.12.24-v3")
+    ap.add_argument("--version", default="cache-cnn-2026.12.24-v3.1")
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--skip-train", action="store_true")
     args = ap.parse_args()
@@ -373,8 +381,15 @@ def main():
             "--patience", str(args.patience), "--min-epochs", str(args.min_epochs), "--batch", str(args.batch),
             "--lr", str(args.lr), "--bootstrap", str(args.bootstrap), "--version", args.version]
 
+    TARGET_GROUPS = ALL_GROUPS
+
     def run_one(g, s):
-        cmd = base + ["--group", g, "--seed", str(s)]
+        group, extra = g, []
+        if g == "feature-nokw":
+            group, extra = "feature", ["--feature-variant", "v3-nokw"]
+        elif g == "feature-kwdrop":
+            group, extra = "feature", ["--feature-variant", "v3-kwdrop"]
+        cmd = base + ["--group", group, "--seed", str(s)] + extra
         log = work / ("train-%s-seed%d.log" % (g, s))
         import os
         env = dict(os.environ)
@@ -391,7 +406,7 @@ def main():
         g, s, rc, log = run_one("feature", seeds[0])
         if rc != 0:
             raise SystemExit("feature seed %d failed, see %s" % (s, log))
-        tasks = [(g, s) for g in GROUPS for s in seeds if not (g == "feature" and s == seeds[0])]
+        tasks = [(g, s) for g in TARGET_GROUPS for s in seeds if not (g == "feature" and s == seeds[0])]
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as ex:
             futs = [ex.submit(run_one, g, s) for g, s in tasks]
             for f in concurrent.futures.as_completed(futs):
@@ -399,72 +414,61 @@ def main():
                 print("done %s seed%d rc=%d %s" % (g, s, rc, log), flush=True)
                 if rc != 0:
                     raise SystemExit("run %s seed %d failed: %s" % (g, s, log))
-    # selection on calib/val only
+    # selection on calib/val only (locked test never read here)
+    present = [g for g in ALL_GROUPS if all((work / ("run-%s-seed%d.json" % (g, s))).exists() for s in seeds)]
+    for req in ("feature", "pure", "hybrid"):
+        if req not in present:
+            raise SystemExit("missing run files for %s" % req)
+    groups = present
     runs0 = {}
-    for g in GROUPS:
+    for g in groups:
         runs0[g] = [json.loads((work / ("run-%s-seed%d.json" % (g, s))).read_text(encoding="utf-8")) for s in seeds]
-    def score_split(g, split):
-        rs = runs0[g]
-        return {"safety": float(np.mean([r[split]["safetyAcc"] for r in rs])), "class": float(np.mean([r[split]["classAcc"] for r in rs])),
-                "severe": float(np.mean([r[split]["severe"] for r in rs])), "nonblock": float(np.mean([r[split]["nonblock"] for r in rs])),
-                "cache": float(np.mean([r[split]["cacheCleanRecall"] for r in rs])), "unk": float(np.mean([r[split]["unknownReviewRecall"] for r in rs]))}
-    fv, pv, hv = score_split("feature", "calib"), score_split("pure", "calib"), score_split("hybrid", "calib")
-    fval, pval, hval = score_split("feature", "val"), score_split("pure", "val"), score_split("hybrid", "val")
-    def better(a, b, split_a, split_b):
-        # a is better than b on calib+val safety/class without worse severe/nonblock
-        if a["severe"] > b["severe"] + 1e-9 or a["nonblock"] > b["nonblock"] + 1e-9:
+    def mm(g, split, key):
+        vals = [float(r[split].get(key, 0.0) or 0.0) for r in runs0[g]]
+        return float(np.mean(vals))
+    def utility(g):
+        vals = []
+        for split in ("val", "calib"):
+            vals.append(mm(g, split, "cacheCleanRecall") + mm(g, split, "unknownReviewRecall")
+                        + 0.5 * mm(g, split, "classAcc") + 0.5 * mm(g, split, "keywordCacheCleanRecall"))
+        return float(np.mean(vals))
+    base_util = utility("feature")
+    def candidate_ok(g):
+        if g == "feature":
+            return True
+        rs = runs0[g]; brs = runs0["feature"]
+        if any(r["val"]["severe"] > 0 or r["calib"]["severe"] > 0 for r in rs):
             return False
-        d_safety = (a["safety"] - b["safety"]) + (split_a["safety"] - split_b["safety"])
-        d_class = (a["class"] - b["class"]) + (split_a["class"] - split_b["class"])
-        return d_safety > 0.002 or d_class > 0.004
-    # Safety-first + robustness selection (validation/calibration only):
-    # - every seed of a candidate group must have zero severe misses on val and calib;
-    # - no seed may collapse below the feature-only per-seed minimum (minus 0.02)
-    #   on val or calib safety accuracy;
-    # - the mean val+calib safety or class accuracy must beat feature-only by a
-    #   margin. Otherwise the feature branch is retained as the default and the
-    #   CNN stays an experimental increment (never selected just because one seed
-    #   got lucky on the calibration split).
-    def gain(a, b, sa, sb):
-        return ((a["safety"] + sa["safety"]) - (b["safety"] + sb["safety"])) / 2.0, ((a["class"] + sa["class"]) - (b["class"] + sb["class"])) / 2.0
-    def robust_ok(g):
-        runs = runs0[g]
-        if any(r["val"]["severe"] > 0 or r["calib"]["severe"] > 0 for r in runs):
-            return False
-        feat_runs = runs0["feature"]
-        fv_min = min(r["val"]["safetyAcc"] for r in feat_runs)
-        fc_min = min(r["calib"]["safetyAcc"] for r in feat_runs)
-        if min(r["val"]["safetyAcc"] for r in runs) < fv_min - 0.02:
-            return False
-        if min(r["calib"]["safetyAcc"] for r in runs) < fc_min - 0.02:
-            return False
-        return True
-    chosen = "feature"
-    h_to_f = gain(hv, fv, hval, fval)
-    p_to_f = gain(pv, fv, pval, fval)
-    p_to_h = gain(pv, hv, pval, hval)
-    h_robust = robust_ok("hybrid")
-    p_robust = robust_ok("pure")
-    if p_robust and (p_to_f[0] > 0.002 or p_to_f[1] > 0.004) and (p_to_h[0] > 0.002 or p_to_h[1] > 0.004):
-        chosen = "pure"
-    elif h_robust and (h_to_f[0] > 0.002 or h_to_f[1] > 0.004):
-        chosen = "hybrid"
-    # seed chosen by calib safety then class (no test)
+        for split in ("val", "calib"):
+            if mm(g, split, "nonblock") > mm("feature", split, "nonblock") + 0.005:
+                return False
+            if min(r[split]["safetyAcc"] for r in rs) < min(r[split]["safetyAcc"] for r in brs) - 0.02:
+                return False
+            if mm(g, split, "safetyAcc") < mm("feature", split, "safetyAcc") - 0.005:
+                return False
+            if mm(g, split, "userBlock") < mm("feature", split, "userBlock") - 0.005:
+                return False
+        return utility(g) > base_util + 0.005
+    eligible = [g for g in groups if candidate_ok(g)]
+    chosen = max(eligible, key=lambda g: (utility(g), 0 if g == "feature" else 1))
     def calib_score(r):
         return (r["calib"]["safetyAcc"], r["calib"]["classAcc"], r["calib"]["cacheCleanRecall"], r["calib"]["unknownReviewRecall"])
     chosen_seed = max(seeds, key=lambda s: (calib_score(runs0[chosen][seeds.index(s)]), -s))
-    conclusion = ""
-    if chosen == "hybrid":
-        conclusion = "The 1D CNN residual adds measurable value over the feature-only branch on validation/calibration (see McNemar on locked test for significance); it is deployed as an experimental increment behind the feature branch/cascade."
+    if chosen == "feature-nokw":
+        conclusion = "Feature-branch ablation `v3-nokw` (no keyword indicators; 53-d structure/entropy/magic/histogram contract) improved validation/calibration utility and reduced keyword-adversarial cache false vetoes with zero severe/non-block and no safety regression; it is deployed with the feature branch as base (cnnWeight=0, cascade disabled). The 1D CNN remains an experimental increment."
+    elif chosen == "feature-kwdrop":
+        conclusion = "Feature-branch ablation `v3-kwdrop` (keyword dropout during feature-branch training; 116-d contract unchanged) improved validation/calibration utility and reduced keyword-adversarial cache false vetoes with zero severe/non-block and no safety regression; it is deployed with the feature branch as base (cnnWeight=0, cascade disabled). The 1D CNN remains an experimental increment."
+    elif chosen == "hybrid":
+        conclusion = "The hybrid (feature branch + 1D CNN residual) passed the safety-first validation/calibration gate with higher utility than feature-only; it is deployed with the CNN as a residual increment (see locked-test McNemar for significance)."
     elif chosen == "pure":
-        conclusion = "The pure 1D CNN outperformed both feature-only and hybrid on validation/calibration and is deployed."
+        conclusion = "The pure 1D CNN passed the safety-first validation/calibration gate and is deployed."
     else:
-        conclusion = "The feature branch alone is retained as the default model; the 1D CNN (pure/hybrid) did not show a reliable validation/calibration gain under raw-template holdout, so it remains an experimental increment (not required for deployment) rather than a claimed improvement."
+        conclusion = "The v3 feature branch alone is retained as the default; neither the CNN groups nor the keyword-ablation variants passed the safety-first validation/calibration gate with a robust utility gain under raw-template holdout."
     spec_src = work / ("spec-%s-seed%d.json" % (chosen, chosen_seed))
     deploy_dst = ROOT / "config" / "cache-content-cnn.json"
     shutil.copyfile(spec_src, deploy_dst)
     # write eval json/md (needs deploy spec for probes; use chosen run probes)
-    report, gs, runs = aggregate(work, args.data, seeds, args.version, chosen, chosen_seed, spec_src, deploy_dst)
+    report, gs, runs = aggregate(work, args.data, seeds, args.version, chosen, chosen_seed, spec_src, deploy_dst, groups=groups)
     report["conclusion"] = conclusion
     (ROOT / "docs" / "CONTENT_CNN_EVAL.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     write_report_md(ROOT / "docs" / "CONTENT_CNN_EVAL.md", report)

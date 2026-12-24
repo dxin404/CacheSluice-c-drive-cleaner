@@ -116,7 +116,7 @@ unchanged).
 - Compressing a directory does not change its compression flag; new files
   written later stay uncompressed until the user compresses again.
 
-## 2. KB-level content model — content evidence for deletion safety (Beta, v3)
+## 2. KB-level content model — content evidence for deletion safety (Beta, v3.1)
 
 ### Data and training (synthetic, offline)
 
@@ -150,16 +150,23 @@ unchanged).
   derived deterministically from calibrated coarse probabilities, confidence/
   entropy and cost-sensitive thresholds (safety is not an independent risk
   model).
-- Dataset/schema are generated outside the repo (`D:\CacheSluiceCNNWork\v3\
-  dataset`); the repo commits scripts, `ml/content-dataset-schema.json`, the
-  stripped deployment model and the evaluation report. Manifest records
-  Python/numpy/zlib/platform versions, generator/legacy source hashes, a
-  compression-independent logical content hash `a0b6ff54…` and the npz artifact
-  hash `1f7e560c…`.
+- **Frozen dataset is reproducible and retained:** two independent
+  `ml/gen_content_dataset.py --seed 20261222 --out <dir>` processes produced
+  identical logicalHash `dd20b936d6da116e9fc2f5120771a97e2435581b94e8ba281085bee373ff09c1`,
+  artifactHash/npz SHA-256 `7dac251a9b02e64463a45778dea6d88e213d626b657f68ed93b16c6d14165d31`
+  and 6,034 samples (train 2,346 / val 1,170 / calib 1,182 / test 1,336;
+  rawTemplateOverlap all 0; styles 0–1/2–3/4–5/6–7; templates/split 62/22/23/25).
+  Environment/versions and generator/legacy sha256 are recorded in the manifest
+  and `docs/CONTENT_CNN_FREEZE.json` (Python 3.12.14, numpy 2.3.5, zlib 1.3.2,
+  generator `1d04797f…`, legacy `c4737fc1…`). The frozen dataset lives outside
+  the repo at `D:\CacheSluiceCNNWork\v3\dataset` (dataset.npz + manifest.json
+  + schema.json) and is **retained** as the evaluation baseline/only recovery
+  source; the repo commits only scripts, `ml/content-dataset-schema.json`, the
+  stripped deployment model and reports.
 - Input sampling (identical in Python and C#): at most **4 KB per file** — files
   ≤ 4 KB read whole and zero-padded; larger files contribute four 1 KB segments
   at offsets `0`, `(size-1024)//3`, `(2*(size-1024))//3`, `size-1024`.
-- **Model v3** (`cache-cnn-2026.12.24-v3`, schemaVersion 3, architecture
+- **Model v3.1** (`cache-cnn-2026.12.24-v3.1`, schemaVersion 3, architecture
   `byte-seg-conv1d-v3`): 1D byte+segment model, pure numpy CPU training
   (`ml/train_content_cnn.py`): byte embedding (256→12) + 4-segment embedding
   (4→4) → Conv1d k=8 stride=8 (16→32) → 3 depthwise-separable blocks (DW k=5
@@ -171,12 +178,15 @@ unchanged).
   and kept fixed. Logits: `feat_logits + cnnWeight * cnn_logits` (hybrid;
   `cnnWeight=1`), pure CNN (`featureMode=none`) or feature-only (`cnnWeight=0`).
   Per-channel int8 (one scale per output channel; embedding scales per channel);
-  stripped deployment JSON **56,565 bytes (55.24 KB)** (weights/config/
+  stripped deployment JSON **56,569 bytes (55.24 KB)** (weights/config/
   thresholds/cascade/hash only; parity probes/metrics/training metadata live in
   `docs/CONTENT_CNN_EVAL.json`). Model SHA-256:
-  `f80f7f3447025ff92636ee78ac33206778a47f951b1eb1f927a031b56ca40391`.
-- **Training/evaluation protocol**: 3 seeds × 3 comparable groups (feature-only,
-  pure 1D CNN, hybrid) on the same data; CE + coarse auxiliary loss (user_data
+  `a7141a344c2606f159953192e6f0e1b24b66a669adfe192b72d8e0bd252fbda9`.
+- **Training/evaluation protocol**: 3 seeds × 5 comparable runs on the same
+  frozen data: feature-only, pure 1D CNN, hybrid, and two feature-branch
+  ablations — `v3-nokw` (53-d structure/entropy/magic/histogram features, no
+  keyword indicators) and `v3-kwdrop` (116-d with 50% keyword-block dropout
+  during feature-branch training); CE + coarse auxiliary loss (user_data
   samples weighted 2×), class-weighted frequencies, Adam lr 0.002, cosine decay,
   batch 32, max 16 epochs, early stopping patience 4, augmentation (zero-tail
   truncation / byte perturbation / segment drop), seed 20261222; early stopping
@@ -188,12 +198,13 @@ unchanged).
   calib safety, and its mean val/calib safety or class accuracy beats
   feature-only by a margin; otherwise feature-only is retained. Safety-first interior
   grids (clean 0.55–0.95, block 0.10–0.30, conf 0.55–0.95, entropy 0.20–0.85)
-  keep the rule conservative. Deployed (feature-only default) thresholds:
+  keep the rule conservative. Deployed (feature-only default, unchanged config)
+  thresholds:
   clean 0.55, block 0.20, conf 0.55, entropy 0.70; temperature fine/feat 1.96;
-  `featureMode=base`, `cnnWeight=0`, cascade disabled. The C# runtime supports
-  cascade for a hybrid spec (feature-only max prob ≥ threshold skips the CNN)
-  but the robust selection retained the feature branch, so the CNN remains an
-  experimental increment.
+  `featureMode=base`, `cnnWeight=0`, cascade disabled, feature contract
+  `handcrafted-content-v3` (116-d). The C# runtime supports both the 116-d v3
+  and 53-d structured feature contracts and cascade for a hybrid spec, but the
+  robust safety-first selection retained the feature-only v3 configuration.
 - Decision rule (mirrored in `build/ContentCnn.cs`): `block` if
   `p_coarse[user_data] ≥ thresholds.block`; else `clean` if
   `p_coarse[cache_artifact] ≥ thresholds.clean` AND `max(p_coarse) ≥
@@ -209,40 +220,58 @@ Source: [CONTENT_CNN_EVAL.md](CONTENT_CNN_EVAL.md) (generated by
 <!-- METRICS_START -->
 - Locked test: **1,336** samples (738 cache_artifact, 400 user_data, 198
   unknown); 25 raw templates / 10 held-out families; styles 6–7 unseen in
-  training; synthetic-only.
-- Group means (3 seeds, same data/decision/calibration pipeline):
-  feature-only class **0.641** / safety **0.605** (severe 0, non-block 0,
-  cache→clean 0.472, unknown→review 0.303, review precision 0.368); pure 1D CNN
-  class 0.582 / safety 0.545 (severe 2.33, non-block 80.0, cache→clean 0.424,
-  unknown→review 0.481); hybrid class 0.641 / safety 0.542 (severe 0, non-block
-  0, cache→clean 0.367, unknown→review 0.269).
+  training; synthetic-only. Frozen dataset hashes and reproducibility:
+  `docs/CONTENT_CNN_FREEZE.json` (logical `dd20b936…`, artifact `7dac251a…`).
+- Run means (3 seeds, same data/decision/calibration pipeline): feature-only
+  (deployed) class **0.6407** / safety **0.6048** (severe 0, non-block 0,
+  cache→clean 0.4715, unknown→review 0.3030, keyword-cache clean 0.8553,
+  short-cache clean 0.4324, review precision 0.3681); pure 1D CNN class 0.6325
+  / safety 0.5484 (severe 22.00, non-block 148.67, cache→clean 0.4756,
+  unknown→review 0.6582, keyword-cache 0.6974); hybrid class 0.6400 / safety
+  0.5734 (severe 0, non-block 0, cache→clean 0.4190, unknown→review 0.2862,
+  keyword-cache 0.7346); feature-nokw (no keyword features; 53-d) class 0.4918
+  / safety 0.3361 (cache→clean 0.0000, unknown→review 0.2475, keyword-cache
+  0.0000); feature-kwdrop (keyword dropout; 116-d) class 0.6265 / safety 0.5586
+  (non-block 35.67, cache→clean 0.4146, unknown→review 0.3838, keyword-cache
+  0.8114).
 - Deployed feature-only (seed 1, selected on validation/calibration only):
   class acc **64.07%** (macro F1 0.6048), safety acc **60.48%** (macro F1
-  0.5421), NLL 0.6828, Brier 0.4191, ECE 0.1206; user_data **400/400 block
+  0.5421), NLL 0.6827, Brier 0.4190, ECE 0.1206; user_data **400/400 block
   (100%), 0 review, 0 clean** (severe 0; exact one-sided 95% upper bound
   0.746%); cache→clean 348/738 = 47.15%; unknown→review 60/198 = 30.30%;
-  review precision 0.3681.
-- Bootstrap 95% CIs (feature-only, pooled across seeds): class [0.6138,
-  0.6669], safety [0.5793, 0.6317], cache→clean [0.4350, 0.5081],
-  unknown→review [0.2374, 0.3687], user→block [1.0, 1.0]. Pure CNN safety
-  [0.5274, 0.5615]; hybrid safety [0.5171, 0.5666].
+  review precision 0.3681; keyword-adversarial cache clean/not-block 85.53%
+  (14.47% blocked); short-cache slice clean/not-block 43.24% (56.76% blocked).
+- Bootstrap 95% CIs (feature-only, pooled across seeds): class [0.6183,
+  0.6662], safety [0.5801, 0.6310], cache→clean [0.4350, 0.5075],
+  unknown→review [0.2424, 0.3687]. Pure safety [0.5277, 0.5700]; hybrid safety
+  [0.5494, 0.5981]; feature-nokw safety [0.3106, 0.3612]; feature-kwdrop safety
+  [0.5353, 0.5833].
 - Exact paired McNemar (pooled 3×1,336): hybrid vs feature-only safety b=0 /
-  c=252, p=2.8e-76 (**feature-only better**); class b=3 / c=3, p=1.0 (tie).
-  Pure CNN vs feature-only safety b=509 / c=749, p=1.4e-11 (feature better);
-  class b=346 / c=582, p=8.8e-15 (feature better).
-  **Conclusion:** the 1D CNN does not show a robust gain over the feature
-  branch (pure CNN has 2.33 average severe misses; hybrid is significantly
-  worse on safety accuracy); the deployed default keeps the feature branch and
-  treats the 1D CNN as an experimental increment (cascade logic implemented in
-  C# for a future hybrid spec, not claimed as a win).
+  c=126, p=2.4e-38 (**feature-only better**); class b=3 / c=6, p=0.508 (tie).
+  Pure CNN vs feature-only safety b=554 / c=780, p=6.6e-10 (feature better);
+  class b=365 / c=398, p=0.247 (tie). feature-kwdrop vs feature-only safety
+  b=49 / c=234, p=4.4e-30 (feature better); class b=82 / c=139, p=1.5e-4
+  (feature better). feature-nokw vs feature-only safety b=0 / c=1077; class
+  b=153 / c=750, p=3.6e-95 (feature better).
+- **Keyword false-veto ablation conclusion:** removing keyword features
+  collapses cache recognition (cache→clean 0.0, safety 0.336); keyword dropout
+  raises class/unknown but lowers cache/keyword-cache clean and adds
+  user→non-block (val 0.67, calib 0.33, test 35.67) and lowers safety; hybrid
+  and pure CNN are worse; threshold/rule analysis (raising block from 0.20 to
+  0.30) creates 37 user→clean severe misses on calib because user-like samples
+  reach p_cache 0.729/p_user 0.225, overlapping blocked caches (0.61–0.72 /
+  0.24–0.29). No controlled variant reduced keyword/short false veto while
+  keeping severe=0/non-block=0, so the safety-first best compromise is the
+  unchanged feature-only v3 configuration (retrained model v3.1). The
+  keyword-heavy script/HTTP probe remains blocked (false veto) and short cache
+  remains blocked; documented as a known limitation.
 - Float32 vs per-channel int8 (deployed, locked test): class 0.6415/0.6407
   (Δ +0.0007), safety 0.6048/0.6048 (Δ 0.0000), safety macro F1
-  0.5421/0.5421, NLL 0.6818/0.6828; severe/non-block 0/0 both.
-- Worst groups (deployed): family min class 0.491 / safety 0.537
-  (`mozilla-firefox`); raw template min 0.000 (25 templates; entirely-unseen
-  formats such as `gl_cache`, `tar_plain`, `unknown_text`, `unknown_tiny`, and
-  `log` 0.007 are failures); source min 0.000; size buckets min class 0.613 /
-  safety 0.552.
+  0.5421/0.5421, NLL 0.6818/0.6827; severe/non-block 0/0 both.
+- Worst groups (deployed): family min class 0.500 / safety 0.528; raw template
+  min 0.000 (25 templates; entirely-unseen formats `gl_cache`, `tar_plain`,
+  `unknown_text`, `unknown_tiny` are failures); source min 0.000; size buckets
+  min class 0.614 / safety 0.552.
 - C# parity: max abs difference 5.0e-7 vs Python-exported quantized class/fine
   probabilities, derived safety rule, cascade decision and class (tolerance
   1e-5). Cold `ClassifySample` latency measured in
@@ -254,25 +283,26 @@ Honest limitations: v3 raw-template holdout makes whole formats (including
 several legacy cache/user/unknown templates such as `gl_cache`, `tar_plain`,
 `log`, `user_zip`, `unknown_text`, `unknown_tiny`) unseen in training, so
 absolute accuracy and worst-template groups are much worse than v2's style-only
-split: the deployed feature-only default reaches class 64.1% / safety 60.5%,
-cache→clean 47%, unknown→review 30%, review precision 0.37 on this synthetic
-test. The feature-only fallback also still relies on keyword/format features and
-**blocks** cached JS/HTTP containing `password`/`user`/`login`/`CREATE TABLE`
-(a false veto, not a false clean — safety-first); the hybrid seeds handled that
-adversarial cache better in calibration but hybrid was not robust overall and
-is not deployed. Pure 1D CNN and hybrid were trained and evaluated with the
-same data/decision/calibration pipeline; neither produced a robust gain. Real
-caches contain formats not represented here; do not deploy thresholds against
-real user data without read-only fixture validation. The model is experimental
-and advisory only.
+split: the deployed feature-only default reaches class 64.07% / safety 60.48%,
+cache→clean 47.15%, unknown→review 30.30%, review precision 0.37 on this
+synthetic test. **Keyword/short-cache false veto is not fixed**: 14.47% of the
+keyword-adversarial cache slice and 56.76% of the short-cache slice on the
+locked test are still blocked, and the keyword-heavy script/HTTP probe is
+blocked; controlled ablations (no keyword features, keyword dropout, hybrid
+CNN, threshold/rule tuning) could not remove this without severe user→clean
+misses or user→non-block regressions, so the safety-first compromise keeps the
+feature-only v3 configuration. Real caches contain formats not represented
+here; do not deploy thresholds against real user data without read-only fixture
+validation. The model is experimental and advisory only.
 
 ### Runtime integration (C# in-process + PowerShell)
 
 - `build/ContentCnn.cs` (`CacheSluice.ContentCnn`, compiled into both CLI and GUI
   hosts) loads the stripped JSON model, validates schema/architecture/modelType/
   input geometry/labels (rejecting safety-head labels)/fineToClass/thresholds/
-  temperatures/cnnWeight/featureMode/cascade/feature contract (kind, 116-d
-  normalisation, magic/keyword lists)/embedding/segment/stem/3 blocks/head/
+  temperatures/cnnWeight/featureMode/cascade/feature contract (kind: 116-d v3
+  with 63 keywords or 53-d structured without keywords; normalisation, magic/
+  keyword lists)/embedding/segment/stem/3 blocks/head/
   featureHead shapes, per-channel scale lengths, weight counts and the SHA-256
   model hash (including cnnWeight, featureMode, cascade, feature contract and
   all tensors). JSON numbers are parsed via `decimal` → nearest double so
@@ -316,7 +346,8 @@ and advisory only.
 
 ### Tests
 
-- `tests/Run-ContentCnnTests.ps1` covers real-model inference on cache/user/
+- `tests/Run-ContentCnnTests.ps1` covers frozen-dataset hashes and cross-process
+  generator determinism, real-model inference on cache/user/
   unknown fixtures plus v3 adversarial fixtures (cached JS/HTTP with sensitive
   keywords, plain/CJK user notes, short <4KB user/cache files, encrypted user
   backup), Python↔C# parity (<1e-5, including cascade), neutral degradation
@@ -328,7 +359,8 @@ and advisory only.
   neutral), content-veto enforcement on delete/compress, GUI Beta markers,
   locked-test acceptance (`user_data→clean = 0`, block recall ≥95%, non-block
   ≤15%, cache→clean ≥0.40, unknown→review ≥0.25, class ≥0.60 / safety ≥0.55,
-  review precision ≥0.30), training-metadata
+  review precision ≥0.30), ablation-group selection/known keyword-false-veto
+  limitation assertions, training-metadata
   and doc consistency, raw-template overlap/multi-style/short-file/CJK/
   keyword-adversarial checks, calibration independence, three-group multi-seed/
   CI/McNemar/worst-group/float-vs-int8 reporting, and deterministic generator

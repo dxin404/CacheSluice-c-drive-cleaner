@@ -20,7 +20,7 @@ reports (`docs/CONTENT_CNN_EVAL.md`, `docs/CONTENT_CNN_EVAL.json`) are committed
 | `gen_content_dataset.py` | Deterministic synthetic v3 generator: **raw original-template holdout** (every template assigned to exactly one of train/val/calib/test; overlap computed on raw names), family holdout (29/10/10/10 of 49 families), 2 style profiles per split (styles 0-1 train, 2-3 val, 4-5 calib, 6-7 test; test styles unseen in training); 6,034 samples (train 2,346 / val 1,170 / calib 1,182 / locked test 1,336; common/core formats stay in train, rarer formats and one variant of every adversarial template are held out; templates/split 62/22/23/25); legacy cache/user/unknown format generators come from `gen_content_legacy.py`; adversarial/edge templates in every split (cached JS/HTML/dictionary with password/user/login/CREATE TABLE; plain notes without keywords; CJK user/unknown text; short <4KB cache/user files; encrypted and compressed user backups; short random binary); manifest records `rawTemplateOverlap`, environment versions, `logicalHash` (compression independent) and `artifactHash` |
 | `gen_content_legacy.py` | Legacy v2 synthetic format generators (templates, styles, helpers) reused by the v3 generator |
 | `train_content_cnn.py` | Pure-numpy CPU trainer/evaluator for one `--group {feature,pure,hybrid}` and `--seed`: 1D byte+segment CNN (embedding 256->12 + 4-segment embedding 4->4; Conv1d k=8 s=8 16->32; 3x depthwise-separable blocks DW k=5 s=2 + SE + PW; GAP+GMP; fine head 22) with NO safety head; fixed content-feature linear branch; cost-sensitive coarse loss (user_data weighted 2x), class-weighted CE, multi-view augmentation; early stopping on `val`; temperature + thresholds + cascade threshold fitted **only on `calib`**; locked `test` evaluated once; per-channel int8; float32-vs-int8 comparison; cascade; stripped deploy spec + SHA-256 model hash; bootstrap CIs, worst groups, selective risk, parity probes |
-| `run_v3_experiments.py` | Driver: runs 3 seeds x 3 groups (feature / pure / hybrid: `feature` = feature branch only, `pure` = pure 1D CNN, `hybrid` = feature logits + CNN residual) on the same data/decision/calibration pipeline; aggregates mean/std, pooled bootstrap 95% CIs, paired exact McNemar tests, worst groups, float-vs-int8; selects the deployed group on validation/calibration only; writes `config/cache-content-cnn.json` (stripped) and the evaluation report |
+| `run_v3_experiments.py` | Driver: runs 3 seeds x 5 runs (feature / pure / hybrid plus feature-branch ablations `feature-nokw` = 53-d structured features without the 63 keyword indicators, `feature-kwdrop` = 116-d with 50% keyword-block dropout during feature-branch training) on the same data/decision/calibration pipeline; aggregates mean/std, pooled bootstrap 95% CIs, paired exact McNemar tests, worst groups, float-vs-int8; selects the deployed group on validation/calibration only; writes `config/cache-content-cnn.json` (stripped) and the evaluation report |
 | `content-dataset-schema.json` | Committed copy of the synthetic dataset/sampling/label schema (v3) |
 | `../config/cache-content-cnn.json` | Stripped deployment model (weights/config/thresholds/temperatures/cascade/hash only; no parity/metrics/training metadata) |
 | `../docs/CONTENT_CNN_EVAL.md` / `.json` | Measured synthetic locked-test metrics, three-group comparison, CIs/McNemar, worst groups, float vs int8, parity probes, limitations |
@@ -51,7 +51,7 @@ and generator/legacy source hashes.
   val 1,170 / calib 1,182 / locked test 1,336 samples (6,034 total; 49 families
   29/10/10/10; templates/split 62/22/23/25). Common/core formats stay in
   train; rarer formats and one variant of every adversarial template are held
-  out. Logical hash `a0b6ff54…`, artifact hash `1f7e560c…`. Every **raw original template** (name without style prefix) is
+  out. Logical hash `dd20b936…`, artifact hash `7dac251a…`; two independent processes produce identical hashes. Every **raw original template** (name without style prefix) is
   assigned to exactly one split; `rawTemplateOverlap` is 0 for all split pairs
   and is computed on raw template names (the v2 style-prefixed overlap metric
   could never detect template leakage). Each split uses two value styles; test
@@ -118,33 +118,51 @@ and generator/legacy source hashes.
   neutral; a read/inference failure on any sampled file makes the wrapper return
   neutral advice (never `clean`).
 
-## Selection outcome (this run)
+## Selection outcome (v3.1 run on frozen dataset)
 
 The robust safety-first selection on validation/calibration retained the
-**feature branch** as the deployed default (`featureMode=base`, `cnnWeight=0`,
-cascade disabled); pure 1D CNN and hybrid were evaluated with the same data/
-decision/calibration pipeline and did not show a robust gain (pure CNN: 2.33
-average severe user→clean misses on the locked test; hybrid: safety accuracy
-0.542 vs feature-only 0.605, McNemar p=2.8e-76). The 1D CNN, cascade and
-content-hash cache remain implemented in the C# runtime as an experimental
-increment. The deployed feature-only fallback still blocks keyword-adversarial
-cached JS/HTTP (false veto, not a false clean) and has low utility on entirely
-unseen raw templates; see the evaluation report for worst groups.
+**feature-only v3 branch** as the deployed default (`featureMode=base`,
+`cnnWeight=0`, cascade disabled, 116-d contract). Keyword-feature ablations
+were run with the same protocol:
+- `feature-nokw` (remove all 63 keyword indicators, 53-d structured contract):
+  cache->clean collapses to 0.0 (val/calib/test), safety 0.336, class 0.492 —
+  keyword/format features are essential for distinguishing cache from user data.
+- `feature-kwdrop` (50% keyword-block dropout during feature-branch training,
+  116-d): val/calib class improves (0.761/0.765 vs 0.706/0.596) but cache->clean
+  drops (0.403/0.324), keyword-cache clean drops (0.807/0.813 vs 0.819/0.872),
+  user->non-block appears (val 0.67, calib 0.33; test 35.67) and test safety is
+  lower (0.559 vs 0.605) — rejected.
+- pure 1D CNN and hybrid: rejected (pure CNN has 22.00 average severe misses;
+  hybrid has lower safety/utility and keyword-cache clean 0.735).
+Threshold/rule tuning on val/calib cannot safely remove the remaining keyword/
+short-cache false vetoes (raising `block` 0.20->0.30 causes 37 user->clean
+severe misses on calib because user-like samples reach p_cache 0.729 with
+p_user 0.225, overlapping blocked caches 0.61-0.72/0.24-0.29). The deployed
+feature-only fallback therefore still blocks 14.47% of the keyword-adversarial
+cache slice and 56.76% of the short-cache slice and the keyword-heavy
+script/HTTP probe; this is documented as a known safety-first limitation.
 
-## Reproducibility note
+## Reproducibility / frozen dataset
 
-The frozen evaluation dataset (`logicalHash a0b6ff54…`, artifact `1f7e560c…`)
-was generated in one process before the generator was made process-hash-seed
-independent; its global-coverage family assignment used Python's built-in
-`hash()` and set iteration order. The generator in this repository now uses a
-stable SHA-256-derived index and `sorted()` iteration, so fresh runs are
-deterministic across processes/environments (verified by
-`tests/Run-ContentCnnTests.ps1`), but regenerating from seed 20261222 produces
-different family metadata/sample order than the frozen evaluation dataset. The
-frozen dataset is identified by the hashes recorded in the evaluation JSON; the
-model/eval results refer to that frozen dataset. Re-running the full pipeline
-from the deterministic generator gives an equivalent-protocol dataset with
-slightly different family labels/order.
+`gen_content_dataset.py` is deterministic across processes and environments:
+global-coverage family assignment uses a stable SHA-256-derived index (not
+Python's per-process randomized `hash()`) and `sorted()` iteration. Two
+independent processes (`python ml/gen_content_dataset.py --seed 20261222
+--out <dir>`) produced identical `logicalHash`
+`dd20b936d6da116e9fc2f5120771a97e2435581b94e8ba281085bee373ff09c1`,
+`artifactHash`/npz SHA-256
+`7dac251a9b02e64463a45778dea6d88e213d626b657f68ed93b16c6d14165d31`
+and 6,034 samples (train 2,346 / val 1,170 / calib 1,182 / locked test 1,336;
+rawTemplateOverlap 0; styles 0-1/2-3/4-5/6-7; templates/split 62/22/23/25).
+Environment: Python 3.12.14, numpy 2.3.5, zlib 1.3.2,
+Windows-11-10.0.26300-SP0; generator sha256
+`1d04797f2d1b0721d84c355c6c798af1e71a279927a45f1a85abde77f1007f32`, legacy
+sha256 `c4737fc14dea94156171e6490c1bfbab69b14ce55fa20df9d35e65b2786920ed`.
+The frozen dataset is kept **outside the repository** at
+`D:\CacheSluiceCNNWork\v3\dataset` (dataset.npz + manifest.json + schema.json)
+and is retained as the evaluation baseline / only recovery source (do not
+delete). Hash memo: `docs/CONTENT_CNN_FREEZE.json`. The cross-process
+determinism regression is exercised by `tests/Run-ContentCnnTests.ps1`.
 
 ## Limitations
 
