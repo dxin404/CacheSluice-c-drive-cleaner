@@ -8,6 +8,7 @@ build/cmd-stage/
 build/standalone-test/
 *.exe
 !CacheSluice.Gui.exe
+!CacheSluice.exe
 !run.cmd
 *.msix
 *.pfx

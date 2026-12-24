@@ -11,7 +11,8 @@ if (-not (Test-Path -LiteralPath $versionFile)) { throw "Missing version.json: $
 $sourceVersion = ([System.IO.File]::ReadAllText($versionFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json).version.Trim()
 if ([string]::IsNullOrWhiteSpace($Version)) { $Version = $sourceVersion }
 if ($Version -ne $sourceVersion) { throw "Version '$Version' does not match version.json '$sourceVersion'. Bump version.json and all source constants first." }
-if ([string]::IsNullOrWhiteSpace($Output)) { $Output = Join-Path $project 'dist\CacheSluice.exe' }
+$defaultOutput = Join-Path $project 'dist\CacheSluice.exe'
+if ([string]::IsNullOrWhiteSpace($Output)) { $Output = $defaultOutput }
 if ($Version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') { throw "Version must look like 1.2.3 or 1.2.3-rc.1: $Version" }
 $engineSource = [System.IO.File]::ReadAllText((Join-Path $project 'lib\Engine.ps1'), [System.Text.Encoding]::UTF8)
 if (-not $engineSource.Contains("`$script:CacheSluiceToolVersion = '$Version'")) { throw "Version drift: lib/Engine.ps1 CacheSluiceToolVersion does not match version.json '$Version'" }
@@ -83,3 +84,11 @@ $size = (Get-Item -LiteralPath $Output).Length
 Write-Output ("Built: $Output")
 Write-Output ("Version: $($info.ProductName) $($info.ProductVersion)")
 Write-Output ("Size: {0:N1} KB ({1:N2} MB)" -f ($size / 1KB), ($size / 1MB))
+$rootCopy = Join-Path $project 'CacheSluice.exe'
+$isDefaultOutput = ([System.IO.Path]::GetFullPath($Output) -ieq [System.IO.Path]::GetFullPath($defaultOutput))
+if ($Version -eq $sourceVersion -and $isDefaultOutput) {
+    Copy-Item -LiteralPath $Output -Destination $rootCopy -Force
+    Write-Output ("Root copy: $rootCopy")
+} else {
+    Write-Output "Root copy skipped (only the current version.json default build updates the repository-root console exe)."
+}

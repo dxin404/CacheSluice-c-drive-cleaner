@@ -16,7 +16,7 @@
 
 ## Quick start: how do I free up C drive space with CacheSluice?
 
-1. Get `CacheSluice.Gui.exe` directly from the repository root (current v1.3.4, committed at the top level; content model v3.1 — reproducible retained frozen evaluation set + keyword-feature ablations, feature-only fallback retained, CNN experimental increment) or from the [v1.3.4 pre-release](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.3.4) (latest published pre-release); no unzip or installer step is required. The Microsoft Store status as of the 2026-12-22 Partner Center check was: 1.2.0 live, 1.3.0 Store update submitted for certification; 1.3.1–1.3.4 have not been submitted to the Store.
+1. Get `CacheSluice.Gui.exe` (GUI) or `CacheSluice.exe` (console 1/2/3/4 engine) directly from the repository root (both committed at the top level, current v1.3.4; content model v3.1 — reproducible retained frozen evaluation set + keyword-feature ablations, feature-only fallback retained, CNN experimental increment) or from the [v1.3.4 pre-release](https://github.com/dxin404/CacheSluice-c-drive-cleaner/releases/tag/v1.3.4) (latest published pre-release, which attaches **both** exes plus the MSIX and SHA256SUMS); no unzip or installer step is required. The Microsoft Store status as of the 2026-12-22 Partner Center check was: 1.2.0 live, 1.3.0 Store update submitted for certification; 1.3.1–1.3.4 have not been submitted to the Store.
 2. Double-click `CacheSluice.Gui.exe`. GitHub builds are unsigned, so Windows SmartScreen may show “Windows protected your PC” — choose **More info → Run anyway**.
 3. The GUI automatically inventories installed software and scans rule-matched cache candidates (read-only). High-confidence items are selected by default; medium-confidence items are optional and unchecked; low-confidence items are counted but not shown.
 4. Review the selection and the large “selected / total size” number in the top-right **清理控制** card.
@@ -25,7 +25,7 @@
 
 Requirements: Windows 10/11 x64. The GUI uses the built-in Windows PowerShell 5.1 / .NET Framework 4.x engine in-process; no installer and no network connection are required.
 
-SHA-256 of the current repo-root `CacheSluice.Gui.exe` (v1.3.4, 527,360 bytes): `64ef67bd8e72b6b4a41a21435a576dfd286753d536734a8fc590be1e3fd11e13`. (The published v1.3.1 pre-release GUI exe — SHA-256 `24876c9dcd113539b6e912e4ee22474d62a29a7b242ac19cd0f4a132b3343102` — the v1.3.0 GitHub pre-release asset — SHA-256 `dd2a6eff78ef145f18bf5d96bbc050d3678e64b789601d5d36c74c8bef012e42` — and the earlier v1.2.0 assets predate this upgrade; verify whichever file you download against its corresponding release notes/hash.)
+SHA-256 of the current repo-root `CacheSluice.Gui.exe` (v1.3.4, 527,360 bytes): `64ef67bd8e72b6b4a41a21435a576dfd286753d536734a8fc590be1e3fd11e13`; repo-root console `CacheSluice.exe` (v1.3.4, 384,000 bytes): `1a4bd9a74a227f38b9ebdf9fb660725ca51d15b7cf1fddc86fcd4563ea18c72d`. (The published v1.3.1 pre-release GUI exe — SHA-256 `24876c9dcd113539b6e912e4ee22474d62a29a7b242ac19cd0f4a132b3343102` — the v1.3.0 GitHub pre-release asset — SHA-256 `dd2a6eff78ef145f18bf5d96bbc050d3678e64b789601d5d36c74c8bef012e42` — and the earlier v1.2.0 assets predate this upgrade; verify whichever file you download against its corresponding release notes/hash.)
 
 ### Experimental (Beta) features — default off, use at your own risk
 
