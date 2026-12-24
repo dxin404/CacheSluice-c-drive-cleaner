@@ -6,7 +6,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 **Application submitted 2026-12-22 — awaiting SignPath Foundation review.** The repository is public, MIT-licensed, has released builds (v1.2.0 is live in the Microsoft Store; v1.3.0 is an unsigned GitHub pre-release), and this policy, roles, privacy policy and SignPath artifact configuration are in place; the maintainer's GitHub MFA is enabled. Until the application is approved and a signed release is published, downloadable Windows builds are **unsigned** and are clearly labeled `unsigned` in the release name and notes. No release is described as signed before it has a valid Authenticode signature from SignPath Foundation.
 
-**Signing scope:** the SignPath artifact configuration and `release.yml` cover **only the console `CacheSluice.exe`**. The GUI `CacheSluice.Gui.exe` (GitHub root/pre-release asset) is not signed by SignPath and remains unsigned on GitHub; the Microsoft Store MSIX contains the GUI and is signed by Microsoft Store when accepted. The repository source is currently v1.3.2 (`feature/cnn-v2` branch; not released/tagged/submitted to the Store; the published GitHub pre-release remains v1.3.1).
+**Signing scope:** the SignPath artifact configuration and `release.yml` cover **only the console `CacheSluice.exe`**. The GUI `CacheSluice.Gui.exe` (GitHub root/pre-release asset) is not signed by SignPath and remains unsigned on GitHub; the Microsoft Store MSIX contains the GUI and is signed by Microsoft Store when accepted. The repository source is currently v1.3.3 (`feature/cnn-v3` branch; not released/tagged/submitted to the Store; the published GitHub pre-release remains v1.3.2).
 
 ## Roles and members
 

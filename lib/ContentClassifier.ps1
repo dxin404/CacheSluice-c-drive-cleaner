@@ -37,35 +37,34 @@ function Get-CacheSluiceContentModelMeta {
     if ($script:CacheSluiceContentMetaCache.ContainsKey($key)) { return $script:CacheSluiceContentMetaCache[$key] }
     try {
         $m = [System.IO.File]::ReadAllText($full, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-        if ([int]$m.schemaVersion -ne 2) { return $null }
-        if ([string]$m.architecture -ne 'res-se-mbconv-v2') { return $null }
-        if ([string]$m.modelType -ne 'kb-res-se-mbconv-cnn') { return $null }
-        if ([int]$m.inputBytes -ne 4096 -or [int]$m.inputWidth -ne 64 -or [int]$m.inputHeight -ne 64) { return $null }
+        if ([int]$m.schemaVersion -ne 3) { return $null }
+        if ([string]$m.architecture -ne 'byte-seg-conv1d-v3') { return $null }
+        if ([string]$m.modelType -ne 'kb-byte-seg-cnn1d') { return $null }
+        if ([int]$m.inputBytes -ne 4096 -or [int]$m.segments -ne 4 -or [int]$m.segmentBytes -ne 1024) { return $null }
         if ($null -eq $m.thresholds -or $null -eq $m.temperature) { return $null }
         if ($null -eq $m.labels -or @($m.labels.fine).Count -ne 22 -or @($m.labels.fineToClass).Count -ne 22) { return $null }
+        if ($null -ne $m.labels.PSObject.Properties['safety']) { return $null }
+        if ($null -eq $m.features -or [string]$m.features.kind -ne 'handcrafted-content-v3' -or [int]$m.features.dim -ne 116) { return $null }
         if ([string]::IsNullOrWhiteSpace([string]$m.modelHash) -or ([string]$m.modelHash).Length -ne 64) { return $null }
         $cleanTh = [double]$m.thresholds.clean
         $blockTh = [double]$m.thresholds.block
-        $userTh = [double]$m.thresholds.user
         $confTh = [double]$m.thresholds.conf
         $entTh = [double]$m.thresholds.entropy
-        $tSafe = [double]$m.temperature.safety
         $tFine = [double]$m.temperature.fine
+        $tFeat = [double]$m.temperature.feat
         if (-not ($cleanTh -gt 0.0 -and $cleanTh -lt 1.0)) { return $null }
         if (-not ($blockTh -gt 0.0 -and $blockTh -lt 1.0)) { return $null }
-        if (-not ($userTh -gt 0.0 -and $userTh -lt 1.0)) { return $null }
         if (-not ($confTh -gt 0.0 -and $confTh -lt 1.0)) { return $null }
         if (-not ($entTh -gt 0.0 -and $entTh -le 1.0)) { return $null }
-        if (-not ($tSafe -gt 0.0 -and $tSafe -lt 10.0) -or -not ($tFine -gt 0.0 -and $tFine -lt 10.0)) { return $null }
+        if (-not ($tFine -gt 0.0 -and $tFine -lt 10.0) -or -not ($tFeat -gt 0.0 -and $tFeat -lt 10.0)) { return $null }
         $meta = [pscustomobject]@{
             Version = [string]$m.modelVersion
             CleanThreshold = $cleanTh
             BlockThreshold = $blockTh
-            UserThreshold = $userTh
             ConfThreshold = $confTh
             EntropyThreshold = $entTh
-            SafetyTemperature = $tSafe
             FineTemperature = $tFine
+            FeatTemperature = $tFeat
             FineCount = 22
             File = $full
         }
@@ -154,16 +153,22 @@ function Get-CacheSluiceContentAdvice {
     }
     $preds = New-Object System.Collections.Generic.List[object]
     $lastError = ''
+    $failedCount = 0
     foreach ($f in $files) {
         try {
             $p = $engine::ClassifyFile([string]$f, [string]$meta.File)
             if ($null -ne $p -and [bool]$p.Ok) { [void]$preds.Add($p) }
-            elseif ($null -ne $p -and $p.Error) { $lastError = [string]$p.Error }
-        } catch { $lastError = $_.Exception.Message }
+            else {
+                $failedCount++
+                if ($null -ne $p -and $p.Error) { $lastError = [string]$p.Error }
+            }
+        } catch { $failedCount++; $lastError = $_.Exception.Message }
     }
-    if ($preds.Count -eq 0) {
-        $reason = if ($lastError) { '内容模型推理失败（中性降级）：' + $lastError } else { '内容模型推理失败（中性降级）' }
-        return New-CacheSluiceContentNeutral -Reason $reason -ModelVersion $meta.Version
+    # fail-closed: a read/inference failure on any sampled file must never be
+    # silently ignored (it could otherwise leave only clean votes => clean).
+    if ($failedCount -gt 0 -or $preds.Count -eq 0) {
+        $detail = if ($lastError) { $lastError } else { '无可用预测' }
+        return New-CacheSluiceContentNeutral -Reason ('部分采样文件读取或推理失败（中性降级，不判 clean）：' + $detail) -ModelVersion $meta.Version
     }
     $blockVotes = @($preds | Where-Object { [string]$_.Safety -eq 'block' })
     $cleanVotes = @($preds | Where-Object { [string]$_.Safety -eq 'clean' })

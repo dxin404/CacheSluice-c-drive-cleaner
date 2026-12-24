@@ -72,7 +72,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $v = ([System.IO.File]::ReadAllText('version.json') | ConvertFrom-Json).version
-          if ($v -ne '1.3.2') { throw "version.json is $v, workflow expects 1.3.2" }
+          if ($v -ne '1.3.3') { throw "version.json is $v, workflow expects 1.3.3" }
 
       - name: Run all four test suites
         shell: powershell
@@ -88,21 +88,21 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.2
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.3
           if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.2
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.3
           if ($LASTEXITCODE -ne 0) { throw "cli build failed: $LASTEXITCODE" }
 
       - name: Build unsigned MSIX for Store submission
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.3.2
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\msix.ps1 -Version 1.3.3
           if ($LASTEXITCODE -ne 0) { throw "msix build failed: $LASTEXITCODE" }
-          $msix = 'dist\CacheSluice-1.3.2-x64.msix'
+          $msix = 'dist\CacheSluice-1.3.3-x64.msix'
           if (-not (Test-Path -LiteralPath $msix)) { throw "missing $msix" }
           $hash = (Get-FileHash -LiteralPath $msix -Algorithm SHA256).Hash.ToLower()
-          "$hash  CacheSluice-1.3.2-x64.msix" | Tee-Object -FilePath 'dist\CacheSluice-1.3.2-x64.msix.sha256'
+          "$hash  CacheSluice-1.3.3-x64.msix" | Tee-Object -FilePath 'dist\CacheSluice-1.3.3-x64.msix.sha256'
           (Get-Item -LiteralPath $msix).VersionInfo | Select-Object ProductName,ProductVersion | Format-List
           if (git status --porcelain -- msix) { throw 'msix build modified tracked msix/ files' }
 
@@ -110,13 +110,13 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Verify-Artifacts.ps1 -Version 1.3.2 -MsixPath 'dist\CacheSluice-1.3.2-x64.msix'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Verify-Artifacts.ps1 -Version 1.3.3 -MsixPath 'dist\CacheSluice-1.3.3-x64.msix'
           if ($LASTEXITCODE -ne 0) { throw "artifact verification failed: $LASTEXITCODE" }
 
       - name: Upload MSIX artifact
         uses: actions/upload-artifact@v7
         with:
           name: CacheSluice-msix-unsigned
-          path: dist/CacheSluice-1.3.2-x64.msix
+          path: dist/CacheSluice-1.3.3-x64.msix
           if-no-files-found: error
           retention-days: 14

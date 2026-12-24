@@ -8,65 +8,64 @@ using System.Text;
 
 namespace CacheSluice
 {
-    /// <summary>Result of one (experimental, advisory) KB content-CNN inference.</summary>
     public sealed class ContentPrediction
     {
         public bool Ok;
         public bool Neutral;
         public string Error;
         public string ModelVersion;
-        public string ContentClass;   // cache_artifact | unknown | user_data
-        public string Safety;         // clean | review | block
+        public string ContentClass;
+        public string Safety;
         public double ClassConfidence;
         public double SafetyConfidence;
-        public double CleanScore;     // min(p_safety(clean), p_coarse(cache_artifact))
+        public double CleanScore;
         public double BlockProbability;
         public double ReviewProbability;
-        public double[] ClassProbs;   // coarse content probabilities (fine head grouped by fineToClass)
-        public double[] SafetyProbs;  // calibrated safety probabilities (clean/review/block)
-        public double[] AvgProbs;     // legacy alias: same values as ClassProbs
-        public double[] FineProbs;    // calibrated fine-content probabilities
+        public double[] ClassProbs;
+        public double[] SafetyProbs;
+        public double[] AvgProbs;
+        public double[] FineProbs;
         public double LatencyMs;
         public int SampledBytes;
+        public bool CascadeSkipped;
+
+        public ContentPrediction Clone()
+        {
+            ContentPrediction c = (ContentPrediction)MemberwiseClone();
+            if (ClassProbs != null) c.ClassProbs = (double[])ClassProbs.Clone();
+            if (SafetyProbs != null) c.SafetyProbs = (double[])SafetyProbs.Clone();
+            if (AvgProbs != null) c.AvgProbs = (double[])AvgProbs.Clone();
+            if (FineProbs != null) c.FineProbs = (double[])FineProbs.Clone();
+            return c;
+        }
     }
 
-    internal sealed class CnnTensor
+    internal sealed class CnnTensorV3
     {
         public string Name;
         public int[] Shape;
-        public double Scale;
-        public double[] W;            // dequantized weights, C-order
+        public double[] Scales;
+        public double[] W;
         public double[] Bias;
-        public byte[] RawWeights;     // raw int8 bytes (for the model hash)
+        public byte[] RawWeights;
     }
 
-    internal sealed class CnnBlockSpec
-    {
-        public string Name;
-        public int In, Out, Expand, Stride, SeHidden;
-        public bool Residual;
-        public CnnTensor ExpandW, Dw, Se1, Se2, Project;
-    }
-
-    internal sealed class LoadedModel
+    internal sealed class LoadedModelV3
     {
         public bool Ok;
         public string Error;
         public string ModelVersion;
         public string Architecture;
         public string ModelType;
-        public double ThClean, ThBlock, ThUser, ThConf, ThEntropy;
-        public double TempSafety, TempFine;
+        public double ThClean, ThBlock, ThConf, ThEntropy;
+        public double TempFine, TempFeat;
+        public double CnnWeight;
+        public bool CascadeEnabled;
+        public double CascadeThreshold;
+        public string FeatureMode;
         public string[] ClassLabels;
-        public string[] SafetyLabels;
         public string[] FineLabels;
         public int[] FineToClass;
-        public CnnTensor Stem;
-        public CnnBlockSpec[] Blocks;
-        public CnnTensor HeadFine;
-        public CnnTensor HeadSafety;
-        public int FeatDim;
-        public double CnnWeight;
         public string FeatureKind;
         public int FeatureDim;
         public string[] FeatureMagics;
@@ -74,34 +73,32 @@ namespace CacheSluice
         public byte[][] FeatureKeywordBytes;
         public double[] FeatureMean;
         public double[] FeatureSd;
-        public CnnTensor FeatFine;
-        public CnnTensor FeatSafety;
+        public CnnTensorV3 Embed, SegEmbed, Stem, Head, FeatHead;
+        public CnnTensorV3[] BlockDw, BlockSe1, BlockSe2, BlockPw;
         public string FilePath;
         public string ModelHash;
     }
 
     /// <summary>
-    /// Pure C# in-process inference for the KB-level content CNN v2
-    /// (config/cache-content-cnn.json, architecture res-se-mbconv-v2).
-    /// No network, no external runtime. Missing/corrupt/incompatible/hash-mismatch
-    /// models degrade to a neutral prediction and never throw into the scan path.
-    /// v1 (ds-conv-v1) model files are rejected as incompatible (neutral).
+    /// Pure C# in-process inference for the KB-level content model v3
+    /// (config/cache-content-cnn.json, architecture byte-seg-conv1d-v3):
+    /// 1D byte+segment embedding CNN, no safety head, derived safety rule,
+    /// per-channel int8, feature-first cascade and content-hash prediction cache.
     /// </summary>
     public static class ContentCnn
     {
         public const int SampleBytes = 4096;
+        public const int Segments = 4;
+        public const int SegmentBytes = 1024;
         public const int BlockBytes = 1024;
-        public const int ImageW = 64;
-        public const int ImageH = 64;
-        public const int ModelSchemaVersion = 2;
-        public const string ModelArchitecture = "res-se-mbconv-v2";
-        public const string ModelTypeName = "kb-res-se-mbconv-cnn";
-        public const int FineClassCount = 22;
-        private const int StemChannels = 16;
-        private const int LastChannels = 48;
+        public const int ModelSchemaVersion = 3;
+        public const string ModelArchitecture = "byte-seg-conv1d-v3";
+        public const string ModelTypeName = "kb-byte-seg-cnn1d";
+        private const int EmbDim = 12, SegEmbDim = 4, StemOut = 32, StemK = 8, DwK = 5;
+        private const int FineCount = 22;
+        private const int PredictCacheCapacity = 512;
 
         private static readonly string[] ExpectedClassLabels = { "cache_artifact", "unknown", "user_data" };
-        private static readonly string[] ExpectedSafetyLabels = { "clean", "review", "block" };
         private static readonly string[] ExpectedFineLabels =
         {
             "cache_chromium_index", "cache_chromium_data", "cache_leveldb", "cache_sqlite",
@@ -110,30 +107,19 @@ namespace CacheSluice
             "user_documents", "user_media", "user_save", "user_text",
             "unknown_random", "unknown_binary", "unknown_text"
         };
-        private static readonly int[] ExpectedFineToClass =
+        private static readonly int[] ExpectedFineToClass = { 0,0,0,0,0,0,0,0,0,0, 2,2,2,2,2,2,2,2,2, 1,1,1 };
+        private static readonly int[][] ExpectedBlocks =
         {
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            2, 2, 2, 2, 2, 2, 2, 2, 2,
-            1, 1, 1
+            new int[] { 32, 48, 2, 8 },
+            new int[] { 48, 64, 2, 12 },
+            new int[] { 64, 96, 2, 16 },
         };
-        private static readonly int[][] ExpectedBlockSpecs =
-        {
-            // in, out, expand, stride, seHidden, residual
-            new int[] { 16, 16, 32, 1, 8, 1 },
-            new int[] { 16, 32, 64, 2, 16, 0 },
-            new int[] { 32, 32, 64, 1, 16, 1 },
-            new int[] { 32, 48, 96, 2, 24, 0 },
-            new int[] { 48, 48, 96, 1, 24, 1 },
-        };
-        private static readonly string[] ExpectedBlockNames = { "block1", "block2", "block3", "block4", "block5" };
-        // Content-only handcrafted feature magic names (order in the model JSON is hashed and used at inference).
         private static readonly string[] KnownMagicNames =
         {
             "7z", "ar", "chromium_index", "chromium_simple", "dxbc", "dxil", "elf", "gzip", "html", "jpg",
             "json", "leveldb_table", "macho", "mdmp", "mz", "otf", "pdf", "png", "rar", "sqlite",
             "sqlite_wal", "ttf", "v8", "wasm", "woff", "woff2", "xml", "zip"
         };
-        // Precomputed byte patterns for content-feature extraction (no per-call allocations).
         private static readonly byte[] Pat7z = { 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C };
         private static readonly byte[] PatAr = Encoding.ASCII.GetBytes("!<arch>\n");
         private static readonly byte[] PatChromiumIndex = { 0xC3, 0xCA, 0x03, 0xC1 };
@@ -162,15 +148,12 @@ namespace CacheSluice
         private static readonly byte[] PatZip1 = { 0x50, 0x4B, 0x03, 0x04 };
         private static readonly byte[] PatZip2 = { 0x50, 0x4B, 0x05, 0x06 };
         private static readonly byte[] PatXml = { (byte)'<', (byte)'?', (byte)'x', (byte)'m', (byte)'l' };
-        private static readonly string[] ThresholdOrder = { "block", "clean", "conf", "entropy", "user" };
-        private static readonly string[] TemperatureOrder = { "fine", "safety" };
-        private static readonly object CacheLock = new object();
-        private static readonly Dictionary<string, LoadedModel> ModelCache = new Dictionary<string, LoadedModel>();
-        private static readonly byte[] HashDomain = Encoding.UTF8.GetBytes("cache-content-cnn/model-hash/v2");
 
-        // ------------------------------------------------------------------
-        // Sampling: must match ml/content_common.py sample_bytes() exactly.
-        // ------------------------------------------------------------------
+        private static readonly object CacheLock = new object();
+        private static readonly Dictionary<string, LoadedModelV3> ModelCache = new Dictionary<string, LoadedModelV3>();
+        private static readonly Dictionary<string, ContentPrediction> PredictCache = new Dictionary<string, ContentPrediction>();
+        private static readonly byte[] HashDomain = Encoding.UTF8.GetBytes("cache-content-cnn/model-hash/v3");
+
         public static byte[] SampleFileBytes(string path)
         {
             byte[] buf = new byte[SampleBytes];
@@ -208,19 +191,16 @@ namespace CacheSluice
             return buf;
         }
 
-        // ------------------------------------------------------------------
-        // Model loading (cached by path + last-write ticks)
-        // ------------------------------------------------------------------
-        private static LoadedModel Failure(string error, string version)
+        private static LoadedModelV3 Failure(string error, string version)
         {
-            LoadedModel m = new LoadedModel();
+            LoadedModelV3 m = new LoadedModelV3();
             m.Ok = false;
-            m.Error = error;
+            m.Error = error ?? "";
             m.ModelVersion = version ?? "";
             return m;
         }
 
-        internal static LoadedModel LoadModel(string modelPath)
+        internal static LoadedModelV3 LoadModel(string modelPath)
         {
             if (string.IsNullOrEmpty(modelPath)) return Failure("model-missing", "");
             string full;
@@ -230,64 +210,64 @@ namespace CacheSluice
             {
                 if (!File.Exists(full)) return Failure("model-missing", "");
                 stamp = File.GetLastWriteTimeUtc(full).Ticks.ToString(CultureInfo.InvariantCulture);
-            }
-            catch { return Failure("model-missing", ""); }
-            string key = full + "|" + stamp;
-            lock (CacheLock)
-            {
-                LoadedModel cached;
-                if (ModelCache.TryGetValue(key, out cached)) return cached;
-            }
-            LoadedModel loaded;
-            try
-            {
+                string key = full + "|" + stamp;
+                lock (CacheLock)
+                {
+                    LoadedModelV3 cached;
+                    if (ModelCache.TryGetValue(key, out cached)) return cached;
+                }
                 string text = File.ReadAllText(full, Encoding.UTF8);
-                loaded = ParseModel(text, full);
+                LoadedModelV3 parsed = ParseModel(text, full);
+                lock (CacheLock)
+                {
+                    ModelCache[key] = parsed;
+                    if (ModelCache.Count > 16) ModelCache.Clear();
+                }
+                return parsed;
             }
-            catch (Exception ex)
-            {
-                loaded = Failure("model-load-error: " + ex.Message, "");
-            }
-            lock (CacheLock) { ModelCache[key] = loaded; }
-            return loaded;
+            catch (Exception ex) { return Failure("model-read-error: " + ex.Message, ""); }
         }
 
         private static bool TryGet(Dictionary<string, object> d, string key, out object value)
         {
+            if (d != null && d.TryGetValue(key, out value)) return true;
             value = null;
-            return d != null && d.TryGetValue(key, out value) && value != null;
+            return false;
         }
 
         private static double ToDouble(object o, double fallback)
         {
             if (o is double) return (double)o;
-            if (o is string)
-            {
-                double v;
-                if (double.TryParse((string)o, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return v;
-            }
+            if (o is long) return (double)(long)o;
+            if (o is int) return (double)(int)o;
             return fallback;
         }
 
         private static int ToInt(object o, int fallback)
         {
-            if (o is double) return (int)Math.Round((double)o);
+            if (o is double) { double v = (double)o; if (v == Math.Floor(v) && v >= int.MinValue && v <= int.MaxValue) return (int)v; return fallback; }
+            if (o is long) return (int)(long)o;
             return fallback;
         }
 
-        private static bool ToBool(object o, bool fallback)
+        private static bool ToBool(object o, bool fallback) { return o is bool ? (bool)o : fallback; }
+
+        private static double[] ParseNumberArray(object obj, int expected, string what, out string error)
         {
-            if (o is bool) return (bool)o;
-            return fallback;
+            error = null;
+            List<object> list = obj as List<object>;
+            if (list == null || list.Count != expected) { error = what + " length"; return null; }
+            double[] a = new double[expected];
+            for (int i = 0; i < expected; i++)
+            {
+                double v = ToDouble(list[i], double.NaN);
+                if (double.IsNaN(v) || double.IsInfinity(v)) { error = what + " value"; return null; }
+                a[i] = v;
+            }
+            return a;
         }
 
-        private static string Token(List<object> list, int i)
-        {
-            if (list == null || i < 0 || i >= list.Count || !(list[i] is string)) return "";
-            return (string)list[i];
-        }
-
-        private static CnnTensor ParseTensor(object obj, string expectName, int[] expectShape, out string error)
+        private static CnnTensorV3 ParseTensor(object obj, string expectName, int[] expectShape, bool requireBias, out string error)
         {
             error = null;
             Dictionary<string, object> d = obj as Dictionary<string, object>;
@@ -305,39 +285,67 @@ namespace CacheSluice
                 count *= shape[i];
                 if (count > 4000000) { error = "tensor too large " + expectName; return null; }
             }
-            double scale = ToDouble(d.ContainsKey("scale") ? d["scale"] : null, 0.0);
-            if (!(scale > 0.0) || double.IsInfinity(scale) || double.IsNaN(scale)) { error = "tensor scale " + expectName; return null; }
-            string wB64 = (d.ContainsKey("weights") && d["weights"] is string) ? (string)d["weights"] : "";
+            string err;
+            double[] scales = ParseNumberArray(d.ContainsKey("scales") ? d["scales"] : null, shape[0], "tensor scales " + expectName, out err);
+            if (scales == null) { error = err; return null; }
+            for (int i = 0; i < scales.Length; i++) { if (!(scales[i] > 0.0)) { error = "tensor scale " + expectName; return null; } }
+            string wb = (d.ContainsKey("weights") && d["weights"] is string) ? (string)d["weights"] : "";
             byte[] raw;
-            try { raw = Convert.FromBase64String(wB64); } catch { error = "tensor weights " + expectName; return null; }
+            try { raw = Convert.FromBase64String(wb); } catch { error = "tensor weights " + expectName; return null; }
             if ((long)raw.Length != count) { error = "tensor weight count " + expectName; return null; }
-            List<object> biasList = d.ContainsKey("bias") ? d["bias"] as List<object> : null;
-            if (biasList == null || biasList.Count != shape[0]) { error = "tensor bias " + expectName; return null; }
-            double[] bias = new double[biasList.Count];
-            for (int i = 0; i < biasList.Count; i++)
+            double[] bias;
+            if (requireBias)
             {
-                if (!(biasList[i] is double)) { error = "tensor bias " + expectName; return null; }
-                bias[i] = (double)biasList[i];
-                if (double.IsNaN(bias[i]) || double.IsInfinity(bias[i])) { error = "tensor bias " + expectName; return null; }
+                bias = ParseNumberArray(d.ContainsKey("bias") ? d["bias"] : null, shape[0], "tensor bias " + expectName, out err);
+                if (bias == null) { error = err; return null; }
             }
+            else bias = new double[0];
             double[] w = new double[raw.Length];
-            for (int i = 0; i < raw.Length; i++) w[i] = (double)((sbyte)raw[i]) * scale;
-            CnnTensor t = new CnnTensor();
-            t.Name = name;
-            t.Shape = shape;
-            t.Scale = scale;
-            t.W = w;
-            t.Bias = bias;
-            t.RawWeights = raw;
+            int rows = shape[0];
+            long perRow = raw.Length / rows;
+            for (int o = 0; o < rows; o++)
+            {
+                double s = scales[o];
+                long baseIdx = (long)o * perRow;
+                for (long i = 0; i < perRow; i++) w[baseIdx + i] = (double)((sbyte)raw[baseIdx + i]) * s;
+            }
+            CnnTensorV3 t = new CnnTensorV3();
+            t.Name = name; t.Shape = shape; t.Scales = scales; t.W = w; t.Bias = bias; t.RawWeights = raw;
+            return t;
+        }
+
+        private static CnnTensorV3 ParseEmbedding(object obj, string expectName, int[] expectShape, out string error)
+        {
+            error = null;
+            Dictionary<string, object> d = obj as Dictionary<string, object>;
+            if (d == null) { error = "embedding object " + expectName; return null; }
+            string name = (d.ContainsKey("name") && d["name"] is string) ? (string)d["name"] : "";
+            if (name != expectName) { error = "embedding name " + expectName; return null; }
+            List<object> shapeList = d.ContainsKey("shape") ? d["shape"] as List<object> : null;
+            if (shapeList == null || shapeList.Count != 2) { error = "embedding shape " + expectName; return null; }
+            int rows = ToInt(shapeList[0], -1), cols = ToInt(shapeList[1], -1);
+            if (rows != expectShape[0] || cols != expectShape[1]) { error = "embedding shape " + expectName; return null; }
+            string err;
+            double[] scales = ParseNumberArray(d.ContainsKey("scales") ? d["scales"] : null, cols, "embedding scales " + expectName, out err);
+            if (scales == null) { error = err; return null; }
+            for (int i = 0; i < scales.Length; i++) { if (!(scales[i] > 0.0)) { error = "embedding scale " + expectName; return null; } }
+            string wb = (d.ContainsKey("weights") && d["weights"] is string) ? (string)d["weights"] : "";
+            byte[] raw;
+            try { raw = Convert.FromBase64String(wb); } catch { error = "embedding weights " + expectName; return null; }
+            if (raw.Length != rows * cols) { error = "embedding weight count " + expectName; return null; }
+            double[] w = new double[raw.Length];
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < cols; c++)
+                    w[r * cols + c] = (double)((sbyte)raw[r * cols + c]) * scales[c];
+            CnnTensorV3 t = new CnnTensorV3();
+            t.Name = name; t.Shape = new int[] { rows, cols }; t.Scales = scales; t.W = w; t.Bias = new double[0]; t.RawWeights = raw;
             return t;
         }
 
         private static void WriteInt32LE(Stream s, int v)
         {
-            s.WriteByte((byte)(v & 0xFF));
-            s.WriteByte((byte)((v >> 8) & 0xFF));
-            s.WriteByte((byte)((v >> 16) & 0xFF));
-            s.WriteByte((byte)((v >> 24) & 0xFF));
+            s.WriteByte((byte)(v & 0xFF)); s.WriteByte((byte)((v >> 8) & 0xFF));
+            s.WriteByte((byte)((v >> 16) & 0xFF)); s.WriteByte((byte)((v >> 24) & 0xFF));
         }
 
         private static void WriteDoubleLE(Stream s, double v)
@@ -353,26 +361,38 @@ namespace CacheSluice
             s.Write(b, 0, b.Length);
         }
 
-        private static void HashTensor(SHA256 sha, CnnTensor t)
+        private static void HashTensor(SHA256 sha, CnnTensorV3 t)
         {
-            // Use a MemoryStream for a canonical little-endian byte layout shared with Python.
             using (MemoryStream ms = new MemoryStream())
             {
-                WriteText(ms, "tensor:" + t.Name);
-                ms.WriteByte(0);
+                WriteText(ms, "tensor:" + t.Name); ms.WriteByte(0);
                 WriteInt32LE(ms, t.Shape.Length);
-                for (int i = 0; i < t.Shape.Length; i++) WriteInt32LE(ms, t.Shape[i]);
+                foreach (int v in t.Shape) WriteInt32LE(ms, v);
+                WriteInt32LE(ms, t.Scales.Length);
+                foreach (double v in t.Scales) WriteDoubleLE(ms, v);
                 WriteInt32LE(ms, t.RawWeights.Length);
                 ms.Write(t.RawWeights, 0, t.RawWeights.Length);
-                WriteDoubleLE(ms, t.Scale);
                 WriteInt32LE(ms, t.Bias.Length);
-                for (int i = 0; i < t.Bias.Length; i++) WriteDoubleLE(ms, t.Bias[i]);
+                foreach (double v in t.Bias) WriteDoubleLE(ms, v);
                 byte[] buf = ms.ToArray();
                 sha.TransformBlock(buf, 0, buf.Length, null, 0);
             }
         }
 
-        private static string ComputeModelHash(LoadedModel m)
+        private static IEnumerable<CnnTensorV3> TensorOrder(LoadedModelV3 m)
+        {
+            yield return m.Embed;
+            yield return m.SegEmbed;
+            yield return m.Stem;
+            for (int i = 0; i < m.BlockDw.Length; i++)
+            {
+                yield return m.BlockDw[i]; yield return m.BlockSe1[i]; yield return m.BlockSe2[i]; yield return m.BlockPw[i];
+            }
+            yield return m.Head;
+            yield return m.FeatHead;
+        }
+
+        private static string ComputeModelHash(LoadedModelV3 m)
         {
             using (SHA256 sha = SHA256.Create())
             {
@@ -383,381 +403,233 @@ namespace CacheSluice
                     WriteText(ms, m.ModelType); ms.WriteByte(0);
                     WriteText(ms, m.ModelVersion); ms.WriteByte(0);
                     WriteText(ms, "class:" + string.Join(",", m.ClassLabels)); ms.WriteByte(0);
-                    WriteText(ms, "safety:" + string.Join(",", m.SafetyLabels)); ms.WriteByte(0);
                     WriteText(ms, "fine:" + string.Join(",", m.FineLabels)); ms.WriteByte(0);
                     WriteText(ms, "fineToClass:" + string.Join(",", Array.ConvertAll(m.FineToClass, x => x.ToString(CultureInfo.InvariantCulture)))); ms.WriteByte(0);
-                    foreach (string key in ThresholdOrder)
+                    string[] thKeys = { "block", "clean", "conf", "entropy" };
+                    foreach (string k in thKeys)
                     {
-                        double v = key == "block" ? m.ThBlock : key == "clean" ? m.ThClean : key == "conf" ? m.ThConf : key == "entropy" ? m.ThEntropy : m.ThUser;
-                        WriteText(ms, "threshold:" + key); ms.WriteByte(0);
-                        WriteDoubleLE(ms, v);
+                        double v = k == "block" ? m.ThBlock : k == "clean" ? m.ThClean : k == "conf" ? m.ThConf : m.ThEntropy;
+                        WriteText(ms, "threshold:" + k); ms.WriteByte(0); WriteDoubleLE(ms, v);
                     }
-                    foreach (string key in TemperatureOrder)
+                    string[] tKeys = { "feat", "fine" };
+                    foreach (string k in tKeys)
                     {
-                        double v = key == "fine" ? m.TempFine : m.TempSafety;
-                        WriteText(ms, "temperature:" + key); ms.WriteByte(0);
-                        WriteDoubleLE(ms, v);
+                        double v = k == "fine" ? m.TempFine : m.TempFeat;
+                        WriteText(ms, "temperature:" + k); ms.WriteByte(0); WriteDoubleLE(ms, v);
                     }
-                    WriteText(ms, "cnnWeight"); ms.WriteByte(0);
-                    WriteDoubleLE(ms, m.CnnWeight);
+                    WriteText(ms, "cnnWeight"); ms.WriteByte(0); WriteDoubleLE(ms, m.CnnWeight);
+                    WriteText(ms, "featureMode:" + m.FeatureMode); ms.WriteByte(0);
+                    WriteText(ms, "cascade"); ms.WriteByte(0);
+                    ms.WriteByte((byte)(m.CascadeEnabled ? 1 : 0)); WriteDoubleLE(ms, m.CascadeThreshold);
                     WriteText(ms, "features:kind:" + m.FeatureKind); ms.WriteByte(0);
                     WriteInt32LE(ms, m.FeatureDim);
                     WriteText(ms, "features:magics:" + string.Join(",", m.FeatureMagics)); ms.WriteByte(0);
                     WriteText(ms, "features:keywords:" + string.Join(",", m.FeatureKeywords)); ms.WriteByte(0);
-                    WriteText(ms, "features:mean"); ms.WriteByte(0);
-                    WriteInt32LE(ms, m.FeatureMean.Length);
-                    for (int i = 0; i < m.FeatureMean.Length; i++) WriteDoubleLE(ms, m.FeatureMean[i]);
-                    WriteText(ms, "features:sd"); ms.WriteByte(0);
-                    WriteInt32LE(ms, m.FeatureSd.Length);
-                    for (int i = 0; i < m.FeatureSd.Length; i++) WriteDoubleLE(ms, m.FeatureSd[i]);
+                    WriteText(ms, "features:mean"); ms.WriteByte(0); WriteInt32LE(ms, m.FeatureMean.Length);
+                    foreach (double v in m.FeatureMean) WriteDoubleLE(ms, v);
+                    WriteText(ms, "features:sd"); ms.WriteByte(0); WriteInt32LE(ms, m.FeatureSd.Length);
+                    foreach (double v in m.FeatureSd) WriteDoubleLE(ms, v);
                     byte[] buf = ms.ToArray();
                     sha.TransformBlock(buf, 0, buf.Length, null, 0);
                 }
-                HashTensor(sha, m.Stem);
-                for (int i = 0; i < m.Blocks.Length; i++)
-                {
-                    HashTensor(sha, m.Blocks[i].ExpandW);
-                    HashTensor(sha, m.Blocks[i].Dw);
-                    HashTensor(sha, m.Blocks[i].Se1);
-                    HashTensor(sha, m.Blocks[i].Se2);
-                    HashTensor(sha, m.Blocks[i].Project);
-                }
-                HashTensor(sha, m.HeadFine);
-                HashTensor(sha, m.HeadSafety);
-                HashTensor(sha, m.FeatFine);
-                HashTensor(sha, m.FeatSafety);
+                foreach (CnnTensorV3 t in TensorOrder(m)) HashTensor(sha, t);
                 sha.TransformFinalBlock(new byte[0], 0, 0);
-                byte[] digest = sha.Hash;
+                byte[] dg = sha.Hash;
                 StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < digest.Length; i++) sb.Append(digest[i].ToString("x2", CultureInfo.InvariantCulture));
+                for (int i = 0; i < dg.Length; i++) sb.Append(dg[i].ToString("x2", CultureInfo.InvariantCulture));
                 return sb.ToString();
             }
         }
 
-        private static LoadedModel ParseModel(string text, string fullPath)
+        private static LoadedModelV3 ParseModel(string text, string fullPath)
         {
-            object rootObj = MiniJson.Parse(text);
-            Dictionary<string, object> root = rootObj as Dictionary<string, object>;
-            if (root == null) return Failure("model-incompatible: root is not an object", "");
+            Dictionary<string, object> root = MiniJson.Parse(text) as Dictionary<string, object>;
+            if (root == null) return Failure("model-incompatible: root", "");
             string version = (root.ContainsKey("modelVersion") && root["modelVersion"] is string) ? (string)root["modelVersion"] : "";
             string modelType = (root.ContainsKey("modelType") && root["modelType"] is string) ? (string)root["modelType"] : "";
             string arch = (root.ContainsKey("architecture") && root["architecture"] is string) ? (string)root["architecture"] : "";
-            int schema = ToInt(root.ContainsKey("schemaVersion") ? root["schemaVersion"] : null, -1);
-            if (schema != ModelSchemaVersion) return Failure("model-incompatible: schemaVersion", version);
+            if (ToInt(root.ContainsKey("schemaVersion") ? root["schemaVersion"] : null, -1) != ModelSchemaVersion)
+                return Failure("model-incompatible: schemaVersion", version);
             if (arch != ModelArchitecture) return Failure("model-incompatible: architecture", version);
             if (modelType != ModelTypeName) return Failure("model-incompatible: modelType", version);
             if (ToInt(root.ContainsKey("inputBytes") ? root["inputBytes"] : null, -1) != SampleBytes ||
-                ToInt(root.ContainsKey("inputHeight") ? root["inputHeight"] : null, -1) != ImageH ||
-                ToInt(root.ContainsKey("inputWidth") ? root["inputWidth"] : null, -1) != ImageW)
+                ToInt(root.ContainsKey("segments") ? root["segments"] : null, -1) != Segments ||
+                ToInt(root.ContainsKey("segmentBytes") ? root["segmentBytes"] : null, -1) != SegmentBytes)
                 return Failure("model-incompatible: input shape", version);
             if (!ToBool(root.ContainsKey("experimental") ? root["experimental"] : null, false) ||
                 !ToBool(root.ContainsKey("advisoryOnly") ? root["advisoryOnly"] : null, false))
                 return Failure("model-incompatible: advisory flags", version);
 
-            LoadedModel m = new LoadedModel();
-            m.Ok = true;
-            m.ModelVersion = version;
-            m.Architecture = arch;
-            m.ModelType = modelType;
-            m.FilePath = fullPath;
+            LoadedModelV3 m = new LoadedModelV3();
+            m.ModelVersion = version; m.Architecture = arch; m.ModelType = modelType; m.FilePath = fullPath;
 
-            // ---- labels ----
             object labelsObj;
             if (!TryGet(root, "labels", out labelsObj)) return Failure("model-incompatible: labels", version);
             Dictionary<string, object> labels = labelsObj as Dictionary<string, object>;
-            List<object> clsLabels = (labels != null && labels.ContainsKey("class")) ? labels["class"] as List<object> : null;
-            List<object> safLabels = (labels != null && labels.ContainsKey("safety")) ? labels["safety"] as List<object> : null;
-            List<object> fineLabels = (labels != null && labels.ContainsKey("fine")) ? labels["fine"] as List<object> : null;
-            List<object> fineMap = (labels != null && labels.ContainsKey("fineToClass")) ? labels["fineToClass"] as List<object> : null;
-            if (clsLabels == null || safLabels == null || clsLabels.Count != 3 || safLabels.Count != 3)
+            List<object> cls = (labels != null && labels.ContainsKey("class")) ? labels["class"] as List<object> : null;
+            List<object> fine = (labels != null && labels.ContainsKey("fine")) ? labels["fine"] as List<object> : null;
+            List<object> fmap = (labels != null && labels.ContainsKey("fineToClass")) ? labels["fineToClass"] as List<object> : null;
+            if (cls == null || cls.Count != 3 || fine == null || fine.Count != FineCount || fmap == null || fmap.Count != FineCount)
                 return Failure("model-incompatible: label count", version);
-            for (int i = 0; i < 3; i++)
-            {
-                if (!(clsLabels[i] is string) || (string)clsLabels[i] != ExpectedClassLabels[i] ||
-                    !(safLabels[i] is string) || (string)safLabels[i] != ExpectedSafetyLabels[i])
-                    return Failure("model-incompatible: label order", version);
-            }
-            if (fineLabels == null || fineLabels.Count != FineClassCount || fineMap == null || fineMap.Count != FineClassCount)
-                return Failure("model-incompatible: fine label count", version);
+            if (labels.ContainsKey("safety") || labels.ContainsKey("safetyLabels"))
+                return Failure("model-incompatible: safety head labels must not exist in v3", version);
             m.ClassLabels = ExpectedClassLabels;
-            m.SafetyLabels = ExpectedSafetyLabels;
-            m.FineLabels = new string[FineClassCount];
-            m.FineToClass = new int[FineClassCount];
-            for (int i = 0; i < FineClassCount; i++)
+            m.FineLabels = new string[FineCount]; m.FineToClass = new int[FineCount];
+            for (int i = 0; i < 3; i++)
+                if (!(cls[i] is string) || (string)cls[i] != ExpectedClassLabels[i]) return Failure("model-incompatible: class label order", version);
+            for (int i = 0; i < FineCount; i++)
             {
-                if (!(fineLabels[i] is string) || (string)fineLabels[i] != ExpectedFineLabels[i])
-                    return Failure("model-incompatible: fine label order", version);
-                int c = ToInt(fineMap[i], -1);
-                if (c != ExpectedFineToClass[i])
-                    return Failure("model-incompatible: fineToClass", version);
-                m.FineLabels[i] = (string)fineLabels[i];
-                m.FineToClass[i] = c;
+                if (!(fine[i] is string) || (string)fine[i] != ExpectedFineLabels[i]) return Failure("model-incompatible: fine label order", version);
+                if (ToInt(fmap[i], -1) != ExpectedFineToClass[i]) return Failure("model-incompatible: fineToClass", version);
+                m.FineLabels[i] = (string)fine[i]; m.FineToClass[i] = ExpectedFineToClass[i];
             }
 
-            // ---- thresholds / temperatures ----
             object thObj;
             if (!TryGet(root, "thresholds", out thObj)) return Failure("model-incompatible: thresholds", version);
             Dictionary<string, object> th = thObj as Dictionary<string, object>;
             if (th == null) return Failure("model-incompatible: thresholds", version);
             m.ThClean = ToDouble(th.ContainsKey("clean") ? th["clean"] : null, -1.0);
             m.ThBlock = ToDouble(th.ContainsKey("block") ? th["block"] : null, -1.0);
-            m.ThUser = ToDouble(th.ContainsKey("user") ? th["user"] : null, -1.0);
             m.ThConf = ToDouble(th.ContainsKey("conf") ? th["conf"] : null, -1.0);
             m.ThEntropy = ToDouble(th.ContainsKey("entropy") ? th["entropy"] : null, -1.0);
             if (!(m.ThClean > 0.0 && m.ThClean < 1.0) || !(m.ThBlock > 0.0 && m.ThBlock < 1.0) ||
-                !(m.ThUser > 0.0 && m.ThUser < 1.0) || !(m.ThConf > 0.0 && m.ThConf < 1.0) ||
-                !(m.ThEntropy > 0.0 && m.ThEntropy <= 1.0))
+                !(m.ThConf > 0.0 && m.ThConf < 1.0) || !(m.ThEntropy > 0.0 && m.ThEntropy <= 1.0))
                 return Failure("model-incompatible: thresholds", version);
+
             object tempObj;
             if (!TryGet(root, "temperature", out tempObj)) return Failure("model-incompatible: temperature", version);
             Dictionary<string, object> temp = tempObj as Dictionary<string, object>;
             if (temp == null) return Failure("model-incompatible: temperature", version);
-            m.TempSafety = ToDouble(temp.ContainsKey("safety") ? temp["safety"] : null, -1.0);
             m.TempFine = ToDouble(temp.ContainsKey("fine") ? temp["fine"] : null, -1.0);
-            if (!(m.TempSafety > 0.0 && m.TempSafety < 10.0) || !(m.TempFine > 0.0 && m.TempFine < 10.0) ||
-                double.IsNaN(m.TempSafety) || double.IsNaN(m.TempFine))
+            m.TempFeat = ToDouble(temp.ContainsKey("feat") ? temp["feat"] : null, -1.0);
+            if (!(m.TempFine > 0.0 && m.TempFine < 10.0) || !(m.TempFeat > 0.0 && m.TempFeat < 10.0))
                 return Failure("model-incompatible: temperature", version);
 
-            // ---- tensors ----
+            m.CnnWeight = ToDouble(root.ContainsKey("cnnWeight") ? root["cnnWeight"] : null, -1.0);
+            if (double.IsNaN(m.CnnWeight) || m.CnnWeight < 0.0 || m.CnnWeight > 1.0)
+                return Failure("model-incompatible: cnnWeight", version);
+            string fmode = (root.ContainsKey("featureMode") && root["featureMode"] is string) ? (string)root["featureMode"] : "";
+            if (fmode != "base" && fmode != "none") return Failure("model-incompatible: featureMode", version);
+            m.FeatureMode = fmode;
+            object cascObj;
+            if (!TryGet(root, "cascade", out cascObj)) return Failure("model-incompatible: cascade", version);
+            Dictionary<string, object> casc = cascObj as Dictionary<string, object>;
+            if (casc == null) return Failure("model-incompatible: cascade", version);
+            m.CascadeEnabled = ToBool(casc.ContainsKey("enabled") ? casc["enabled"] : null, false);
+            m.CascadeThreshold = ToDouble(casc.ContainsKey("threshold") ? casc["threshold"] : null, -1.0);
+            if (!(m.CascadeThreshold > 0.0 && m.CascadeThreshold <= 1.0)) return Failure("model-incompatible: cascade threshold", version);
+
+            object cfObj;
+            if (!TryGet(root, "features", out cfObj)) return Failure("model-incompatible: features", version);
+            Dictionary<string, object> cf = cfObj as Dictionary<string, object>;
+            if (cf == null) return Failure("model-incompatible: features", version);
+            string fk = (cf.ContainsKey("kind") && cf["kind"] is string) ? (string)cf["kind"] : "";
+            if (fk != "handcrafted-content-v3") return Failure("model-incompatible: feature kind", version);
+            int fdim = ToInt(cf.ContainsKey("dim") ? cf["dim"] : null, -1);
+            List<object> magics = cf.ContainsKey("magics") ? cf["magics"] as List<object> : null;
+            List<object> kws = cf.ContainsKey("keywords") ? cf["keywords"] as List<object> : null;
+            List<object> mean = cf.ContainsKey("mean") ? cf["mean"] as List<object> : null;
+            List<object> sd = cf.ContainsKey("sd") ? cf["sd"] as List<object> : null;
+            if (magics == null || kws == null || mean == null || sd == null) return Failure("model-incompatible: feature lists", version);
+            if (magics.Count != KnownMagicNames.Length || kws.Count < 1 || kws.Count > 256) return Failure("model-incompatible: feature list size", version);
+            if (fdim != 9 + magics.Count + kws.Count + 16 || fdim > 512) return Failure("model-incompatible: feature dim", version);
+            m.FeatureKind = fk; m.FeatureDim = fdim;
+            m.FeatureMagics = new string[magics.Count];
+            bool[] seen = new bool[KnownMagicNames.Length];
+            for (int i = 0; i < magics.Count; i++)
+            {
+                string s = magics[i] as string;
+                int ki = s == null ? -1 : Array.IndexOf(KnownMagicNames, s);
+                if (ki < 0 || seen[ki]) return Failure("model-incompatible: feature magic", version);
+                seen[ki] = true; m.FeatureMagics[i] = s;
+            }
+            m.FeatureKeywords = new string[kws.Count];
+            m.FeatureKeywordBytes = new byte[kws.Count][];
+            for (int i = 0; i < kws.Count; i++)
+            {
+                string s = kws[i] as string;
+                if (s == null || s.Length < 1 || s.Length > 64 || s.IndexOf(',') >= 0) return Failure("model-incompatible: feature keyword", version);
+                for (int j = 0; j < s.Length; j++) if (s[j] < 0x20 || s[j] > 0x7e) return Failure("model-incompatible: feature keyword", version);
+                m.FeatureKeywords[i] = s;
+                m.FeatureKeywordBytes[i] = LowerAscii(Encoding.ASCII.GetBytes(s));
+            }
+            if (mean.Count != fdim || sd.Count != fdim) return Failure("model-incompatible: feature norm length", version);
+            m.FeatureMean = new double[fdim]; m.FeatureSd = new double[fdim];
+            for (int i = 0; i < fdim; i++)
+            {
+                double mv = ToDouble(mean[i], double.NaN), sv = ToDouble(sd[i], double.NaN);
+                if (double.IsNaN(mv) || double.IsInfinity(mv) || double.IsNaN(sv) || double.IsInfinity(sv) || !(sv > 0.0))
+                    return Failure("model-incompatible: feature norm", version);
+                m.FeatureMean[i] = mv; m.FeatureSd[i] = sv;
+            }
+
             string err;
-            object stemObj;
-            if (!TryGet(root, "stem", out stemObj)) return Failure("model-incompatible: stem", version);
-            m.Stem = ParseTensor(stemObj, "stem", new int[] { StemChannels, 1, 3, 3 }, out err);
+            object eo;
+            if (!TryGet(root, "embedding", out eo)) return Failure("model-incompatible: embedding", version);
+            m.Embed = ParseEmbedding(eo, "embed", new int[] { 256, EmbDim }, out err);
+            if (m.Embed == null) return Failure("model-incompatible: " + err, version);
+            if (!TryGet(root, "segmentEmbedding", out eo)) return Failure("model-incompatible: segmentEmbedding", version);
+            m.SegEmbed = ParseEmbedding(eo, "seg_embed", new int[] { Segments, SegEmbDim }, out err);
+            if (m.SegEmbed == null) return Failure("model-incompatible: " + err, version);
+            if (!TryGet(root, "stem", out eo)) return Failure("model-incompatible: stem", version);
+            m.Stem = ParseTensor(eo, "stem", new int[] { StemOut, EmbDim + SegEmbDim, StemK }, true, out err);
             if (m.Stem == null) return Failure("model-incompatible: " + err, version);
-            Dictionary<string, object> stemDict = stemObj as Dictionary<string, object>;
-            if (ToInt(stemDict.ContainsKey("stride") ? stemDict["stride"] : null, -1) != 2 ||
-                ToInt(stemDict.ContainsKey("pad") ? stemDict["pad"] : null, -1) != 1 ||
-                !ToBool(stemDict.ContainsKey("relu") ? stemDict["relu"] : null, false))
+            Dictionary<string, object> stemD = eo as Dictionary<string, object>;
+            if (ToInt(stemD.ContainsKey("stride") ? stemD["stride"] : null, -1) != StemK || ToInt(stemD.ContainsKey("pad") ? stemD["pad"] : null, -1) != 0)
                 return Failure("model-incompatible: stem op", version);
 
             object blocksObj;
             if (!TryGet(root, "blocks", out blocksObj)) return Failure("model-incompatible: blocks", version);
-            List<object> blocksList = blocksObj as List<object>;
-            if (blocksList == null || blocksList.Count != ExpectedBlockSpecs.Length)
-                return Failure("model-incompatible: block count", version);
-            m.Blocks = new CnnBlockSpec[blocksList.Count];
-            for (int bi = 0; bi < blocksList.Count; bi++)
+            List<object> blocks = blocksObj as List<object>;
+            if (blocks == null || blocks.Count != ExpectedBlocks.Length) return Failure("model-incompatible: block count", version);
+            m.BlockDw = new CnnTensorV3[blocks.Count]; m.BlockSe1 = new CnnTensorV3[blocks.Count];
+            m.BlockSe2 = new CnnTensorV3[blocks.Count]; m.BlockPw = new CnnTensorV3[blocks.Count];
+            for (int bi = 0; bi < blocks.Count; bi++)
             {
-                Dictionary<string, object> bd = blocksList[bi] as Dictionary<string, object>;
+                Dictionary<string, object> bd = blocks[bi] as Dictionary<string, object>;
                 if (bd == null) return Failure("model-incompatible: block object", version);
-                string name = (bd.ContainsKey("name") && bd["name"] is string) ? (string)bd["name"] : "";
-                int[] exp = ExpectedBlockSpecs[bi];
-                if (name != ExpectedBlockNames[bi]) return Failure("model-incompatible: block name " + bi, version);
-                if (ToInt(bd.ContainsKey("in") ? bd["in"] : null, -1) != exp[0] ||
-                    ToInt(bd.ContainsKey("out") ? bd["out"] : null, -1) != exp[1] ||
-                    ToInt(bd.ContainsKey("expandChannels") ? bd["expandChannels"] : null, -1) != exp[2] ||
-                    ToInt(bd.ContainsKey("stride") ? bd["stride"] : null, -1) != exp[3] ||
-                    ToInt(bd.ContainsKey("seHidden") ? bd["seHidden"] : null, -1) != exp[4] ||
-                    ToInt(bd.ContainsKey("kernel") ? bd["kernel"] : null, -1) != 3 ||
-                    ToBool(bd.ContainsKey("residual") ? bd["residual"] : null, !(exp[5] == 1)) != (exp[5] == 1))
-                    return Failure("model-incompatible: block spec " + name, version);
-                CnnBlockSpec b = new CnnBlockSpec();
-                b.Name = name; b.In = exp[0]; b.Out = exp[1]; b.Expand = exp[2]; b.Stride = exp[3];
-                b.SeHidden = exp[4]; b.Residual = exp[5] == 1;
+                int[] ex = ExpectedBlocks[bi];
+                string nm = "block" + (bi + 1);
+                if ((bd.ContainsKey("name") && bd["name"] is string ? (string)bd["name"] : "") != nm) return Failure("model-incompatible: block name", version);
+                if (ToInt(bd.ContainsKey("in") ? bd["in"] : null, -1) != ex[0] || ToInt(bd.ContainsKey("out") ? bd["out"] : null, -1) != ex[1] ||
+                    ToInt(bd.ContainsKey("stride") ? bd["stride"] : null, -1) != ex[2] || ToInt(bd.ContainsKey("seHidden") ? bd["seHidden"] : null, -1) != ex[3] ||
+                    ToInt(bd.ContainsKey("kernel") ? bd["kernel"] : null, -1) != DwK || ToInt(bd.ContainsKey("pad") ? bd["pad"] : null, -1) != 2)
+                    return Failure("model-incompatible: block spec " + nm, version);
                 object sub;
-                if (!TryGet(bd, "expand", out sub)) return Failure("model-incompatible: block expand " + name, version);
-                b.ExpandW = ParseTensor(sub, name + ".expand", new int[] { b.Expand, b.In, 1, 1 }, out err);
-                if (b.ExpandW == null) return Failure("model-incompatible: " + err, version);
-                if (ToInt((sub as Dictionary<string, object>).ContainsKey("pad") ? ((Dictionary<string, object>)sub)["pad"] : null, -1) != 0)
-                    return Failure("model-incompatible: block expand pad " + name, version);
-                if (!TryGet(bd, "dw", out sub)) return Failure("model-incompatible: block dw " + name, version);
-                b.Dw = ParseTensor(sub, name + ".dw", new int[] { b.Expand, 1, 3, 3 }, out err);
-                if (b.Dw == null) return Failure("model-incompatible: " + err, version);
-                if (ToInt((sub as Dictionary<string, object>).ContainsKey("pad") ? ((Dictionary<string, object>)sub)["pad"] : null, -1) != 1)
-                    return Failure("model-incompatible: block dw pad " + name, version);
-                if (!TryGet(bd, "se1", out sub)) return Failure("model-incompatible: block se1 " + name, version);
-                b.Se1 = ParseTensor(sub, name + ".se1", new int[] { b.SeHidden, b.Expand }, out err);
-                if (b.Se1 == null) return Failure("model-incompatible: " + err, version);
-                if (!TryGet(bd, "se2", out sub)) return Failure("model-incompatible: block se2 " + name, version);
-                b.Se2 = ParseTensor(sub, name + ".se2", new int[] { b.Expand, b.SeHidden }, out err);
-                if (b.Se2 == null) return Failure("model-incompatible: " + err, version);
-                if (!TryGet(bd, "project", out sub)) return Failure("model-incompatible: block project " + name, version);
-                b.Project = ParseTensor(sub, name + ".project", new int[] { b.Out, b.Expand, 1, 1 }, out err);
-                if (b.Project == null) return Failure("model-incompatible: " + err, version);
-                if (ToInt((sub as Dictionary<string, object>).ContainsKey("pad") ? ((Dictionary<string, object>)sub)["pad"] : null, -1) != 0)
-                    return Failure("model-incompatible: block project pad " + name, version);
-                m.Blocks[bi] = b;
+                if (!TryGet(bd, "dw", out sub)) return Failure("model-incompatible: block dw", version);
+                m.BlockDw[bi] = ParseTensor(sub, nm + ".dw", new int[] { ex[0], 1, DwK }, true, out err);
+                if (m.BlockDw[bi] == null) return Failure("model-incompatible: " + err, version);
+                if (!TryGet(bd, "se1", out sub)) return Failure("model-incompatible: block se1", version);
+                m.BlockSe1[bi] = ParseTensor(sub, nm + ".se1", new int[] { ex[3], ex[0] }, true, out err);
+                if (m.BlockSe1[bi] == null) return Failure("model-incompatible: " + err, version);
+                if (!TryGet(bd, "se2", out sub)) return Failure("model-incompatible: block se2", version);
+                m.BlockSe2[bi] = ParseTensor(sub, nm + ".se2", new int[] { ex[0], ex[3] }, true, out err);
+                if (m.BlockSe2[bi] == null) return Failure("model-incompatible: " + err, version);
+                if (!TryGet(bd, "pw", out sub)) return Failure("model-incompatible: block pw", version);
+                m.BlockPw[bi] = ParseTensor(sub, nm + ".pw", new int[] { ex[1], ex[0], 1 }, true, out err);
+                if (m.BlockPw[bi] == null) return Failure("model-incompatible: " + err, version);
             }
-            m.FeatDim = 2 * LastChannels;
-            object headsObj;
-            if (!TryGet(root, "heads", out headsObj)) return Failure("model-incompatible: heads", version);
-            Dictionary<string, object> heads = headsObj as Dictionary<string, object>;
-            if (heads == null) return Failure("model-incompatible: heads", version);
-            object headObj;
-            if (!TryGet(heads, "fine", out headObj)) return Failure("model-incompatible: head fine", version);
-            m.HeadFine = ParseTensor(headObj, "head_fine", new int[] { FineClassCount, m.FeatDim }, out err);
-            if (m.HeadFine == null) return Failure("model-incompatible: " + err, version);
-            if (!TryGet(heads, "safety", out headObj)) return Failure("model-incompatible: head safety", version);
-            m.HeadSafety = ParseTensor(headObj, "head_safety", new int[] { 3, m.FeatDim }, out err);
-            if (m.HeadSafety == null) return Failure("model-incompatible: " + err, version);
+            if (!TryGet(root, "head", out eo)) return Failure("model-incompatible: head", version);
+            m.Head = ParseTensor(eo, "head_fine", new int[] { FineCount, 192 }, true, out err);
+            if (m.Head == null) return Failure("model-incompatible: " + err, version);
+            if (!TryGet(root, "featureHead", out eo)) return Failure("model-incompatible: featureHead", version);
+            m.FeatHead = ParseTensor(eo, "feat_fine", new int[] { FineCount, fdim }, true, out err);
+            if (m.FeatHead == null) return Failure("model-incompatible: " + err, version);
 
-            // ---- content-feature branch (content-only handcrafted 4KB-byte statistics) ----
-            m.CnnWeight = ToDouble(root.ContainsKey("cnnWeight") ? root["cnnWeight"] : null, -1.0);
-            if (double.IsNaN(m.CnnWeight) || double.IsInfinity(m.CnnWeight) || m.CnnWeight < 0.0 || m.CnnWeight > 2.0)
-                return Failure("model-incompatible: cnnWeight", version);
-            object cfObj;
-            if (!TryGet(root, "contentFeatures", out cfObj)) return Failure("model-incompatible: contentFeatures", version);
-            Dictionary<string, object> cf = cfObj as Dictionary<string, object>;
-            if (cf == null) return Failure("model-incompatible: contentFeatures", version);
-            string fk = (cf.ContainsKey("kind") && cf["kind"] is string) ? (string)cf["kind"] : "";
-            if (fk != "handcrafted-content-v1") return Failure("model-incompatible: feature kind", version);
-            int fdim = ToInt(cf.ContainsKey("dim") ? cf["dim"] : null, -1);
-            List<object> magicsList = cf.ContainsKey("magics") ? cf["magics"] as List<object> : null;
-            List<object> kwList = cf.ContainsKey("keywords") ? cf["keywords"] as List<object> : null;
-            List<object> meanList = cf.ContainsKey("mean") ? cf["mean"] as List<object> : null;
-            List<object> sdList = cf.ContainsKey("sd") ? cf["sd"] as List<object> : null;
-            if (magicsList == null || kwList == null || meanList == null || sdList == null)
-                return Failure("model-incompatible: feature lists", version);
-            if (magicsList.Count != KnownMagicNames.Length || kwList.Count < 1 || kwList.Count > 256)
-                return Failure("model-incompatible: feature list size", version);
-            if (fdim != 9 + magicsList.Count + kwList.Count + 16 || fdim > 512)
-                return Failure("model-incompatible: feature dim", version);
-            m.FeatureKind = fk;
-            m.FeatureDim = fdim;
-            m.FeatureMagics = new string[magicsList.Count];
-            bool[] seenMagic = new bool[KnownMagicNames.Length];
-            for (int i = 0; i < magicsList.Count; i++)
-            {
-                string s = magicsList[i] as string;
-                int ki = s == null ? -1 : Array.IndexOf(KnownMagicNames, s);
-                if (ki < 0 || seenMagic[ki]) return Failure("model-incompatible: feature magic name", version);
-                seenMagic[ki] = true;
-                m.FeatureMagics[i] = s;
-            }
-            m.FeatureKeywords = new string[kwList.Count];
-            for (int i = 0; i < kwList.Count; i++)
-            {
-                string s = kwList[i] as string;
-                if (s == null || s.Length < 1 || s.Length > 64 || s.IndexOf(',') >= 0)
-                    return Failure("model-incompatible: feature keyword", version);
-                for (int j = 0; j < s.Length; j++) { if (s[j] < 0x20 || s[j] > 0x7e) return Failure("model-incompatible: feature keyword", version); }
-                m.FeatureKeywords[i] = s;
-            }
-            m.FeatureKeywordBytes = new byte[m.FeatureKeywords.Length][];
-            for (int i = 0; i < m.FeatureKeywords.Length; i++) m.FeatureKeywordBytes[i] = LowerAscii(Encoding.ASCII.GetBytes(m.FeatureKeywords[i]));
-            if (meanList.Count != fdim || sdList.Count != fdim)
-                return Failure("model-incompatible: feature norm length", version);
-            m.FeatureMean = new double[fdim];
-            m.FeatureSd = new double[fdim];
-            for (int i = 0; i < fdim; i++)
-            {
-                if (!(meanList[i] is double) || !(sdList[i] is double))
-                    return Failure("model-incompatible: feature norm type", version);
-                double mv = (double)meanList[i];
-                double sv = (double)sdList[i];
-                if (double.IsNaN(mv) || double.IsInfinity(mv) || double.IsNaN(sv) || double.IsInfinity(sv) || !(sv > 0.0))
-                    return Failure("model-incompatible: feature norm value", version);
-                m.FeatureMean[i] = mv;
-                m.FeatureSd[i] = sv;
-            }
-            object fobj;
-            if (!TryGet(cf, "fine", out fobj)) return Failure("model-incompatible: feature fine head", version);
-            m.FeatFine = ParseTensor(fobj, "feat_fine", new int[] { FineClassCount, fdim }, out err);
-            if (m.FeatFine == null) return Failure("model-incompatible: " + err, version);
-            if (!TryGet(cf, "safety", out fobj)) return Failure("model-incompatible: feature safety head", version);
-            m.FeatSafety = ParseTensor(fobj, "feat_safety", new int[] { 3, fdim }, out err);
-            if (m.FeatSafety == null) return Failure("model-incompatible: " + err, version);
-
-            // ---- model hash ----
             string declared = (root.ContainsKey("modelHash") && root["modelHash"] is string) ? (string)root["modelHash"] : "";
             if (declared.Length != 64) return Failure("model-hash-mismatch", version);
             m.ModelHash = ComputeModelHash(m);
-            if (!string.Equals(m.ModelHash, declared, StringComparison.OrdinalIgnoreCase))
-                return Failure("model-hash-mismatch", version);
+            if (!string.Equals(m.ModelHash, declared, StringComparison.OrdinalIgnoreCase)) return Failure("model-hash-mismatch", version);
             m.Ok = true;
             return m;
         }
 
-        // ------------------------------------------------------------------
-        // Inference
-        // ------------------------------------------------------------------
-        // Per-thread scratch pool for large inference intermediates (avoids LOH churn/GC spikes).
-        [ThreadStatic] private static List<double[]> _borrowed;
-        [ThreadStatic] private static Dictionary<int, Stack<double[]>> _pool;
-
-        private static double[] Alloc(int n)
-        {
-            if (_pool == null) _pool = new Dictionary<int, Stack<double[]>>();
-            if (_borrowed == null) _borrowed = new List<double[]>();
-            Stack<double[]> st;
-            double[] a = null;
-            if (_pool.TryGetValue(n, out st) && st.Count > 0) a = st.Pop();
-            if (a == null) a = new double[n];
-            else Array.Clear(a, 0, n);
-            _borrowed.Add(a);
-            return a;
-        }
-
-        private static void ReleaseBorrowed()
-        {
-            if (_borrowed == null || _pool == null) return;
-            for (int i = 0; i < _borrowed.Count; i++)
-            {
-                double[] a = _borrowed[i];
-                Stack<double[]> st;
-                if (!_pool.TryGetValue(a.Length, out st)) { st = new Stack<double[]>(); _pool[a.Length] = st; }
-                st.Push(a);
-            }
-            _borrowed.Clear();
-        }
-
-        private static ContentPrediction NeutralPrediction(LoadedModel model, bool neutral, string reason)
-        {
-            ContentPrediction p = new ContentPrediction();
-            p.Ok = false;
-            p.Neutral = neutral;
-            p.Error = reason ?? "";
-            p.ModelVersion = model != null ? (model.ModelVersion ?? "") : "";
-            p.ContentClass = "";
-            p.Safety = "";
-            p.ClassConfidence = 0.0;
-            p.SafetyConfidence = 0.0;
-            p.CleanScore = 0.0;
-            p.BlockProbability = 0.0;
-            p.ReviewProbability = 0.0;
-            p.SampledBytes = 0;
-            return p;
-        }
-
-        public static string GetModelVersion(string modelPath)
-        {
-            LoadedModel m = LoadModel(modelPath);
-            return (m.Ok && m.ModelVersion != null) ? m.ModelVersion : "";
-        }
-
-        public static ContentPrediction ClassifyFile(string path, string modelPath)
-        {
-            LoadedModel model = LoadModel(modelPath);
-            if (!model.Ok) return NeutralPrediction(model, true, model.Error);
-            byte[] sample;
-            try { sample = SampleFileBytes(path); }
-            catch (Exception ex) { return NeutralPrediction(model, true, "sample-read-error: " + ex.Message); }
-            try { return PredictWithModel(sample, model); }
-            catch (Exception ex) { return NeutralPrediction(model, true, "inference-error: " + ex.Message); }
-        }
-
-        public static ContentPrediction ClassifySample(byte[] sample, string modelPath)
-        {
-            LoadedModel model = LoadModel(modelPath);
-            if (!model.Ok) return NeutralPrediction(model, true, model.Error);
-            try { return PredictWithModel(sample, model); }
-            catch (Exception ex) { return NeutralPrediction(model, true, "inference-error: " + ex.Message); }
-        }
-
-        // ------------------------------------------------------------------
-        // Content-only handcrafted features (must match ml/content_common.py baseline_features).
-        // Uses only the 4096-byte content sample: no path, filename or other metadata.
-        // ------------------------------------------------------------------
         private static bool IsAsciiWs(byte b) { return b == 32 || (b >= 9 && b <= 13); }
 
         private static byte[] LowerAscii(byte[] s)
         {
             byte[] r = new byte[s.Length];
-            for (int i = 0; i < s.Length; i++)
-            {
-                byte b = s[i];
-                r[i] = (b >= 65 && b <= 90) ? (byte)(b + 32) : b;
-            }
+            for (int i = 0; i < s.Length; i++) { byte b = s[i]; r[i] = (b >= 65 && b <= 90) ? (byte)(b + 32) : b; }
             return r;
         }
 
@@ -782,12 +654,11 @@ namespace CacheSluice
                 byte[] pat = pats[p];
                 if (pat.Length > s.Length) continue;
                 bool ok = true;
-                for (int i = 0; i < pat.Length; i++) { if (s[i] != pat[i]) { ok = false; break; } }
+                for (int i = 0; i < pat.Length; i++) if (s[i] != pat[i]) { ok = false; break; }
                 if (ok) return true;
             }
             return false;
         }
-
 
         private static bool CheckMagic(string name, byte[] input, byte[] low, double printable)
         {
@@ -802,9 +673,7 @@ namespace CacheSluice
                 case "dxil": return IndexOfBytes(input, PatDxil, 0, Math.Min(128, n)) >= 0;
                 case "elf": return StartsWithBytes(input, PatElf);
                 case "gzip": return StartsWithBytes(input, PatGzip);
-                case "html":
-                    return IndexOfBytes(low, PatDoctype, 0, Math.Min(256, n)) >= 0 ||
-                           IndexOfBytes(low, PatHtml, 0, Math.Min(256, n)) >= 0;
+                case "html": return IndexOfBytes(low, PatDoctype, 0, Math.Min(256, n)) >= 0 || IndexOfBytes(low, PatHtml, 0, Math.Min(256, n)) >= 0;
                 case "jpg": return StartsWithBytes(input, PatJpg);
                 case "json":
                     {
@@ -812,8 +681,7 @@ namespace CacheSluice
                         while (f < n && IsAsciiWs(input[f])) f++;
                         return f < n && (input[f] == (byte)'{' || input[f] == (byte)'[') && printable > 0.85;
                     }
-                case "leveldb_table":
-                    return IndexOfBytes(input, PatLeveldb, Math.Max(0, n - 64), n) >= 0;
+                case "leveldb_table": return IndexOfBytes(input, PatLeveldb, Math.Max(0, n - 64), n) >= 0;
                 case "macho":
                     if (n < 4) return false;
                     return (input[0] == 0xCF && input[1] == 0xFA && input[2] == 0xED && input[3] == 0xFE) ||
@@ -831,8 +699,7 @@ namespace CacheSluice
                     if (n < 4) return false;
                     return input[0] == 0x37 && input[1] == 0x7F && input[2] == 0x06 && (input[3] == 0x82 || input[3] == 0x83);
                 case "ttf": return StartsWithBytes(input, PatTtf);
-                case "v8":
-                    return StartsWithBytes(input, PatV8CC) || IndexOfBytes(input, PatV8Code, 0, Math.Min(256, n)) >= 0;
+                case "v8": return StartsWithBytes(input, PatV8CC) || IndexOfBytes(input, PatV8Code, 0, Math.Min(256, n)) >= 0;
                 case "wasm": return StartsWithBytes(input, PatWasm);
                 case "woff": return StartsWithBytes(input, PatWoff);
                 case "woff2": return StartsWithBytes(input, PatWoff2);
@@ -849,13 +716,12 @@ namespace CacheSluice
                         }
                         return true;
                     }
-                case "zip":
-                    return StartsWithBytes(input, PatZip1, PatZip2);
+                case "zip": return StartsWithBytes(input, PatZip1, PatZip2);
                 default: return false;
             }
         }
 
-        private static double[] ContentFeatureVector(byte[] input, LoadedModel model)
+        private static double[] ContentFeatureVector(byte[] input, LoadedModelV3 model)
         {
             int n = input.Length;
             double nD = n == 0 ? 1.0 : (double)n;
@@ -877,32 +743,21 @@ namespace CacheSluice
             double log2 = Math.Log(2.0);
             for (int i = 0; i < 256; i++)
             {
-                if (counts[i] > 0)
-                {
-                    double p = counts[i] / nD;
-                    h -= p * (Math.Log(p) / log2);
-                }
+                if (counts[i] > 0) { double p = counts[i] / nD; h -= p * (Math.Log(p) / log2); }
             }
             double entropy = h / 8.0;
             double printable = printableCount / nD;
+            int tz = 0;
+            for (int i = n - 1; i >= 0 && input[i] == 0; i--) tz++;
             byte[] low = LowerAscii(input);
             double[] f = new double[model.FeatureDim];
-            f[0] = entropy;
-            f[1] = printable;
-            f[2] = nul / nD;
-            f[3] = high / nD;
-            f[4] = alpha / nD;
-            f[5] = digit / nD;
-            f[6] = spaces / nD;
-            f[7] = newline / nD;
-            f[8] = (double)n;
+            f[0] = entropy; f[1] = printable; f[2] = nul / nD; f[3] = high / nD;
+            f[4] = alpha / nD; f[5] = digit / nD; f[6] = spaces / nD; f[7] = newline / nD;
+            f[8] = tz / nD;
             int idx = 9;
             for (int i = 0; i < model.FeatureMagics.Length; i++) f[idx++] = CheckMagic(model.FeatureMagics[i], input, low, printable) ? 1.0 : 0.0;
             byte[][] kws = model.FeatureKeywordBytes;
-            for (int i = 0; i < kws.Length; i++)
-            {
-                f[idx++] = IndexOfBytes(low, kws[i], 0, low.Length) >= 0 ? 1.0 : 0.0;
-            }
+            for (int i = 0; i < kws.Length; i++) f[idx++] = IndexOfBytes(low, kws[i], 0, low.Length) >= 0 ? 1.0 : 0.0;
             int[] hist = new int[16];
             for (int i = 0; i < n; i++) hist[input[i] >> 4]++;
             for (int i = 0; i < 16; i++) f[idx++] = hist[i] / nD;
@@ -910,299 +765,7 @@ namespace CacheSluice
             return f;
         }
 
-        private static ContentPrediction PredictWithModel(byte[] sample, LoadedModel model)
-        {
-            if (sample == null) sample = new byte[0];
-            byte[] input = new byte[SampleBytes];
-            int copyLen = Math.Min(sample.Length, SampleBytes);
-            Buffer.BlockCopy(sample, 0, input, 0, copyLen);
-            double[] x = Alloc(SampleBytes);
-            for (int i = 0; i < SampleBytes; i++) x[i] = input[i] / 255.0 - 0.5;
-            int C = 1, H = ImageH, W = ImageW;
-            Stopwatch sw = Stopwatch.StartNew();
-
-            try
-            {
-                // stem: Conv 3x3 s2 pad 1 (BN folded) + ReLU
-                x = Conv3x3Seq(x, ref C, ref H, ref W, model.Stem, 2, 1, true);
-                for (int bi = 0; bi < model.Blocks.Length; bi++)
-                {
-                    CnnBlockSpec b = model.Blocks[bi];
-                    int E = b.Expand;
-                    double[] e = Conv1x1(x, C, H, W, b.ExpandW, true);
-                    double[] d = Dw3x3(e, E, H, W, b.Dw, b.Stride, 1, true);
-                    int Ho = (H + 2 - 3) / b.Stride + 1;
-                    int Wo = (W + 2 - 3) / b.Stride + 1;
-                    double[] s = SqueezeExcite(d, E, Ho, Wo, b.Se1, b.Se2);
-                    double[] proj = Conv1x1(s, E, Ho, Wo, b.Project, false);
-                    if (b.Residual)
-                    {
-                        for (int i = 0; i < proj.Length; i++) proj[i] += x[i];
-                    }
-                    x = proj; C = b.Out; H = Ho; W = Wo;
-                }
-                // head features: concat(global average pool, global max pool)
-                int plane = H * W;
-                double[] feat = Alloc(model.FeatDim);
-                for (int c = 0; c < C; c++)
-                {
-                    int baseIdx = c * plane;
-                    double sum = 0.0;
-                    double max = double.NegativeInfinity;
-                    for (int i = 0; i < plane; i++)
-                    {
-                        double v = x[baseIdx + i];
-                        sum += v;
-                        if (v > max) max = v;
-                    }
-                    feat[c] = sum / plane;
-                    feat[C + c] = max;
-                }
-                double[] cnnFine = Dense(feat, model.HeadFine, model.FineLabels.Length);
-                double[] cnnSafe = Dense(feat, model.HeadSafety, 3);
-                double[] contentFeat = ContentFeatureVector(input, model);
-                double[] featFine = Dense(contentFeat, model.FeatFine, model.FineLabels.Length);
-                double[] featSafe = Dense(contentFeat, model.FeatSafety, 3);
-                double[] logitsFine = new double[cnnFine.Length];
-                double[] logitsSafe = new double[3];
-                for (int i = 0; i < logitsFine.Length; i++) logitsFine[i] = featFine[i] + model.CnnWeight * cnnFine[i];
-                for (int i = 0; i < 3; i++) logitsSafe[i] = featSafe[i] + model.CnnWeight * cnnSafe[i];
-                double[] pf = Softmax(logitsFine, model.TempFine);
-                double[] ps = Softmax(logitsSafe, model.TempSafety);
-                double[] pc = new double[3];
-                for (int i = 0; i < pf.Length; i++) pc[model.FineToClass[i]] += pf[i];
-                double pclean = ps[0];
-                double pblock = ps[2];
-                double puser = pc[2];
-                double pcache = pc[0];
-                double confS = Math.Max(ps[0], Math.Max(ps[1], ps[2]));
-                double entropy = 0.0;
-                for (int i = 0; i < 3; i++)
-                {
-                    if (ps[i] > 1e-300) entropy -= ps[i] * Math.Log(ps[i]);
-                }
-                entropy /= Math.Log(3.0);
-                if (entropy < 0.0) entropy = 0.0;
-                if (entropy > 1.0) entropy = 1.0;
-                bool isBlock = pblock >= model.ThBlock || puser >= model.ThUser;
-                bool canClean = !isBlock && pclean >= model.ThClean && pcache >= model.ThClean &&
-                                confS >= model.ThConf && entropy <= model.ThEntropy;
-                string safety;
-                double safetyConf;
-                double cleanScore = Math.Min(pclean, pcache);
-                if (isBlock)
-                {
-                    safety = "block"; safetyConf = pblock;
-                }
-                else if (canClean)
-                {
-                    safety = "clean"; safetyConf = cleanScore;
-                }
-                else
-                {
-                    safety = "review";
-                    safetyConf = 1.0 - Math.Max(pblock, pclean);
-                    if (safetyConf < 0.0) safetyConf = 0.0;
-                    if (safetyConf > 1.0) safetyConf = 1.0;
-                }
-                int classIdx = 0;
-                for (int i = 1; i < 3; i++) if (pc[i] > pc[classIdx]) classIdx = i;
-                sw.Stop();
-
-                ContentPrediction p = new ContentPrediction();
-                p.Ok = true;
-                p.Neutral = false;
-                p.Error = "";
-                p.ModelVersion = model.ModelVersion ?? "";
-                p.ContentClass = ExpectedClassLabels[classIdx];
-                p.Safety = safety;
-                p.ClassConfidence = Round4(pc[classIdx]);
-                p.SafetyConfidence = Round4(safetyConf);
-                p.CleanScore = Round4(cleanScore);
-                p.BlockProbability = Round4(pblock);
-                p.ReviewProbability = Round4(ps[1]);
-                p.ClassProbs = new double[] { Round6(pc[0]), Round6(pc[1]), Round6(pc[2]) };
-                p.SafetyProbs = new double[] { Round6(ps[0]), Round6(ps[1]), Round6(ps[2]) };
-                p.AvgProbs = new double[] { p.ClassProbs[0], p.ClassProbs[1], p.ClassProbs[2] };
-                p.FineProbs = new double[pf.Length];
-                for (int i = 0; i < pf.Length; i++) p.FineProbs[i] = Round6(pf[i]);
-                p.LatencyMs = sw.Elapsed.TotalMilliseconds;
-                p.SampledBytes = SampleBytes;
-                return p;
-            }
-            finally
-            {
-                ReleaseBorrowed();
-            }
-        }
-
-        private static double Round4(double v) { return Math.Round(v, 4, MidpointRounding.AwayFromZero); }
-        private static double Round6(double v) { return Math.Round(v, 6, MidpointRounding.AwayFromZero); }
-
-        private static double[] Pad1(double[] x, int C, int H, int W, out int Hp, out int Wp)
-        {
-            Hp = H + 2; Wp = W + 2;
-            double[] xp = Alloc(C * Hp * Wp);
-            for (int c = 0; c < C; c++)
-            {
-                int src = c * H * W;
-                int dst = c * Hp * Wp;
-                for (int y = 0; y < H; y++)
-                {
-                    int s = src + y * W;
-                    int d = dst + (y + 1) * Wp + 1;
-                    for (int xx = 0; xx < W; xx++) xp[d + xx] = x[s + xx];
-                }
-            }
-            return xp;
-        }
-
-        // Standard 3x3 convolution (groups=1, input channels may be >1), stride/pad, folded BN bias.
-        private static double[] Conv3x3Seq(double[] x, ref int C, ref int H, ref int W, CnnTensor t, int stride, int pad, bool relu)
-        {
-            int O = t.Shape[0];
-            int Cin = t.Shape[1];
-            if (Cin * 1 != C) throw new InvalidOperationException("stem channel mismatch");
-            int Hp, Wp;
-            double[] xp = Pad1(x, C, H, W, out Hp, out Wp);
-            int Hout = (H + 2 - 3) / stride + 1;
-            int Wout = (W + 2 - 3) / stride + 1;
-            double[] y = Alloc(O * Hout * Wout);
-            int plane = Hout * Wout;
-            for (int o = 0; o < O; o++)
-            {
-                int wBase = o * Cin * 9;
-                double bias = t.Bias[o];
-                int yBase = o * plane;
-                for (int oy = 0; oy < Hout; oy++)
-                {
-                    int iy = oy * stride;
-                    for (int ox = 0; ox < Wout; ox++)
-                    {
-                        int ix = ox * stride;
-                        double sum = bias;
-                        for (int c = 0; c < Cin; c++)
-                        {
-                            int xBase = c * Hp * Wp + iy * Wp + ix;
-                            int wc = wBase + c * 9;
-                            sum += t.W[wc] * xp[xBase] + t.W[wc + 1] * xp[xBase + 1] + t.W[wc + 2] * xp[xBase + 2]
-                                 + t.W[wc + 3] * xp[xBase + Wp] + t.W[wc + 4] * xp[xBase + Wp + 1] + t.W[wc + 5] * xp[xBase + Wp + 2]
-                                 + t.W[wc + 6] * xp[xBase + 2 * Wp] + t.W[wc + 7] * xp[xBase + 2 * Wp + 1] + t.W[wc + 8] * xp[xBase + 2 * Wp + 2];
-                        }
-                        y[yBase + oy * Wout + ox] = relu && sum < 0.0 ? 0.0 : sum;
-                    }
-                }
-            }
-            C = O; H = Hout; W = Wout;
-            return y;
-        }
-
-        // 1x1 convolution, optional ReLU (applied after the folded BN bias).
-        private static double[] Conv1x1(double[] x, int C, int H, int W, CnnTensor t, bool relu)
-        {
-            int O = t.Shape[0];
-            if (t.Shape[1] != C || t.Shape[2] != 1 || t.Shape[3] != 1) throw new InvalidOperationException("1x1 shape mismatch");
-            int plane = H * W;
-            double[] y = Alloc(O * plane);
-            for (int o = 0; o < O; o++)
-            {
-                int yBase = o * plane;
-                for (int i = 0; i < plane; i++) y[yBase + i] = 0.0;
-                int wBase = o * C;
-                for (int c = 0; c < C; c++)
-                {
-                    double w = t.W[wBase + c];
-                    int xBase = c * plane;
-                    for (int i = 0; i < plane; i++) y[yBase + i] += w * x[xBase + i];
-                }
-                double bias = t.Bias[o];
-                if (relu)
-                {
-                    for (int i = 0; i < plane; i++) { double v = y[yBase + i] + bias; y[yBase + i] = v > 0.0 ? v : 0.0; }
-                }
-                else
-                {
-                    for (int i = 0; i < plane; i++) y[yBase + i] += bias;
-                }
-            }
-            return y;
-        }
-
-        // Depthwise 3x3 convolution, stride 1 or 2, pad 1, optional ReLU.
-        private static double[] Dw3x3(double[] x, int C, int H, int W, CnnTensor t, int stride, int pad, bool relu)
-        {
-            if (t.Shape[0] != C || t.Shape[1] != 1 || t.Shape[2] != 3 || t.Shape[3] != 3) throw new InvalidOperationException("dw shape mismatch");
-            int Hp, Wp;
-            double[] xp = Pad1(x, C, H, W, out Hp, out Wp);
-            int Hout = (H + 2 - 3) / stride + 1;
-            int Wout = (W + 2 - 3) / stride + 1;
-            double[] y = Alloc(C * Hout * Wout);
-            int plane = Hout * Wout;
-            for (int c = 0; c < C; c++)
-            {
-                int wBase = c * 9;
-                double w0 = t.W[wBase], w1 = t.W[wBase + 1], w2 = t.W[wBase + 2];
-                double w3 = t.W[wBase + 3], w4 = t.W[wBase + 4], w5 = t.W[wBase + 5];
-                double w6 = t.W[wBase + 6], w7 = t.W[wBase + 7], w8 = t.W[wBase + 8];
-                double bias = t.Bias[c];
-                int yBase = c * plane;
-                int xBase = c * Hp * Wp;
-                for (int oy = 0; oy < Hout; oy++)
-                {
-                    int iy = oy * stride;
-                    for (int ox = 0; ox < Wout; ox++)
-                    {
-                        int ix = ox * stride;
-                        int b = xBase + iy * Wp + ix;
-                        double sum = bias + w0 * xp[b] + w1 * xp[b + 1] + w2 * xp[b + 2]
-                                     + w3 * xp[b + Wp] + w4 * xp[b + Wp + 1] + w5 * xp[b + Wp + 2]
-                                     + w6 * xp[b + 2 * Wp] + w7 * xp[b + 2 * Wp + 1] + w8 * xp[b + 2 * Wp + 2];
-                        y[yBase + oy * Wout + ox] = relu && sum < 0.0 ? 0.0 : sum;
-                    }
-                }
-            }
-            return y;
-        }
-
-        private static double[] SqueezeExcite(double[] x, int C, int H, int W, CnnTensor se1, CnnTensor se2)
-        {
-            int hidden = se1.Shape[0];
-            int plane = H * W;
-            double[] s = new double[C];
-            for (int c = 0; c < C; c++)
-            {
-                int baseIdx = c * plane;
-                double sum = 0.0;
-                for (int i = 0; i < plane; i++) sum += x[baseIdx + i];
-                s[c] = sum / plane;
-            }
-            double[] h = new double[hidden];
-            for (int j = 0; j < hidden; j++)
-            {
-                double sum = se1.Bias[j];
-                int wBase = j * C;
-                for (int c = 0; c < C; c++) sum += se1.W[wBase + c] * s[c];
-                h[j] = sum > 0.0 ? sum : 0.0;
-            }
-            double[] g = new double[C];
-            for (int c = 0; c < C; c++)
-            {
-                double sum = se2.Bias[c];
-                int wBase = c * hidden;
-                for (int j = 0; j < hidden; j++) sum += se2.W[wBase + j] * h[j];
-                g[c] = 1.0 / (1.0 + Math.Exp(-sum));
-            }
-            double[] y = Alloc(x.Length);
-            for (int c = 0; c < C; c++)
-            {
-                double gc = g[c];
-                int baseIdx = c * plane;
-                for (int i = 0; i < plane; i++) y[baseIdx + i] = x[baseIdx + i] * gc;
-            }
-            return y;
-        }
-
-        private static double[] Dense(double[] input, CnnTensor t, int O)
+        private static double[] Dense(double[] input, CnnTensorV3 t, int O)
         {
             int D = t.Shape[1];
             if (input.Length != D) throw new InvalidOperationException("linear shape mismatch");
@@ -1210,8 +773,8 @@ namespace CacheSluice
             for (int o = 0; o < O; o++)
             {
                 double s = t.Bias[o];
-                int wBase = o * D;
-                for (int i = 0; i < D; i++) s += t.W[wBase + i] * input[i];
+                int wb = o * D;
+                for (int i = 0; i < D; i++) s += t.W[wb + i] * input[i];
                 z[o] = s;
             }
             return z;
@@ -1222,21 +785,260 @@ namespace CacheSluice
             int n = logits.Length;
             double max = double.NegativeInfinity;
             double[] z = new double[n];
-            for (int i = 0; i < n; i++)
-            {
-                z[i] = logits[i] / temperature;
-                if (z[i] > max) max = z[i];
-            }
+            for (int i = 0; i < n; i++) { z[i] = logits[i] / temperature; if (z[i] > max) max = z[i]; }
             double sum = 0.0;
             double[] e = new double[n];
-            for (int i = 0; i < n; i++)
-            {
-                e[i] = Math.Exp(z[i] - max);
-                sum += e[i];
-            }
+            for (int i = 0; i < n; i++) { e[i] = Math.Exp(z[i] - max); sum += e[i]; }
             for (int i = 0; i < n; i++) e[i] /= sum;
             return e;
         }
+
+        private static double[] CnnLogits(byte[] input, LoadedModelV3 m)
+        {
+            int Cin = EmbDim + SegEmbDim;
+            double[] h = new double[Cin * SampleBytes];
+            double[] emb = m.Embed.W, seg = m.SegEmbed.W;
+            for (int pos = 0; pos < SampleBytes; pos++)
+            {
+                int v = input[pos];
+                int segId = pos >> 10;
+                int eb = v * EmbDim, sb = segId * SegEmbDim;
+                for (int c = 0; c < EmbDim; c++) h[c * SampleBytes + pos] = emb[eb + c];
+                for (int c = 0; c < SegEmbDim; c++) h[(EmbDim + c) * SampleBytes + pos] = seg[sb + c];
+            }
+            int L0 = SampleBytes / StemK;
+            double[] stem = m.Stem.W;
+            double[] a = new double[StemOut * L0];
+            for (int o = 0; o < StemOut; o++)
+            {
+                double bias = m.Stem.Bias[o];
+                int wb = o * Cin * StemK;
+                int yb = o * L0;
+                for (int p = 0; p < L0; p++)
+                {
+                    double sum = bias;
+                    int pb = p * StemK;
+                    for (int c = 0; c < Cin; c++)
+                    {
+                        int xb = c * SampleBytes + pb;
+                        int wc = wb + c * StemK;
+                        for (int k = 0; k < StemK; k++) sum += stem[wc + k] * h[xb + k];
+                    }
+                    a[yb + p] = sum > 0.0 ? sum : 0.0;
+                }
+            }
+            double[] cur = a; int C = StemOut; int L = L0;
+            for (int bi = 0; bi < m.BlockDw.Length; bi++)
+            {
+                int[] ex = ExpectedBlocks[bi];
+                int inC = ex[0], outC = ex[1], stride = ex[2], seH = ex[3];
+                CnnTensorV3 dw = m.BlockDw[bi], se1 = m.BlockSe1[bi], se2 = m.BlockSe2[bi], pw = m.BlockPw[bi];
+                int Lo = (L + 4 - DwK) / stride + 1;
+                double[] d = new double[inC * Lo];
+                for (int c = 0; c < inC; c++)
+                {
+                    int wb = c * DwK; double bias = dw.Bias[c]; int xb = c * L; int yb = c * Lo;
+                    for (int o = 0; o < Lo; o++)
+                    {
+                        double sum = bias;
+                        int start = o * stride - 2;
+                        for (int t = 0; t < DwK; t++)
+                        {
+                            int xi = start + t;
+                            if (xi >= 0 && xi < L) sum += dw.W[wb + t] * cur[xb + xi];
+                        }
+                        d[yb + o] = sum > 0.0 ? sum : 0.0;
+                    }
+                }
+                double[] s = new double[inC];
+                for (int c = 0; c < inC; c++)
+                {
+                    double sum = 0.0; int xb = c * Lo;
+                    for (int i = 0; i < Lo; i++) sum += d[xb + i];
+                    s[c] = sum / Lo;
+                }
+                double[] h1 = new double[seH];
+                for (int j = 0; j < seH; j++)
+                {
+                    double sum = se1.Bias[j]; int wb = j * inC;
+                    for (int c = 0; c < inC; c++) sum += se1.W[wb + c] * s[c];
+                    h1[j] = sum > 0.0 ? sum : 0.0;
+                }
+                double[] g = new double[inC];
+                for (int c = 0; c < inC; c++)
+                {
+                    double sum = se2.Bias[c]; int wb = c * seH;
+                    for (int j = 0; j < seH; j++) sum += se2.W[wb + j] * h1[j];
+                    g[c] = 1.0 / (1.0 + Math.Exp(-sum));
+                }
+                for (int c = 0; c < inC; c++) { double gc = g[c]; int xb = c * Lo; for (int i = 0; i < Lo; i++) d[xb + i] *= gc; }
+                double[] p = new double[outC * Lo];
+                for (int o = 0; o < outC; o++)
+                {
+                    double bias = pw.Bias[o]; int wb = o * inC; int yb = o * Lo;
+                    for (int i = 0; i < Lo; i++)
+                    {
+                        double sum = bias;
+                        for (int c = 0; c < inC; c++) sum += pw.W[wb + c] * d[c * Lo + i];
+                        p[yb + i] = sum > 0.0 ? sum : 0.0;
+                    }
+                }
+                cur = p; C = outC; L = Lo;
+            }
+            double[] feat = new double[2 * C];
+            for (int c = 0; c < C; c++)
+            {
+                double sum = 0.0, max = double.NegativeInfinity; int xb = c * L;
+                for (int i = 0; i < L; i++) { double v = cur[xb + i]; sum += v; if (v > max) max = v; }
+                feat[c] = sum / L; feat[C + c] = max;
+            }
+            return Dense(feat, m.Head, FineCount);
+        }
+
+        private static double NormalizedEntropy(double[] p)
+        {
+            double e = 0.0;
+            for (int i = 0; i < p.Length; i++) if (p[i] > 1e-300) e -= p[i] * Math.Log(p[i]);
+            e /= Math.Log(p.Length);
+            if (e < 0.0) e = 0.0;
+            if (e > 1.0) e = 1.0;
+            return e;
+        }
+
+        private static ContentPrediction PredictWithModel(byte[] input, LoadedModelV3 m)
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            double[] zf = null, pf = null;
+            bool skipped = false;
+            bool featureOnly = (m.CnnWeight == 0.0 && m.FeatureMode == "base");
+            if (m.FeatureMode == "base")
+            {
+                double[] fv = ContentFeatureVector(input, m);
+                zf = Dense(fv, m.FeatHead, FineCount);
+                pf = Softmax(zf, m.TempFeat);
+                double maxPf = 0.0;
+                for (int i = 0; i < pf.Length; i++) if (pf[i] > maxPf) maxPf = pf[i];
+                if (!featureOnly && m.CascadeEnabled && maxPf >= m.CascadeThreshold) skipped = true;
+            }
+            double[] p;
+            if (featureOnly || skipped)
+            {
+                p = pf;
+            }
+            else
+            {
+                double[] zc = CnnLogits(input, m);
+                double[] z = new double[FineCount];
+                if (m.FeatureMode == "base") { for (int i = 0; i < FineCount; i++) z[i] = zf[i] + m.CnnWeight * zc[i]; }
+                else { for (int i = 0; i < FineCount; i++) z[i] = m.CnnWeight * zc[i]; }
+                p = Softmax(z, m.TempFine);
+            }
+            double[] pc = new double[3];
+            for (int i = 0; i < FineCount; i++) pc[m.FineToClass[i]] += p[i];
+            double pclean = pc[0], punknown = pc[1], puser = pc[2];
+            double conf = Math.Max(pclean, Math.Max(punknown, puser));
+            double ent = NormalizedEntropy(pc);
+            bool isBlock = puser >= m.ThBlock;
+            bool canClean = !isBlock && pclean >= m.ThClean && conf >= m.ThConf && ent <= m.ThEntropy;
+            string safety; double safetyConf;
+            if (isBlock) { safety = "block"; safetyConf = puser; }
+            else if (canClean) { safety = "clean"; safetyConf = pclean; }
+            else { safety = "review"; safetyConf = 1.0 - Math.Max(puser, pclean); if (safetyConf < 0.0) safetyConf = 0.0; if (safetyConf > 1.0) safetyConf = 1.0; }
+            int clsIdx = 0;
+            for (int i = 1; i < 3; i++) if (pc[i] > pc[clsIdx]) clsIdx = i;
+            sw.Stop();
+            ContentPrediction r = new ContentPrediction();
+            r.Ok = true; r.Neutral = false; r.Error = "";
+            r.ModelVersion = m.ModelVersion ?? "";
+            r.ContentClass = ExpectedClassLabels[clsIdx];
+            r.Safety = safety;
+            r.ClassConfidence = Round4(pc[clsIdx]);
+            r.SafetyConfidence = Round4(safetyConf);
+            r.CleanScore = Round4(pclean);
+            r.BlockProbability = Round4(puser);
+            r.ReviewProbability = Round4(punknown);
+            r.ClassProbs = new double[] { Round6(pc[0]), Round6(pc[1]), Round6(pc[2]) };
+            r.SafetyProbs = new double[] { Round6(pclean), Round6(punknown), Round6(puser) };
+            r.AvgProbs = new double[] { r.ClassProbs[0], r.ClassProbs[1], r.ClassProbs[2] };
+            r.FineProbs = new double[p.Length];
+            for (int i = 0; i < p.Length; i++) r.FineProbs[i] = Round6(p[i]);
+            r.LatencyMs = sw.Elapsed.TotalMilliseconds;
+            r.SampledBytes = SampleBytes;
+            r.CascadeSkipped = skipped;
+            return r;
+        }
+
+        private static ContentPrediction NeutralPrediction(LoadedModelV3 model, bool neutral, string reason)
+        {
+            ContentPrediction p = new ContentPrediction();
+            p.Ok = false; p.Neutral = neutral; p.Error = reason ?? "";
+            p.ModelVersion = model != null ? (model.ModelVersion ?? "") : "";
+            p.ContentClass = ""; p.Safety = "";
+            p.ClassConfidence = 0.0; p.SafetyConfidence = 0.0; p.CleanScore = 0.0;
+            p.BlockProbability = 0.0; p.ReviewProbability = 0.0; p.SampledBytes = 0;
+            p.CascadeSkipped = false;
+            return p;
+        }
+
+        public static string GetModelVersion(string modelPath)
+        {
+            LoadedModelV3 m = LoadModel(modelPath);
+            return (m.Ok && m.ModelVersion != null) ? m.ModelVersion : "";
+        }
+
+        private static string SampleCacheKey(LoadedModelV3 m, byte[] input)
+        {
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] h = sha.ComputeHash(input);
+                return m.ModelHash + ":" + Convert.ToBase64String(h);
+            }
+        }
+
+        public static ContentPrediction ClassifyFile(string path, string modelPath)
+        {
+            LoadedModelV3 m = LoadModel(modelPath);
+            if (!m.Ok) return NeutralPrediction(m, true, m.Error);
+            byte[] sample;
+            try { sample = SampleFileBytes(path); }
+            catch (Exception ex) { return NeutralPrediction(m, true, "sample-read-error: " + ex.Message); }
+            return ClassifySample(sample, modelPath);
+        }
+
+        public static ContentPrediction ClassifySample(byte[] sample, string modelPath)
+        {
+            LoadedModelV3 m = LoadModel(modelPath);
+            if (!m.Ok) return NeutralPrediction(m, true, m.Error);
+            try
+            {
+                byte[] input = new byte[SampleBytes];
+                int n = sample == null ? 0 : Math.Min(sample.Length, SampleBytes);
+                if (n > 0) Buffer.BlockCopy(sample, 0, input, 0, n);
+                Stopwatch sw = Stopwatch.StartNew();
+                string key = SampleCacheKey(m, input);
+                lock (CacheLock)
+                {
+                    ContentPrediction cached;
+                    if (PredictCache.TryGetValue(key, out cached))
+                    {
+                        ContentPrediction copy = cached.Clone();
+                        copy.LatencyMs = sw.Elapsed.TotalMilliseconds;
+                        return copy;
+                    }
+                }
+                ContentPrediction p = PredictWithModel(input, m);
+                lock (CacheLock)
+                {
+                    if (PredictCache.Count >= PredictCacheCapacity) PredictCache.Clear();
+                    PredictCache[key] = p;
+                }
+                return p;
+            }
+            catch (Exception ex) { return NeutralPrediction(m, true, "inference-error: " + ex.Message); }
+        }
+
+        private static double Round4(double v) { return Math.Round(v, 4, MidpointRounding.AwayFromZero); }
+        private static double Round6(double v) { return Math.Round(v, 6, MidpointRounding.AwayFromZero); }
     }
 
     /// <summary>Minimal recursive JSON parser (objects/arrays/strings/numbers/bools/null).</summary>

@@ -8,12 +8,12 @@
 
 No Python, Node, package manager, network access, or downloaded binaries are required to build. (Tests/CI need Python 3 with numpy only for the content-CNN generator/sampling reproducibility checks; build itself does not.)
 
-**Version single source:** `version.json` at the repository root is the only version input (currently `1.3.2`). `build.ps1`, `build-gui.ps1` and `msix.ps1` default to it and reject a mismatched `-Version`; `build.ps1`/`build-gui.ps1` also verify the source constants (`lib/Engine.ps1` `$script:CacheSluiceToolVersion`, `build/GuiHost.cs` `AppVersion`), and `msix.ps1` verifies `msix/Package.appxmanifest`. To release a new version, bump `version.json` and all those constants together.
+**Version single source:** `version.json` at the repository root is the only version input (currently `1.3.3`). `build.ps1`, `build-gui.ps1` and `msix.ps1` default to it and reject a mismatched `-Version`; `build.ps1`/`build-gui.ps1` also verify the source constants (`lib/Engine.ps1` `$script:CacheSluiceToolVersion`, `build/GuiHost.cs` `AppVersion`), and `msix.ps1` verifies `msix/Package.appxmanifest`. To release a new version, bump `version.json` and all those constants together.
 
 ## Build
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.2
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.3
 ```
 
 Output: `dist\CacheSluice.exe` (single file, ~340 KB) with:
