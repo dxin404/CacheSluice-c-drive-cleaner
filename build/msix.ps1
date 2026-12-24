@@ -44,14 +44,22 @@ try {
     [System.IO.File]::WriteAllText($manifest, $text, (New-Object System.Text.UTF8Encoding($false)))
 
     # Refresh assets from the source icon into the temporary stage only.
-    $icon = Join-Path $project 'assets\cache-sluice-icon.png'
-    if (Test-Path -LiteralPath $icon) {
-        & $winapp.Source manifest update-assets $icon --manifest $manifest 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "manifest update-assets failed: $LASTEXITCODE" }
+    # winapp may print progress/update notices to stderr; under Windows
+    # PowerShell 5.1 native stderr becomes an ErrorRecord, so temporarily relax
+    # $ErrorActionPreference and decide success by $LASTEXITCODE only.
+    $savedEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $icon = Join-Path $project 'assets\cache-sluice-icon.png'
+        if (Test-Path -LiteralPath $icon) {
+            & $winapp.Source manifest update-assets $icon --manifest $manifest 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "manifest update-assets failed: $LASTEXITCODE" }
+        }
+        & $winapp.Source package $tempStage --no-sign --output $Output 2>&1 | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "winapp package failed: $LASTEXITCODE" }
+    } finally {
+        $ErrorActionPreference = $savedEap
     }
-
-    & $winapp.Source package $tempStage --no-sign --output $Output 2>&1 | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "winapp package failed: $LASTEXITCODE" }
     if (-not (Test-Path -LiteralPath $Output)) { throw "MSIX not produced: $Output" }
 } finally {
     try { if (Test-Path -LiteralPath $tempStage) { Remove-Item -LiteralPath $tempStage -Recurse -Force } } catch { }

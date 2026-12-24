@@ -371,7 +371,7 @@ try {
     $toggleEnd = $guiSrc.IndexOf('private RoundedPanel MakeCard(', $toggleStart)
     $toggleBody = if ($toggleStart -ge 0 -and $toggleEnd -gt $toggleStart) { $guiSrc.Substring($toggleStart, $toggleEnd - $toggleStart) } else { '' }
     Check ($toggleBody.Contains('if (_scanning || _deleting || _experimentalBusy)')) 'Experimental content toggle cannot change state while scanning/deleting'
-    Check ($guiSrc.Contains('private const string AppVersion = "1.3.1";')) 'GUI AppVersion is 1.3.1'
+    Check ($guiSrc.Contains('private const string AppVersion = "1.3.2";')) 'GUI AppVersion is 1.3.2'
 } finally {
     try { if ($null -ne $lockStream -and $lockStream.CanRead) { $lockStream.Close() } } catch { }
     if ($null -ne $junction -and [System.IO.Directory]::Exists($junction)) {

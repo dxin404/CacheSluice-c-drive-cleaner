@@ -758,7 +758,7 @@ namespace CacheSluiceGui
 
     internal class MainForm : Form, IMessageFilter
     {
-        private const string AppVersion = "1.3.1";
+        private const string AppVersion = "1.3.2";
         private readonly string _version = AppVersion;
         private readonly List<AppGroup> _groups = new List<AppGroup>();
         private readonly List<RowBinding> _rows = new List<RowBinding>();
