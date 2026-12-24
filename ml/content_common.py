@@ -1,20 +1,17 @@
-"""Shared constants/helpers for the experimental KB content CNN pipeline (v2).
+"""Shared constants/helpers for the experimental KB content pipeline (v3).
 
 Pure local/offline; only numpy is required. No network, no external services.
 The sampling layout here MUST match build/ContentCnn.cs byte-for-byte:
-  - total sample: 4096 bytes -> 64x64 byte image
+  - total sample: 4096 bytes -> 4 segments of 1024 bytes (header, mid1, mid2, tail)
   - files <= 4096 bytes: whole file, zero padded to 4096
   - larger files: 4 blocks of 1024 bytes at offsets 0, 1/3, 2/3 and (size - 1024)
-Input normalization: float32(byte)/255.0 - 0.5
+Input normalization: float32(byte)/255.0 - 0.5 (CNN uses byte embedding).
 
-Model v2 (`res-se-mbconv-v2`) has two independent heads:
-  - a fine-grained content head (22 content types) aggregated to the coarse
-    cache_artifact / unknown / user_data classes by `FINE_TO_CLASS`;
-  - a deletion-safety head (clean / review / block).
-The safety decision uses calibrated probabilities (temperature scaling fitted on
-the validation split) and cost-sensitive thresholds fitted on the validation
-split; the rule is mirrored exactly in build/ContentCnn.cs and in
-`decide_from_probs` below.
+Model v3 (`byte-seg-conv1d-v3`) has NO separate safety head. It predicts a
+fine-grained content head (22 types) aggregated to three coarse classes
+(cache_artifact / unknown / user_data); deletion-safety clean/review/block is
+derived from the calibrated coarse probabilities plus confidence/entropy and
+cost-sensitive thresholds fitted on an independent calibration split.
 """
 import math
 from pathlib import Path
@@ -22,12 +19,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 SAMPLE_BYTES = 4096
-BLOCK_BYTES = 1024
+SEGMENTS = 4
+SEGMENT_BYTES = 1024
 IMAGE_W = 64
 IMAGE_H = 64
 
-# Coarse labels (kept aligned with the v1 public field meanings).
+# Coarse content labels (kept aligned with the public field meanings).
 CLASS_LABELS = ["cache_artifact", "unknown", "user_data"]
+# Safety recommendations are derived from coarse probabilities (no safety head).
 SAFETY_LABELS = ["clean", "review", "block"]
 CLASS_INDEX = {name: i for i, name in enumerate(CLASS_LABELS)}
 SAFETY_INDEX = {name: i for i, name in enumerate(SAFETY_LABELS)}
@@ -62,16 +61,28 @@ FINE_TO_CLASS = [0] * 10 + [2] * 9 + [1] * 3
 FINE_INDEX = {name: i for i, name in enumerate(FINE_LABELS)}
 assert len(FINE_LABELS) == len(FINE_TO_CLASS)
 
-# Default decision thresholds (tuned on the validation split by the trainer and
+# Default decision thresholds (tuned on the independent calibration split and
 # written into the exported model JSON; C# reads them from there).
-THRESHOLDS = {"clean": 0.85, "block": 0.55, "user": 0.80, "conf": 0.60, "entropy": 0.85}
-TEMPERATURES = {"safety": 1.0, "fine": 1.0}
+# Derived safety rule (mirrored in build/ContentCnn.cs):
+#   block if p_coarse[user_data] >= thresholds.block
+#   clean if not block and p_coarse[cache_artifact] >= thresholds.clean
+#           and max(p_coarse) >= thresholds.conf and normalized_entropy(p_coarse) <= thresholds.entropy
+#   else review
+THRESHOLDS = {"clean": 0.80, "block": 0.50, "conf": 0.80, "entropy": 0.70}
+TEMPERATURES = {"fine": 1.0}
+MODEL_SCHEMA_VERSION = 3
+MODEL_ARCH = "byte-seg-conv1d-v3"
+MODEL_TYPE = "kb-byte-seg-cnn1d"
+MODEL_VERSION = "cache-cnn-2026.12.24-v3"
+INPUT_BYTES = SAMPLE_BYTES
+INPUT_W = IMAGE_W
+INPUT_H = IMAGE_H
 
-# Content-only handcrafted feature branch (v2 hybrid). Only the 4096-byte
-# content sample is used: no path, filename, size-from-metadata or any other
-# file metadata. The exact order and semantics are mirrored byte-for-byte in
-# build/ContentCnn.cs and covered by the model hash.
-FEATURE_KIND = "handcrafted-content-v1"
+# Content-only handcrafted feature branch (v3). Only the 4096-byte sample is
+# used: no path, filename, metadata or original file size. Feature 8 is the
+# trailing-zero-padded fraction (the old constant 4096 length feature was
+# removed). Exact order/semantics mirrored in build/ContentCnn.cs and hashed.
+FEATURE_KIND = "handcrafted-content-v3"
 MAGIC_NAMES = sorted([
     "sqlite", "sqlite_wal", "zip", "pdf", "png", "jpg", "gzip", "mdmp", "mz",
     "elf", "macho", "wasm", "ar", "dxbc", "dxil", "woff2", "woff", "ttf", "otf",
@@ -92,35 +103,27 @@ FEATURE_KEYWORDS = [
     "go object", "dxil", "glsl", "nv_cache", "amdcache", "d3dscache",
 ]
 FEATURE_DIM = 9 + len(MAGIC_NAMES) + len(FEATURE_KEYWORDS) + 16
-MODEL_SCHEMA_VERSION = 2
-MODEL_ARCH = "res-se-mbconv-v2"
-MODEL_TYPE = "kb-res-se-mbconv-cnn"
-MODEL_VERSION = "cache-cnn-2026.12.24-v2"
-INPUT_BYTES = SAMPLE_BYTES
-INPUT_W = IMAGE_W
-INPUT_H = IMAGE_H
 
 DATASET_SCHEMA = {
-    "schemaVersion": 2,
-    "description": "Synthetic content-safety dataset (v2) for the experimental CacheSluice KB CNN. No real user data is included.",
+    "schemaVersion": 3,
+    "description": "Synthetic content-safety dataset (v3) for the experimental CacheSluice KB model. No real user data is included.",
     "sampling": {
         "sampleBytes": SAMPLE_BYTES,
-        "blockBytes": BLOCK_BYTES,
+        "segments": SEGMENTS,
+        "segmentBytes": SEGMENT_BYTES,
         "layout": "files <= 4096 bytes are read whole and zero padded; larger files contribute 4 blocks of 1024 bytes at offsets 0, (size-1024)//3, (2*(size-1024))//3, size-1024",
         "notReadFullFile": True,
     },
-    "inputShape": [1, IMAGE_H, IMAGE_W],
-    "normalization": "byte/255.0 - 0.5",
+    "input": "4096 bytes -> byte embedding(256->12) + segment embedding(4->4); 1D depthwise-separable CNN, no safety head",
     "labels": {
         "contentClass": CLASS_LABELS,
-        "safety": SAFETY_LABELS,
+        "safetyDerived": SAFETY_LABELS,
         "fine": FINE_LABELS,
         "fineToClass": FINE_TO_CLASS,
-        "definition": "coarse: cache_artifact=clean=0, unknown=review=1, user_data=block=2; fine: indices 0-9 cache, 10-18 user, 19-21 unknown (see fineToClass)",
+        "definition": "coarse: cache_artifact=0, unknown=1, user_data=2; safety is derived from calibrated coarse probabilities and thresholds (block if p_user>=block; clean if p_cache>=clean and conf>=conf and entropy<=entropy; else review); no independent safety head/training label",
     },
-    "fields": ["inputs(uint8 N,4096)", "class_idx(int8)", "safety_idx(int8)", "fine_idx(int8)",
-               "family", "source", "template", "split"],
-    "splits": "train/val/test app families are disjoint; validation and test families use template styles (value vocabulary/format variants) that never appear in training; the locked test split is evaluated only by the final run",
+    "fields": ["inputs(uint8 N,4096)", "class_idx(int8)", "fine_idx(int8)", "family", "source", "template", "split", "style", "orig_len"],
+    "splits": "train/val/calib/test are disjoint by ORIGINAL template (raw format type) and by app family; each split uses multiple value styles; test is locked and evaluated once by the final run",
     "license_note": "synthetic fixtures only; generated deterministically from config/app-rules.json + built-in templates",
 }
 
@@ -130,15 +133,15 @@ def sample_bytes(data: bytes) -> bytes:
     n = len(data)
     if n <= SAMPLE_BYTES:
         return data + b"\x00" * (SAMPLE_BYTES - n)
-    parts = [data[0:BLOCK_BYTES]]
-    span = n - BLOCK_BYTES
-    offs = [span // 3, (2 * span) // 3, n - BLOCK_BYTES]
+    parts = [data[0:SEGMENT_BYTES]]
+    span = n - SEGMENT_BYTES
+    offs = [span // 3, (2 * span) // 3, n - SEGMENT_BYTES]
     for off in offs:
-        parts.append(data[off:off + BLOCK_BYTES])
+        parts.append(data[off:off + SEGMENT_BYTES])
     return b"".join(parts)
 
 
-def sample_file(path) -> bytes:
+def sample_file(path):
     """Read at most 4096 bytes from a file (random access, never the whole file)."""
     with open(path, "rb") as f:
         f.seek(0, 2)
@@ -149,11 +152,11 @@ def sample_file(path) -> bytes:
             return data + b"\x00" * (SAMPLE_BYTES - len(data))
         parts = []
         f.seek(0)
-        parts.append(f.read(BLOCK_BYTES))
-        span = size - BLOCK_BYTES
-        for off in (span // 3, (2 * span) // 3, size - BLOCK_BYTES):
+        parts.append(f.read(SEGMENT_BYTES))
+        span = size - SEGMENT_BYTES
+        for off in (span // 3, (2 * span) // 3, size - SEGMENT_BYTES):
             f.seek(off)
-            parts.append(f.read(BLOCK_BYTES))
+            parts.append(f.read(SEGMENT_BYTES))
         return b"".join(parts)
 
 
@@ -178,10 +181,22 @@ def _entropy(sample: bytes) -> float:
     return h / 8.0
 
 
+def trailing_zero_fraction(sample: bytes) -> float:
+    n = len(sample)
+    if n == 0:
+        return 0.0
+    i = n
+    while i > 0 and sample[i - 1] == 0:
+        i -= 1
+    return (n - i) / float(n)
+
+
 def baseline_features(sample: bytes):
-    """Hand-crafted format/entropy/rule features for the same-split baseline.
+    """Hand-crafted format/entropy/rule features (content-only, 116 dims).
 
     Uses only the 4096-byte sample. Returns a fixed-length float list.
+    Feature 8 is the trailing zero-padding fraction (replaces the old constant
+    sample-length feature, which was always 4096). C# mirrors this exactly.
     """
     s = bytes(sample)
     n = len(s) or 1
@@ -196,7 +211,7 @@ def baseline_features(sample: bytes):
     ent = _entropy(s)
     feats = [
         ent, printable, nul, high, alpha, digit, spaces, newline,
-        float(len(s)),
+        trailing_zero_fraction(s),
     ]
     magics = {
         "sqlite": s.startswith(b"SQLite format 3\x00"),
@@ -242,7 +257,7 @@ def baseline_features(sample: bytes):
 
 
 # ---------------------------------------------------------------------------
-# v2 decision rule (shared by export, evaluation and the C# implementation)
+# v3 decision rule (shared by export, evaluation and the C# implementation)
 # ---------------------------------------------------------------------------
 def softmax_np(z, axis=-1):
     import numpy as np
@@ -265,61 +280,42 @@ def normalized_entropy_np(p):
     import numpy as np
     p = np.asarray(p, dtype=np.float64)
     ent = -(p * np.log(np.clip(p, 1e-12, 1.0))).sum(axis=1)
-    return np.clip(ent / math.log(len(SAFETY_LABELS)), 0.0, 1.0)
+    return np.clip(ent / math.log(len(CLASS_LABELS)), 0.0, 1.0)
 
 
-def decide_from_probs(p_fine, p_safety, thresholds):
-    """Vectorised v2 decision rule. Mirrors build/ContentCnn.cs exactly.
+def decide_from_probs(p_fine, thresholds):
+    """Vectorised v3 decision rule (no safety head). Mirrors build/ContentCnn.cs.
 
     p_fine: (N, len(FINE_LABELS)) calibrated fine-content probabilities.
-    p_safety: (N, 3) calibrated safety probabilities (clean/review/block).
-    Returns dict with cls (coarse content argmax), safety, pclean, pblock,
-    p_user, p_cache, clean_score, conf, entropy.
+    Safety is derived from the coarse probabilities:
+      block if p_coarse[user_data] >= thresholds.block
+      clean if not block and p_coarse[cache_artifact] >= thresholds.clean
+              and max(p_coarse) >= thresholds.conf and entropy(p_coarse) <= thresholds.entropy
+      else review
+    Returns cls, safety, coarse_probs, p_cache, p_unknown, p_user,
+    clean_score (p_cache), decision conf, entropy, safety_probs
+    ([p_cache, p_unknown, p_user], i.e. clean/review/block).
     """
     import numpy as np
     th_clean = float(thresholds["clean"])
     th_block = float(thresholds["block"])
-    th_user = float(thresholds["user"])
     th_conf = float(thresholds["conf"])
     th_ent = float(thresholds["entropy"])
     pc = aggregate_fine_np(p_fine)
-    ps = np.asarray(p_safety, dtype=np.float64)
-    pclean = ps[:, SAFETY_INDEX["clean"]]
-    pblock = ps[:, SAFETY_INDEX["block"]]
-    puser = pc[:, CLASS_INDEX["user_data"]]
     pcache = pc[:, CLASS_INDEX["cache_artifact"]]
-    conf = ps.max(axis=1)
-    ent = normalized_entropy_np(ps)
-    is_block = (pblock >= th_block) | (puser >= th_user)
-    can_clean = (pclean >= th_clean) & (pcache >= th_clean) & (conf >= th_conf) & (ent <= th_ent) & (~is_block)
+    puser = pc[:, CLASS_INDEX["user_data"]]
+    punknown = pc[:, CLASS_INDEX["unknown"]]
+    conf = pc.max(axis=1)
+    ent = normalized_entropy_np(pc)
+    is_block = puser >= th_block
+    can_clean = (~is_block) & (pcache >= th_clean) & (conf >= th_conf) & (ent <= th_ent)
     safety = np.where(is_block, SAFETY_INDEX["block"],
                       np.where(can_clean, SAFETY_INDEX["clean"], SAFETY_INDEX["review"])).astype(np.int64)
     cls = pc.argmax(axis=1).astype(np.int64)
-    clean_score = np.minimum(pclean, pcache)
-    review_conf = np.clip(1.0 - np.maximum(pblock, pclean), 0.0, 1.0)
-    safety_conf = np.where(is_block, pblock, np.where(can_clean, clean_score, review_conf))
+    safety_probs = np.stack([pcache, punknown, puser], axis=1)
     return {
-        "cls": cls, "safety": safety, "pclean": pclean.astype(np.float64),
-        "pblock": pblock.astype(np.float64), "puser": puser.astype(np.float64),
-        "pcache": pcache.astype(np.float64), "clean_score": clean_score.astype(np.float64),
-        "conf": safety_conf.astype(np.float64), "entropy": ent.astype(np.float64),
-        "coarse_probs": pc.astype(np.float64),
+        "cls": cls, "safety": safety, "pclean": pcache, "pblock": puser,
+        "pcache": pcache, "puser": puser, "punknown": punknown,
+        "clean_score": pcache, "conf": conf, "entropy": ent,
+        "coarse_probs": pc, "safety_probs": safety_probs,
     }
-
-
-def legacy_decision_from_probs(pc, ps, th_clean=0.70, th_block=0.70):
-    """v1 decision rule (aligned 3-class heads, geometric mean), kept for the
-    old-model comparison and legacy ablation."""
-    import numpy as np
-    g = np.sqrt(np.clip(pc, 1e-9, 1.0) * np.clip(ps, 1e-9, 1.0)).astype(np.float64)
-    p_avg = g / g.sum(axis=1, keepdims=True)
-    pclean = p_avg[:, 0]
-    pblock = p_avg[:, 2]
-    safety = np.where(pblock >= th_block, SAFETY_INDEX["block"],
-                      np.where(pclean >= th_clean, SAFETY_INDEX["clean"], SAFETY_INDEX["review"])).astype(np.int64)
-    conf = np.where(safety == SAFETY_INDEX["block"], pblock,
-                    np.where(safety == SAFETY_INDEX["clean"], pclean,
-                             np.clip(1.0 - np.maximum(pblock, pclean), 0.0, 1.0)))
-    cls = np.asarray(pc, dtype=np.float64).argmax(axis=1).astype(np.int64)
-    return {"cls": cls, "safety": safety, "pclean": pclean, "pblock": pblock,
-            "clean_score": pclean, "conf": conf, "coarse_probs": np.asarray(pc, dtype=np.float64)}

@@ -1,25 +1,21 @@
 {
-  "schemaVersion": 2,
-  "description": "Synthetic content-safety dataset (v2) for the experimental CacheSluice KB CNN. No real user data is included.",
+  "schemaVersion": 3,
+  "description": "Synthetic content-safety dataset (v3) for the experimental CacheSluice KB model. No real user data is included.",
   "sampling": {
     "sampleBytes": 4096,
-    "blockBytes": 1024,
+    "segments": 4,
+    "segmentBytes": 1024,
     "layout": "files <= 4096 bytes are read whole and zero padded; larger files contribute 4 blocks of 1024 bytes at offsets 0, (size-1024)//3, (2*(size-1024))//3, size-1024",
     "notReadFullFile": true
   },
-  "inputShape": [
-    1,
-    64,
-    64
-  ],
-  "normalization": "byte/255.0 - 0.5",
+  "input": "4096 bytes -> byte embedding(256->12) + segment embedding(4->4); 1D depthwise-separable CNN, no safety head",
   "labels": {
     "contentClass": [
       "cache_artifact",
       "unknown",
       "user_data"
     ],
-    "safety": [
+    "safetyDerived": [
       "clean",
       "review",
       "block"
@@ -72,18 +68,19 @@
       1,
       1
     ],
-    "definition": "coarse: cache_artifact=clean=0, unknown=review=1, user_data=block=2; fine: indices 0-9 cache, 10-18 user, 19-21 unknown (see fineToClass)"
+    "definition": "coarse: cache_artifact=0, unknown=1, user_data=2; safety is derived from calibrated coarse probabilities and thresholds (block if p_user>=block; clean if p_cache>=clean and conf>=conf and entropy<=entropy; else review); no independent safety head/training label"
   },
   "fields": [
     "inputs(uint8 N,4096)",
     "class_idx(int8)",
-    "safety_idx(int8)",
     "fine_idx(int8)",
     "family",
     "source",
     "template",
-    "split"
+    "split",
+    "style",
+    "orig_len"
   ],
-  "splits": "train/val/test app families are disjoint; validation and test families use template styles (value vocabulary/format variants) that never appear in training; the locked test split is evaluated only by the final run",
+  "splits": "train/val/calib/test are disjoint by ORIGINAL template (raw format type) and by app family; each split uses multiple value styles; test is locked and evaluated once by the final run",
   "license_note": "synthetic fixtures only; generated deterministically from config/app-rules.json + built-in templates"
 }

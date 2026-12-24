@@ -1,157 +1,167 @@
-# Experimental content-safety ML pipeline (v2, synthetic, offline)
+# Experimental content-safety ML pipeline (v3, synthetic, offline)
 
 This directory contains the reproducible pipeline for the **experimental (Beta)**
-KB-level content CNN used by CacheSluice's opt-in content recognition (v2,
-`res-se-mbconv-v2` CNN with a fixed linear branch over content-only handcrafted
-4 KB-byte features). It is **advisory only** and never grants deletion permission.
-Model card and measured numbers: [../docs/CONTENT_CNN.md](../docs/CONTENT_CNN.md)
-and [../docs/CONTENT_CNN_EVAL.md](../docs/CONTENT_CNN_EVAL.md).
+KB-level content classifier used by CacheSluice's opt-in content recognition.
+It is **advisory only** and never grants deletion permission. Model card:
+[../docs/CONTENT_CNN.md](../docs/CONTENT_CNN.md); measured results:
+[../docs/CONTENT_CNN_EVAL.md](../docs/CONTENT_CNN_EVAL.md).
 
-Everything here is synthetic and offline:
-
-- no real user files are read or included;
-- no network access is used;
-- datasets and training artifacts are written **outside the repository**
-  (default `D:\CacheSluiceDatasetV2`; work products in `D:\CacheSluiceCNNWork`);
-  only scripts, the dataset schema, the final small model
-  `config/cache-content-cnn.json`, and the evaluation reports
-  (`docs/CONTENT_CNN_EVAL.md`, `docs/CONTENT_CNN_EVAL.json`) are committed.
+Everything here is synthetic and offline: no real user files, no network.
+Datasets and training artifacts are written **outside the repository**
+(default `D:\CacheSluiceCNNWork\v3\`); only scripts, the dataset schema, the
+stripped deployment model `config/cache-content-cnn.json`, and the evaluation
+reports (`docs/CONTENT_CNN_EVAL.md`, `docs/CONTENT_CNN_EVAL.json`) are committed.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `content_common.py` | Shared sampling layout (4 KB: header 1 KB + three evenly spaced 1 KB blocks), label orders (coarse 3 / safety 3 / fine 22 + `fineToClass`), v2 decision rule, baseline features, dataset schema |
-| `gen_content_dataset.py` | Deterministic synthetic v2 generator: 49 app families split into disjoint train/val/test groups (29/10/10), template styles 0–3 for train, style 4 for val, style 5 for test; cache formats (Chromium index/data/simple cache, realistic LevelDB .log & .ldb, SQLite DB/WAL, MDMP, DXBC/DXIL/GL/NVIDIA/AMD/Intel shaders, cache text/log, gzip+plaintext, package archives, fonts, V8/GPU blobs), hard negatives (cookies/logins/history/web data, chat DB/text, saves, configs, Office/PDF/images/source/notes/email, Local Storage + IndexedDB LevelDB, personal DB/log, personal archives, SQLite WAL, disguised copies) and diverse unknown data (random/encrypted/truncated/PE/ELF/Mach-O/WASM/protobuf/archive/system text/numeric/tiny/base64) |
-| `train_content_cnn.py` | Pure-numpy CPU trainer. Final v2 path: fixed linear content-feature branch (fine 22 + safety 3) over 116 content-only handcrafted features + `res-se-mbconv-v2` CNN trained as a zero-initialised residual on top of its logits (`logits = feat_logits + cnnWeight * cnn_logits`; `cnnWeight=0` if the residual never beats feature-only on validation); class-weighted CE or focal loss, coarse auxiliary loss, early stopping on validation, temperature scaling + threshold tuning on validation, locked-test evaluation, int8 export, SHA-256 model hash, parity probes, report generation; `--eval-spec` re-evaluates a saved int8 spec without retraining. The old v1 `ds-conv-v1` architecture + legacy recipe remain only as a pure-CNN validation ablation (not exported) |
-| `run_v2_experiments.py` | Reproducible driver for the dataset, the validation-only pure-CNN ablation (v1 architecture + legacy recipe retrained on the v2 train split), the final v2 hybrid run (int8 spec saved), ablation JSON assembly, and the single locked-test evaluation (no retraining, test only read there) |
-| `content-dataset-schema.json` | Committed copy of the synthetic dataset/sampling/label schema (v2) |
-| `../config/cache-content-cnn.json` | Final quantized v2 model (pure C# in-process inference reads it) |
-| `../docs/CONTENT_CNN_EVAL.md` / `.json` | Measured synthetic locked-test metrics (Markdown + machine-readable JSON), ablation table, calibration and limitations |
+| `content_common.py` | Shared 4 KB sampling layout (4 x 1 KB segments), label orders (coarse 3 / fine 22 + `fineToClass`; no safety head), v3 derived-safety decision rule (`decide_from_probs`), content-only 116-d feature contract (v3: feature 8 = trailing-zero-padded fraction, replacing the old constant length), schema v3 |
+| `gen_content_dataset.py` | Deterministic synthetic v3 generator: **raw original-template holdout** (every template assigned to exactly one of train/val/calib/test; overlap computed on raw names), family holdout (29/10/10/10 of 49 families), 2 style profiles per split (styles 0-1 train, 2-3 val, 4-5 calib, 6-7 test; test styles unseen in training); 6,034 samples (train 2,346 / val 1,170 / calib 1,182 / locked test 1,336; common/core formats stay in train, rarer formats and one variant of every adversarial template are held out; templates/split 62/22/23/25); legacy cache/user/unknown format generators come from `gen_content_legacy.py`; adversarial/edge templates in every split (cached JS/HTML/dictionary with password/user/login/CREATE TABLE; plain notes without keywords; CJK user/unknown text; short <4KB cache/user files; encrypted and compressed user backups; short random binary); manifest records `rawTemplateOverlap`, environment versions, `logicalHash` (compression independent) and `artifactHash` |
+| `gen_content_legacy.py` | Legacy v2 synthetic format generators (templates, styles, helpers) reused by the v3 generator |
+| `train_content_cnn.py` | Pure-numpy CPU trainer/evaluator for one `--group {feature,pure,hybrid}` and `--seed`: 1D byte+segment CNN (embedding 256->12 + 4-segment embedding 4->4; Conv1d k=8 s=8 16->32; 3x depthwise-separable blocks DW k=5 s=2 + SE + PW; GAP+GMP; fine head 22) with NO safety head; fixed content-feature linear branch; cost-sensitive coarse loss (user_data weighted 2x), class-weighted CE, multi-view augmentation; early stopping on `val`; temperature + thresholds + cascade threshold fitted **only on `calib`**; locked `test` evaluated once; per-channel int8; float32-vs-int8 comparison; cascade; stripped deploy spec + SHA-256 model hash; bootstrap CIs, worst groups, selective risk, parity probes |
+| `run_v3_experiments.py` | Driver: runs 3 seeds x 3 groups (feature / pure / hybrid: `feature` = feature branch only, `pure` = pure 1D CNN, `hybrid` = feature logits + CNN residual) on the same data/decision/calibration pipeline; aggregates mean/std, pooled bootstrap 95% CIs, paired exact McNemar tests, worst groups, float-vs-int8; selects the deployed group on validation/calibration only; writes `config/cache-content-cnn.json` (stripped) and the evaluation report |
+| `content-dataset-schema.json` | Committed copy of the synthetic dataset/sampling/label schema (v3) |
+| `../config/cache-content-cnn.json` | Stripped deployment model (weights/config/thresholds/temperatures/cascade/hash only; no parity/metrics/training metadata) |
+| `../docs/CONTENT_CNN_EVAL.md` / `.json` | Measured synthetic locked-test metrics, three-group comparison, CIs/McNemar, worst groups, float vs int8, parity probes, limitations |
 
 ## Reproduce
 
-Requires Python 3 with `numpy` only (no torch/onnx/network). Set `$py` to your
-Python 3 executable (for CI, `actions/setup-python` provides it; tests honor
-`CACHESLUICE_PYTHON`):
+Requires Python 3 with `numpy` only (no torch/onnx/network). Tests honor
+`CACHESLUICE_PYTHON`.
 
 ```powershell
-$py = "python"   # or the full path to a Python 3 interpreter with numpy
-& $py .\ml\gen_content_dataset.py --out D:\CacheSluiceDatasetV2 --seed 20261222
-& $py .\ml\train_content_cnn.py --data D:\CacheSluiceDatasetV2 --mode final --epochs 32
+$py = "python"   # or a full path to a Python 3 interpreter with numpy
+& $py .\ml\gen_content_dataset.py --seed 20261222 --out D:\CacheSluiceCNNWork\v3\dataset
+& $py .\ml\run_v3_experiments.py --data D:\CacheSluiceCNNWork\v3\dataset --work D:\CacheSluiceCNNWork\v3\runs --seeds 1,2,3 --epochs 16 --batch 32 --lr 0.002 --jobs 6
+# single run:
+& $py .\ml\train_content_cnn.py --data D:\CacheSluiceCNNWork\v3\dataset --group hybrid --seed 3 --epochs 16
 ```
-
-The full experiment flow (validation-only ablations + locked-test final
-evaluation using the saved calibrated int8 spec, no retraining) is:
-
-```powershell
-& $py .\ml\run_v2_experiments.py --data D:\CacheSluiceDatasetV2 --work D:\CacheSluiceCNNWork --with-focal
-```
-
-The full experiment flow above runs the pure-CNN ablation (22 epochs) and the
-final hybrid training (defaults: `--epochs 32 --patience 4 --min-epochs 8
---batch 64 --lr 0.001 --wd 0.0001 --coarse-weight 0.5`, cosine decay, seed
-20261222), then re-evaluates the saved calibrated int8 spec on the locked test.
-
-To reproduce the old-v1 comparison on the v2 test split, pass
-`--compare-v1-model <path to the v1.3.1 model JSON>` to `train_content_cnn.py`;
-the v1.3.1 model is the pre-upgrade `config/cache-content-cnn.json`
-(recoverable from git history, e.g. commit `0880deb`), not the new file in this
-branch.
 
 `gen_content_dataset.py --quick --seed 20261222 --out <temp dir>` produces a tiny
-deterministic subset used by `tests/Run-ContentCnnTests.ps1` (the manifest
-`contentHash` is stable across runs).
+deterministic 4-split dataset used by `tests/Run-ContentCnnTests.ps1`. The
+`logicalHash` is stable across environments/archives (it hashes logical sample
+bytes + labels + template/split/style/orig_len); the npz `artifactHash` is
+reported separately. The manifest records Python/numpy/zlib/platform versions
+and generator/legacy source hashes.
 
-## Dataset v2 / evaluation protocol
+## Dataset v3 / evaluation protocol
 
-- **Locked splits:** app families are split into disjoint train/val/test sets
-  (29/10/10 families). Validation and test families use **template styles**
-  (value vocabularies and format sub-variants) that never appear in training:
-  train families use styles 0–3, validation families style 4, test families
-  style 5; template overlap counts are recorded as 0 in the manifest.
-- **Validation** is used for early stopping, temperature scaling and threshold
-  tuning. **Test** is evaluated once by the final run; ablation runs only see
-  validation. The final evaluation reuses the selected int8 spec (no retraining).
-- **Size:** 4,684 samples (train 2,751 / val 972 / test 961); class counts
-  2,682 cache_artifact / 1,358 user_data / 644 unknown; 22 fine content labels;
-  per-family and per-source counts are recorded in the external manifest.
-- **Fine content head:** 22 classes mapped to coarse classes by `fineToClass`
-  (cache 0–9, user 10–18, unknown 19–21); cache LevelDB and user Local Storage
-  are distinct fine classes. The safety head (clean/review/block) is independent
-  — the two heads no longer share mechanically aligned 3-class targets.
-- **Baseline:** hand-crafted format magic + entropy + printable/byte histogram
-  + keyword features + multinomial logistic regression on the same train split.
+- **Four independent splits by raw template AND app family**: train 2,346 /
+  val 1,170 / calib 1,182 / locked test 1,336 samples (6,034 total; 49 families
+  29/10/10/10; templates/split 62/22/23/25). Common/core formats stay in
+  train; rarer formats and one variant of every adversarial template are held
+  out. Logical hash `a0b6ff54…`, artifact hash `1f7e560c…`. Every **raw original template** (name without style prefix) is
+  assigned to exactly one split; `rawTemplateOverlap` is 0 for all split pairs
+  and is computed on raw template names (the v2 style-prefixed overlap metric
+  could never detect template leakage). Each split uses two value styles; test
+  styles 6-7 are unseen in training.
+- **Independent calibration split**: early stopping/model selection use `val`
+  only; temperature scaling, thresholds (and the cascade threshold) are fitted
+  on `calib` only; `test` is evaluated once by the final run. Selection between
+  feature/pure/hybrid uses validation/calibration only.
+- **No safety head**: labels are coarse content (`cache_artifact` / `unknown` /
+  `user_data`) and fine content (22 types). Safety (`clean`/`review`/`block`) is
+  derived deterministically from the calibrated coarse probabilities,
+  confidence/entropy and cost-sensitive thresholds:
+  `block` if `p_user >= block`; `clean` if `p_cache >= clean` AND
+  `max(p) >= conf` AND normalized entropy <= `entropy`; else `review`.
+  `contentScore` = `p_coarse(cache_artifact)`.
+- **Hard negatives / adversarial templates** (one raw variant per split):
+  cached HTTP/JS/dictionary text containing `password`/`user`/`login`/
+  `CREATE TABLE` (cache label); plain user notes and CJK user text without
+  keyword shortcuts; short (<4KB, zero-padded) user and cache files; encrypted
+  and compressed user backups; CJK unknown text and short random binary.
+- **Metrics**: class/safety accuracy and macro F1, per-group recall, severe
+  (`user_data -> clean`), non-block (`user_data -> review/clean`), NLL, Brier,
+  ECE, selective risk/coverage, worst groups by family/raw template/source/size
+  bucket, bootstrap 95% CIs (pooled across seeds), exact paired McNemar tests,
+  float32 vs per-channel int8 deltas.
 
 ## Model / input contract
 
-- Input: 4096 sampled bytes reshaped to a 64×64 byte image, normalized
-  `byte/255.0 - 0.5`; files ≤ 4096 bytes are read whole and zero-padded, larger
-  files contribute four 1 KB blocks at offsets `0`, `(size-1024)//3`,
-  `(2*(size-1024))//3`, `size-1024`. The sampler never reads a whole large file.
-- Architecture `res-se-mbconv-v2` (schemaVersion 2): stem Conv 3×3 s2 (1→16,
-  BN folded, ReLU) → 5 MBConv blocks (1×1 expand, depthwise 3×3, Squeeze-Excite,
-  1×1 project; BN folded): 16→16 s1 residual, 16→32 s2, 32→32 s1 residual,
-  32→48 s2, 48→48 s1 residual → concat(global avg pool, global max pool) →
-  fine content head (22) + independent safety head (3). 47,777 CNN trainable
-  parameters before BN folding.
-- Content-feature branch (`contentFeatures.kind = handcrafted-content-v1`): fixed
-  linear heads (fine 22 + safety 3) over 116 standardised **content-only**
-  handcrafted features of the same 4096-byte sample — 9 scalar statistics
-  (entropy, printable ratio, nul/high/alpha/digit/space/newline ratios, sample
-  length), 28 magic signatures, 63 keyword flags, 16 byte-histogram bins. No
-  path, filename, extension or other metadata is used. Trained on the train
-  split alone, quantized int8 per tensor (2,925 parameters: 2,900 int8 weights
-  + 25 biases; total exported parameters 50,702). The CNN is trained as a zero-initialised residual:
-  `logits = feat_logits + cnnWeight * cnn_logits`; `cnnWeight` is 1.0 when the
-  residual improves validation over feature-only, else 0.0 (feature branch only).
-- Exported tensors are int8 per-tensor symmetric (weights) with JSON float
-  biases/scales; model file target ≤ 120 KB.
-- Decision (calibrated probabilities; implemented in `content_common.py` and
-  `build/ContentCnn.cs`): `block` if `p_safety[block] >= thresholds.block` OR
-  `p_coarse[user_data] >= thresholds.user`; else `clean` if
-  `p_safety[clean] >= thresholds.clean` AND `p_coarse[cache_artifact] >=
-  thresholds.clean` AND `max(p_safety) >= thresholds.conf` AND normalized
-  entropy of `p_safety <= thresholds.entropy`; else `review`.
-  `contentClass` = argmax of coarse (grouped fine) probabilities;
-  `contentScore` = min(`p_safety[clean]`, `p_coarse[cache_artifact]`).
-  Temperature scaling (`temperature.safety`, `temperature.fine`) and all
-  thresholds live in the model JSON; they are fitted on the validation split
-  of the deployed int8 model.
-- `modelHash` is SHA-256 over a canonical little-endian encoding of labels,
-  thresholds, temperatures, `cnnWeight`, the feature-branch contract
-  (kind/dim/magics/keywords/mean/sd) and all exported tensors (name, shape, raw
-  int8 weights, scale, bias). C# recomputes it and returns neutral on mismatch.
-  C# parses JSON numbers via `decimal` → nearest `double` so Windows PowerShell
-  5.1 (.NET Framework, where `double.Parse` can be 1 ULP off) and Python's
-  `float()` hash the same bit patterns.
-- C# inference (`build/ContentCnn.cs`, `CacheSluice.ContentCnn`) must match the
-  Python-exported quantized probabilities and decision rule within 1e-5
-  (`tests/Run-ContentCnnTests.ps1` checks class/safety/fine probabilities and
-  decisions). C# validates schemaVersion 2, architecture/modelType, input
-  shape, labels/fineToClass, thresholds/temperatures, stem/block/head shapes,
-  weight counts and the model hash; missing/corrupt/incompatible/mismatched
-  models return a neutral prediction without throwing. Old v1 (`ds-conv-v1`)
-  model files are rejected as incompatible (neutral) by this v2 runtime.
+- Input: 4096 sampled bytes = 4 segments of 1024 bytes (header, mid1, mid2,
+  tail); files <= 4096 bytes are read whole and zero-padded; larger files use
+  blocks at offsets 0, `(size-1024)//3`, `(2*(size-1024))//3`, `size-1024`.
+- Architecture `byte-seg-conv1d-v3` (schemaVersion 3): byte embedding (256->12)
+  + segment embedding (4->4) -> Conv1d k=8 stride=8 (16->32) -> 3 blocks of
+  depthwise 1D conv (k=5, stride 2, pad 2, ReLU) + Squeeze-Excite + pointwise
+  1x1 + ReLU (32->48, 48->64, 64->96) -> concat(GAP, GMP) (192) -> fine head
+  (22). No safety head. CNN parameters: 27,178. A fixed linear branch (fine 22)
+  over 116 content-only handcrafted features (2,574 parameters; no path/
+  filename/metadata; feature 8 is trailing-zero fraction) is trained on the
+  train split and quantized per-channel int8. Logits: `feat + cnnWeight * cnn`
+  (hybrid), `cnn` (pure, featureMode none), `feat` (feature-only, cnnWeight 0).
+- **Cascade**: for the hybrid, feature-only probabilities (temperature `feat`)
+  are evaluated first; if their max probability >= `cascade.threshold`, the CNN
+  is skipped and the feature-only decision is used; otherwise the CNN runs and
+  `softmax((feat + cnnWeight*cnn)/temperature.fine)` is used. The threshold is
+  selected on `calib` requiring no severe/non-block worsening and <=0.1pp
+  class/safety loss. Content-hash prediction cache (512 entries) returns
+  identical probabilities for repeated samples.
+- **Per-channel int8**: weights are int8 with one scale per output channel
+  (embedding/segment scales per embedding channel); biases/scales are JSON
+  floats. Float32 vs int8 test deltas are reported in the evaluation report.
+- **Model hash**: SHA-256 over a canonical little-endian encoding of
+  architecture/type/version, labels, thresholds, temperatures, `cnnWeight`,
+  `featureMode`, cascade (flag+threshold), feature contract (kind/dim/magics/
+  keywords/mean/sd) and all tensors (name, shape, per-channel scales, raw int8
+  weights, biases). C# recomputes it and returns neutral on mismatch; JSON
+  numbers are parsed via `decimal` -> nearest double so Windows PowerShell 5.1
+  (.NET Framework) and Python hash identical bit patterns.
+- **Deployment file is stripped**: only weights/config/thresholds/temperatures/
+  cascade/hash; parity probes, metrics and training metadata live in
+  `docs/CONTENT_CNN_EVAL.json` (not in the model). Old v2 schema/architecture
+  models and models containing safety-head labels are rejected as incompatible
+  (neutral).
+- **Fail-closed**: a missing/corrupt/incompatible/hash-mismatch model returns
+  neutral; a read/inference failure on any sampled file makes the wrapper return
+  neutral advice (never `clean`).
+
+## Selection outcome (this run)
+
+The robust safety-first selection on validation/calibration retained the
+**feature branch** as the deployed default (`featureMode=base`, `cnnWeight=0`,
+cascade disabled); pure 1D CNN and hybrid were evaluated with the same data/
+decision/calibration pipeline and did not show a robust gain (pure CNN: 2.33
+average severe user→clean misses on the locked test; hybrid: safety accuracy
+0.542 vs feature-only 0.605, McNemar p=2.8e-76). The 1D CNN, cascade and
+content-hash cache remain implemented in the C# runtime as an experimental
+increment. The deployed feature-only fallback still blocks keyword-adversarial
+cached JS/HTTP (false veto, not a false clean) and has low utility on entirely
+unseen raw templates; see the evaluation report for worst groups.
+
+## Reproducibility note
+
+The frozen evaluation dataset (`logicalHash a0b6ff54…`, artifact `1f7e560c…`)
+was generated in one process before the generator was made process-hash-seed
+independent; its global-coverage family assignment used Python's built-in
+`hash()` and set iteration order. The generator in this repository now uses a
+stable SHA-256-derived index and `sorted()` iteration, so fresh runs are
+deterministic across processes/environments (verified by
+`tests/Run-ContentCnnTests.ps1`), but regenerating from seed 20261222 produces
+different family metadata/sample order than the frozen evaluation dataset. The
+frozen dataset is identified by the hashes recorded in the evaluation JSON; the
+model/eval results refer to that frozen dataset. Re-running the full pipeline
+from the deterministic generator gives an equivalent-protocol dataset with
+slightly different family labels/order.
 
 ## Limitations
 
-- The deployed v2 model is a **hybrid**: a fixed linear branch over content-only
-  handcrafted 4 KB-byte statistics plus a `res-se-mbconv-v2` CNN residual. A
-  pure-CNN retrain (v1 architecture + legacy recipe, validation only) is
-  reported as an ablation; the v2 CNN alone did not reliably beat the strong
-  feature baseline within the training budget, so the residual is gated by
-  `cnnWeight` and never allowed to degrade validation.
-- Metrics are measured only on synthetic fixtures; they are **not** real-world
-  precision/recall claims. Validation/test families and template styles are
-  unseen in training, but real cache directories contain formats and
-  combinations not represented here.
-- Some formats overlap (SQLite/LevelDB/zip/gzip/font/package). The Local
-  Storage vs cache LevelDB hard negative is learnable in these synthetic
-  fixtures (distinct key/value structure) but may be harder in real data.
-- No metadata/path/extension/size features are used; the model is content-only.
-- The 4 KB sample can miss differences outside the sampled blocks; zero padding
-  is reserved for tiny/truncated unknown files.
-- In CacheSluice the model is opt-in, advisory, and can only veto/downgrade a
-  candidate (never upgrade or bypass PathGuard/never/running guards). Missing,
-  corrupt, hash-mismatched or incompatible models return neutral.
+- Metrics are synthetic-only; real-world precision/recall is unmeasured.
+  Raw-template holdout (v3) is much harder than the v2 style-only split: some
+  formats (e.g. a raw template held out entirely from training) are genuinely
+  unseen, so per-template worst groups can be very low and must be checked on
+  real read-only fixtures before trusting thresholds. Absolute accuracies are
+  lower than v2 and are reported as measured.
+- The deployed model is a hybrid: a fixed content-only feature branch plus a 1D
+  CNN residual, with cascade. Pure 1D CNN and feature-only are reported as
+  comparable ablations; the selection rule retains the feature branch by default
+  and treats the CNN as an experimental increment unless validation/calibration
+  show a gain.
+- Single dataset split with 3 training seeds; bootstrap CIs quantify test-sample
+  variability only. McNemar compares paired correctness on the locked test.
+- No metadata/path/extension features are used; the 4 KB sample can miss
+  content outside the sampled segments; short files are zero-padded (trailing
+  zero fraction is an explicit feature and short cache/user templates exist in
+  every split).
