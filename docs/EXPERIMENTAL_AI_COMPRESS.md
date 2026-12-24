@@ -158,7 +158,7 @@ unchanged).
   rawTemplateOverlap all 0; styles 0–1/2–3/4–5/6–7; templates/split 62/22/23/25).
   Environment/versions and generator/legacy sha256 are recorded in the manifest
   and `docs/CONTENT_CNN_FREEZE.json` (Python 3.12.14, numpy 2.3.5, zlib 1.3.2,
-  generator `1d04797f…`, legacy `c4737fc1…`). The frozen dataset lives outside
+  generator `1d04797f…` (LF-normalized `55cd036a…`), legacy `c4737fc1…`). The frozen dataset lives outside
   the repo at `D:\CacheSluiceCNNWork\v3\dataset` (dataset.npz + manifest.json
   + schema.json) and is **retained** as the evaluation baseline/only recovery
   source; the repo commits only scripts, `ml/content-dataset-schema.json`, the

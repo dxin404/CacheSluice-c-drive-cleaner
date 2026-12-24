@@ -42,7 +42,7 @@ and 6,034 samples (train 2,346 / val 1,170 / calib 1,182 / test 1,336;
 `rawTemplateOverlap` all 0; styles `{[0,1],[2,3],[4,5],[6,7]}`; templates/split
 62/22/23/25). Environment: Python 3.12.14, numpy 2.3.5, zlib 1.3.2,
 Windows-11-10.0.26300-SP0; generator sha256
-`1d04797f2d1b0721d84c355c6c798af1e71a279927a45f1a85abde77f1007f32`, legacy
+`1d04797f2d1b0721d84c355c6c798af1e71a279927a45f1a85abde77f1007f32` (CRLF freeze-time bytes; canonical LF-normalized `55cd036ae347a72afb6c0a1ac3dd6fbc6ea4f024f2eb73b17fc5fb9f43391cea`), legacy
 generator sha256 `c4737fc14dea94156171e6490c1bfbab69b14ce55fa20df9d35e65b2786920ed`.
 The frozen dataset lives **outside the repository** at
 `D:\CacheSluiceCNNWork\v3\dataset` (dataset.npz + manifest.json + schema.json)
