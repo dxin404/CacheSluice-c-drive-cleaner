@@ -217,6 +217,76 @@ function New-MdmpBytes {
     )
     return Bytes-PadRandom -Bytes (Bytes-Cat @($head, $dirEntries.ToArray(), $data.ToArray(), (Bytes-Det -Length 1600 -Seed $Seed))) -Length 6200 -Seed $Seed
 }
+function New-LevelDbLogBytes {
+    param([object[]]$Pairs, [int]$Seed = 51, [int]$Minimum = 7000)
+    $ms = New-Object System.IO.MemoryStream
+    $seq = [uint64]1
+    $pairIndex = 0
+    $rng = New-Object System.Random($Seed)
+    while ($ms.Length -lt $Minimum) {
+        $batch = New-Object System.IO.MemoryStream
+        $seqBytes = [System.BitConverter]::GetBytes($seq)
+        $batch.Write($seqBytes, 0, 8)
+        $cnt = [System.BitConverter]::GetBytes([uint32]6)
+        $batch.Write($cnt, 0, 4)
+        for ($j = 0; $j -lt 6; $j++) {
+            $p = $Pairs[$pairIndex % $Pairs.Count]
+            $pairIndex++
+            $k = [System.Text.Encoding]::UTF8.GetBytes([string]$p[0])
+            $v = [System.Text.Encoding]::UTF8.GetBytes([string]$p[1])
+            if ($k.Length -gt 120) { $k = $k[0..119] }
+            if ($v.Length -gt 120) { $v = $v[0..119] }
+            $batch.WriteByte(1)
+            $batch.WriteByte([byte]$k.Length)
+            $batch.Write($k, 0, $k.Length)
+            $batch.WriteByte([byte]$v.Length)
+            $batch.Write($v, 0, $v.Length)
+        }
+        $body = $batch.ToArray()
+        $hdr = New-Object byte[] 7
+        for ($b = 0; $b -lt 4; $b++) { $hdr[$b] = [byte]$rng.Next(256) }
+        $hdr[4] = [byte]($body.Length -band 0xFF)
+        $hdr[5] = [byte](($body.Length -shr 8) -band 0xFF)
+        $hdr[6] = 1
+        $ms.Write($hdr, 0, 7)
+        $ms.Write($body, 0, $body.Length)
+        $seq += 6
+    }
+    return $ms.ToArray()
+}
+function New-CacheLeveldbBytes {
+    param([int]$Seed = 41)
+    $pairs = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt 10; $i++) {
+        $pairs.Add(@(("cache://entry/{0:x4}" -f $i), ("HTTP/1.1 200 OK`r`nContent-Encoding: gzip`r`nContent-Type: application/javascript`r`n`r`n" + "asset$i")))
+        $pairs.Add(@(("META:cache_index/{0:00}" -f $i), ("hash$i,size=1024,url=https://cdn.example.com/app.js")))
+        $pairs.Add(@(("shader_cache/{0:x4}" -f $i), ("DXBC" + ("0123456789abcdef" * 4))))
+        $pairs.Add(@(("v8:code_cache:{0:x4}" -f $i), ("V8CC" + ("codedata" * 6))))
+    }
+    return (New-LevelDbLogBytes -Pairs $pairs.ToArray() -Seed $Seed)
+}
+function New-LocalStorageBytes {
+    param([int]$Seed = 43)
+    $pairs = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt 10; $i++) {
+        $k1 = [string]::Concat("_https://app.example.com", [char]0, [char]1, "session_$i")
+        $pairs.Add(@($k1, '{"displayName":"Alex Example","email":"alex@example.com","theme":"dark","draft":"private draft","token":"ae12f4"}'))
+        $k2 = [string]::Concat("_https://mail.example.org", [char]0, [char]1, "prefs_$i")
+        $pairs.Add(@($k2, '{"rememberMe":true,"signature":"Alex","draft":"personal note"}'))
+        $pairs.Add(@("VERSION", "1"))
+        $pairs.Add(@("META:local_storage_version", "1"))
+    }
+    return (New-LevelDbLogBytes -Pairs $pairs.ToArray() -Seed $Seed)
+}
+function New-IndexedDbBytes {
+    param([int]$Seed = 47)
+    $pairs = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt 10; $i++) {
+        $pairs.Add(@(("idb:app.example.com/app-state/drafts/record_$i"), ('{"id":' + $i + ',"owner":"alex@example.com","title":"Private record","body":"personal note"}') + ('{"text":"draft_' + $i + '"}')))
+        $pairs.Add(@(("idb:mail.example.org/mailbox/settings/pref_$i"), '{"signature":"Alex","email":"alex@example.com","theme":"dark"}'))
+    }
+    return (New-LevelDbLogBytes -Pairs $pairs.ToArray() -Seed $Seed)
+}
 function New-SqliteCacheBytes {
     param([int]$Seed = 23)
     $schema = "CREATE TABLE cache_v1(id INTEGER PRIMARY KEY, url TEXT, payload BLOB, expires INTEGER)`0CREATE TABLE meta(key TEXT, value BLOB)`0CREATE TABLE shader_cache(hash TEXT PRIMARY KEY, stage TEXT, bytecode BLOB, driver TEXT)`0"
@@ -376,31 +446,66 @@ try {
     $modelPath = Join-Path $scriptRoot 'config\cache-content-cnn.json'
     Check (Test-Path -LiteralPath $modelPath) 'Committed content model config/cache-content-cnn.json exists'
     $modelInfo = Get-Item -LiteralPath $modelPath
-    $modelJson = [System.IO.File]::ReadAllText($modelPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    $modelText = [System.IO.File]::ReadAllText($modelPath, [System.Text.Encoding]::UTF8)
+    $modelJson = $modelText | ConvertFrom-Json
     Info ("Model file size: {0} bytes ({1:N2} KB)" -f $modelInfo.Length, ($modelInfo.Length / 1KB))
-    Check ($modelInfo.Length -le 2MB -and $modelInfo.Length -gt 1000) 'Model file size is within the <=2 MB KB-model budget'
-    Check ([int]$modelJson.schemaVersion -eq 1 -and [string]$modelJson.architecture -eq 'ds-conv-v1' -and [int]$modelJson.inputBytes -eq 4096 -and [int]$modelJson.inputWidth -eq 64 -and [int]$modelJson.inputHeight -eq 64) 'Model header declares schema v1, ds-conv-v1 architecture and 64x64x4096 input'
-    Check ((@($modelJson.labels.class) -join ',') -eq 'cache_artifact,unknown,user_data' -and (@($modelJson.labels.safety) -join ',') -eq 'clean,review,block') 'Model labels are aligned: cache_artifact/clean, unknown/review, user_data/block'
-    Check (@($modelJson.layers).Count -eq 9 -and [string]$modelJson.layers[0].name -eq 'conv1' -and [string]$modelJson.layers[8].name -eq 'head_safety') 'Model contains 9 quantized layers (7 conv/depthwise + 2 heads)'
-    $quantFile = $null
-    $totalParams = 0
-    foreach ($layer in @($modelJson.layers)) {
-        $shapeProd = 1
-        foreach ($dim in @($layer.shape)) { $shapeProd *= [int]$dim }
-        $rawLen = [Convert]::FromBase64String([string]$layer.weights).Length
-        if ($rawLen -ne $shapeProd) { $quantFile = 'layer ' + $layer.name + ' weight count mismatch' }
-        $totalParams += $shapeProd + @($layer.bias).Count
+    Check ($modelInfo.Length -le 120KB -and $modelInfo.Length -gt 1000) 'Model file size is within the <=120 KB target budget'
+    Check ([int]$modelJson.schemaVersion -eq 2 -and [string]$modelJson.architecture -eq 'res-se-mbconv-v2' -and [string]$modelJson.modelType -eq 'kb-res-se-mbconv-cnn' -and [int]$modelJson.inputBytes -eq 4096 -and [int]$modelJson.inputWidth -eq 64 -and [int]$modelJson.inputHeight -eq 64) 'Model header declares schema v2, res-se-mbconv-v2 architecture, modelType and 64x64x4096 input'
+    Check ((@($modelJson.labels.class) -join ',') -eq 'cache_artifact,unknown,user_data' -and (@($modelJson.labels.safety) -join ',') -eq 'clean,review,block') 'Model coarse labels are aligned: cache_artifact/clean, unknown/review, user_data/block'
+    $fineLabels = @($modelJson.labels.fine)
+    $fineMap = @($modelJson.labels.fineToClass | ForEach-Object { [int]$_ })
+    $expectedMap = @(0,0,0,0,0,0,0,0,0,0, 2,2,2,2,2,2,2,2,2, 1,1,1)
+    Check ($fineLabels.Count -eq 22 -and $fineMap.Count -eq 22 -and (($fineMap -join ',') -eq ($expectedMap -join ',')) -and ($fineLabels[13] -eq 'user_local_storage') -and ($fineLabels[2] -eq 'cache_leveldb')) 'Model fine head has 22 labels with fixed fineToClass mapping (cache LevelDB vs user Local Storage distinct)'
+    $thClean = [double]$modelJson.thresholds.clean; $thBlock = [double]$modelJson.thresholds.block; $thUser = [double]$modelJson.thresholds.user; $thConf = [double]$modelJson.thresholds.conf; $thEnt = [double]$modelJson.thresholds.entropy
+    $tSafe = [double]$modelJson.temperature.safety; $tFine = [double]$modelJson.temperature.fine
+    Check ($thClean -gt 0 -and $thClean -lt 1 -and $thBlock -gt 0 -and $thBlock -lt 1 -and $thUser -gt 0 -and $thUser -lt 1 -and $thConf -gt 0 -and $thConf -lt 1 -and $thEnt -gt 0 -and $thEnt -le 1 -and $tSafe -gt 0 -and $tFine -gt 0) 'Model records v2 thresholds (clean/block/user/conf/entropy) and positive temperatures'
+    Check ([string]$modelJson.stem.name -eq 'stem' -and (@($modelJson.stem.shape) -join ',') -eq '16,1,3,3' -and [int]$modelJson.stem.stride -eq 2 -and [int]$modelJson.stem.pad -eq 1 -and [bool]$modelJson.stem.relu -eq $true) 'Model stem is Conv 3x3 s2 pad 1 (1->16) with ReLU'
+    $blocks = @($modelJson.blocks)
+    $blockOk = ($blocks.Count -eq 5)
+    if ($blockOk) {
+        for ($bi = 0; $bi -lt 5; $bi++) {
+            $b = $blocks[$bi]
+            if ([string]$b.name -ne "block$($bi + 1)" -or [int]$b.kernel -ne 3) { $blockOk = $false }
+            $expMaps = @{ expand = @([int]$b.expandChannels, [int]$b.in, 1, 1); dw = @([int]$b.expandChannels, 1, 3, 3); se1 = @([int]$b.seHidden, [int]$b.expandChannels); se2 = @([int]$b.expandChannels, [int]$b.seHidden); project = @([int]$b.out, [int]$b.expandChannels, 1, 1) }
+            foreach ($subName in @('expand', 'dw', 'se1', 'se2', 'project')) {
+                $sub = $b.$subName
+                if ($null -eq $sub -or (@($sub.shape) -join ',') -ne ($expMaps[$subName] -join ',')) { $blockOk = $false }
+            }
+        }
     }
-    Check ($null -eq $quantFile -and $totalParams -gt 1000) ('Quantized int8 weights decode and match declared shapes (params=' + $totalParams + ')')
-    Check (@($modelJson.parity).Count -ge 3 -and [bool]$modelJson.advisoryOnly -eq $true -and [bool]$modelJson.experimental -eq $true) 'Model records parity probes and advisory/experimental flags'
+    Check $blockOk 'Model has 5 MBConv blocks (expand/dw/se1/se2/project) with consistent tensor shapes'
+    $fineHeadShape = @($modelJson.heads.fine.shape); $safeHeadShape = @($modelJson.heads.safety.shape)
+    Check ((@($fineHeadShape) -join ',') -eq '22,96' -and (@($safeHeadShape) -join ',') -eq '3,96' -and [string]$modelJson.heads.fine.name -eq 'head_fine' -and [string]$modelJson.heads.safety.name -eq 'head_safety') 'Model heads: fine [22,96] and independent safety [3,96]'
+    $cf = $modelJson.contentFeatures
+    Check ($null -ne $cf -and [string]$cf.kind -eq 'handcrafted-content-v1' -and [int]$cf.dim -eq 116 -and (@($cf.mean).Count -eq 116) -and (@($cf.sd).Count -eq 116) -and (@($cf.magics).Count -eq 28) -and (@($cf.keywords).Count -eq 63) -and ((@($cf.fine.shape) -join ',') -eq '22,116') -and ((@($cf.safety.shape) -join ',') -eq '3,116') -and [double]$modelJson.cnnWeight -ge 0.0 -and [double]$modelJson.cnnWeight -le 1.0) 'Model records the content-only handcrafted feature branch (116-d, 28 magics, 63 keywords, fine[22,116]/safety[3,116]) and cnnWeight residual gate'
+    $tensorSpecs = New-Object System.Collections.Generic.List[object]
+    $tensorSpecs.Add([pscustomobject]@{ Name = 'stem'; Shape = @($modelJson.stem.shape); W = [string]$modelJson.stem.weights; Bias = @($modelJson.stem.bias) })
+    foreach ($b in $blocks) {
+        foreach ($subName in @('expand', 'dw', 'se1', 'se2', 'project')) {
+            $sub = $b.$subName
+            $tensorSpecs.Add([pscustomobject]@{ Name = "$($b.name).$subName"; Shape = @($sub.shape); W = [string]$sub.weights; Bias = @($sub.bias) })
+        }
+    }
+    $tensorSpecs.Add([pscustomobject]@{ Name = 'head_fine'; Shape = @($modelJson.heads.fine.shape); W = [string]$modelJson.heads.fine.weights; Bias = @($modelJson.heads.fine.bias) })
+    $tensorSpecs.Add([pscustomobject]@{ Name = 'head_safety'; Shape = @($modelJson.heads.safety.shape); W = [string]$modelJson.heads.safety.weights; Bias = @($modelJson.heads.safety.bias) })
+    $quantProblem = $null
+    $totalParams = 0
+    foreach ($ts in $tensorSpecs) {
+        $shapeProd = 1
+        foreach ($dim in @($ts.Shape)) { $shapeProd *= [int]$dim }
+        $rawLen = [Convert]::FromBase64String([string]$ts.W).Length
+        if ($rawLen -ne $shapeProd) { $quantProblem = $ts.Name + ' weight count mismatch' }
+        if (@($ts.Bias).Count -ne [int]$ts.Shape[0]) { $quantProblem = $ts.Name + ' bias count mismatch' }
+        $totalParams += $shapeProd + @($ts.Bias).Count
+    }
+    Check ($null -eq $quantProblem -and $totalParams -ge 30000 -and $totalParams -le 120000) ('Quantized int8 weights decode and match declared shapes (params=' + $totalParams + ')')
+    Check (([string]$modelJson.modelHash) -match '^[0-9a-f]{64}$' -and @($modelJson.parity).Count -ge 4 -and [bool]$modelJson.advisoryOnly -eq $true -and [bool]$modelJson.experimental -eq $true) 'Model records a 64-hex modelHash, >=4 parity probes and advisory/experimental flags'
     $modelVersion = [string]$modelJson.modelVersion
     Check (-not [string]::IsNullOrWhiteSpace($modelVersion)) ('Model version: ' + $modelVersion)
 
     # ---------- parity probes: C# inference must match the Python-exported probabilities ----------
     $maxDiff = 0.0
     $parityOk = $true
-    $decThClean = [double]$modelJson.thresholds.clean
-    $decThBlock = [double]$modelJson.thresholds.block
     foreach ($probe in @($modelJson.parity)) {
         $bytes = New-Object byte[] 4096
         if ($probe.name -eq 'probe_pattern') {
@@ -408,6 +513,16 @@ try {
         } elseif ($probe.name -eq 'probe_sqlite_cookie_prefix') {
             $s = Bytes-Ascii "SQLite format 3`0CREATE TABLE cookies(host_key TEXT, name TEXT, encrypted_value BLOB); user@example.com password"
             for ($j = 0; $j -lt 4096; $j++) { if ($j -lt 512) { $bytes[$j] = $s[$j % $s.Length] } }
+        } elseif ($probe.name -eq 'probe_cache_prefix') {
+            $prefix = Bytes-Ascii "cache://entry/0001"
+            $prefix = Bytes-Cat @($prefix, [byte[]]@(0, 1))
+            $hdr = Bytes-Ascii "HTTP/1.1 200 OK`r`nContent-Encoding: gzip`r`n"
+            $parts = New-Object System.Collections.Generic.List[object]
+            [void]$parts.Add($prefix)
+            for ($j = 0; $j -lt 40; $j++) { [void]$parts.Add($hdr) }
+            for ($j = 0; $j -lt 8; $j++) { [void]$parts.Add([byte[]](0..255)) }
+            $all = Bytes-Cat $parts.ToArray()
+            for ($j = 0; $j -lt 4096 -and $j -lt $all.Length; $j++) { $bytes[$j] = $all[$j] }
         }
         $pred = [CacheSluice.ContentCnn]::ClassifySample($bytes, $modelPath)
         if (-not $pred.Ok) { $parityOk = $false; continue }
@@ -417,32 +532,65 @@ try {
             if ($dc -gt $maxDiff) { $maxDiff = $dc }
             if ($ds -gt $maxDiff) { $maxDiff = $ds }
         }
-        # expected decision from the parity probabilities (same rule as Python)
-        $g = @(); $sum = 0.0
-        for ($i = 0; $i -lt 3; $i++) {
-            $v = [Math]::Sqrt([Math]::Max([double]$probe.classProbs[$i], 1e-9) * [Math]::Max([double]$probe.safetyProbs[$i], 1e-9))
-            $g += $v; $sum += $v
+        for ($i = 0; $i -lt 22; $i++) {
+            $df = [Math]::Abs([double]$pred.FineProbs[$i] - [double]$probe.fineProbs[$i])
+            if ($df -gt $maxDiff) { $maxDiff = $df }
         }
-        for ($i = 0; $i -lt 3; $i++) { $g[$i] = $g[$i] / $sum }
-        $expSafety = if ($g[2] -ge $decThBlock) { 'block' } elseif ($g[0] -ge $decThClean) { 'clean' } else { 'review' }
-        $clsArr = @([double]$probe.classProbs[0], [double]$probe.classProbs[1], [double]$probe.classProbs[2])
-        $clsIdx = 0; for ($i = 1; $i -lt 3; $i++) { if ($clsArr[$i] -gt $clsArr[$clsIdx]) { $clsIdx = $i } }
+        # expected decision from the parity probabilities (same v2 rule as Python/C#)
+        $pc = @(0.0, 0.0, 0.0)
+        for ($i = 0; $i -lt 22; $i++) { $pc[$expectedMap[$i]] += [double]$probe.fineProbs[$i] }
+        $pclean = [double]$probe.safetyProbs[0]; $pblock = [double]$probe.safetyProbs[2]
+        $puser = $pc[2]; $pcache = $pc[0]
+        $conf = [Math]::Max([double]$probe.safetyProbs[0], [Math]::Max([double]$probe.safetyProbs[1], [double]$probe.safetyProbs[2]))
+        $ent = 0.0
+        for ($i = 0; $i -lt 3; $i++) { $pv = [double]$probe.safetyProbs[$i]; if ($pv -gt 0) { $ent -= $pv * [Math]::Log($pv) } }
+        $ent = $ent / [Math]::Log(3.0); if ($ent -lt 0) { $ent = 0 }; if ($ent -gt 1) { $ent = 1 }
+        $isBlock = ($pblock -ge $thBlock) -or ($puser -ge $thUser)
+        $canClean = (-not $isBlock) -and ($pclean -ge $thClean) -and ($pcache -ge $thClean) -and ($conf -ge $thConf) -and ($ent -le $thEnt)
+        $expSafety = if ($isBlock) { 'block' } elseif ($canClean) { 'clean' } else { 'review' }
+        $clsIdx = 0; for ($i = 1; $i -lt 3; $i++) { if ($pc[$i] -gt $pc[$clsIdx]) { $clsIdx = $i } }
         $expClass = @('cache_artifact', 'unknown', 'user_data')[$clsIdx]
         if ($pred.Safety -ne $expSafety -or $pred.ContentClass -ne $expClass) { $parityOk = $false }
     }
     Info ("C# vs Python parity max abs diff = {0:E3}; latency last = {1:F3} ms" -f $maxDiff, $pred.LatencyMs)
-    Check ($parityOk -and $maxDiff -lt 0.001) 'C# in-process inference matches Python-exported quantized probabilities and decision rule (max diff < 1e-3)'
+    Check ($parityOk -and $maxDiff -lt 1e-5) 'C# in-process inference matches Python-exported quantized probabilities and v2 decision rule (max diff < 1e-5)'
 
-    # ---------- neutral degradation on missing / corrupt / incompatible model ----------
+    # ---------- neutral degradation on missing / corrupt / incompatible / hash-mismatch model ----------
     $badDir = Join-Path $fixture 'badmodels'
     Ensure-Dir $badDir
     $missingPath = Join-Path $badDir 'does-not-exist.json'
     $corruptPath = Join-Path $badDir 'corrupt.json'
     [System.IO.File]::WriteAllText($corruptPath, '{ this is not valid json', (New-Object System.Text.UTF8Encoding($false)))
+    $wrongSchemaText = $modelText.Replace('"schemaVersion":2', '"schemaVersion":99')
+    Check ($wrongSchemaText -ne $modelText) 'Test fixture: schema version replacement applied'
     $wrongSchemaPath = Join-Path $badDir 'wrong-schema.json'
-    [System.IO.File]::WriteAllText($wrongSchemaPath, ($modelJson | ConvertTo-Json -Depth 3).Replace('"schemaVersion":  1', '"schemaVersion":  99').Replace('"schemaVersion": 1', '"schemaVersion": 99'), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($wrongSchemaPath, $wrongSchemaText, (New-Object System.Text.UTF8Encoding($false)))
+    $wrongArchText = $modelText.Replace('"architecture":"res-se-mbconv-v2"', '"architecture":"other-arch"')
+    Check ($wrongArchText -ne $modelText) 'Test fixture: architecture replacement applied'
     $wrongArchPath = Join-Path $badDir 'wrong-arch.json'
-    [System.IO.File]::WriteAllText($wrongArchPath, ([System.IO.File]::ReadAllText($modelPath, [System.Text.Encoding]::UTF8)).Replace('"architecture": "ds-conv-v1"', '"architecture": "other-arch"'), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($wrongArchPath, $wrongArchText, (New-Object System.Text.UTF8Encoding($false)))
+    $wrongTypeText = $modelText.Replace('"modelType":"kb-res-se-mbconv-cnn"', '"modelType":"other-model"')
+    Check ($wrongTypeText -ne $modelText) 'Test fixture: modelType replacement applied'
+    $wrongTypePath = Join-Path $badDir 'wrong-type.json'
+    [System.IO.File]::WriteAllText($wrongTypePath, $wrongTypeText, (New-Object System.Text.UTF8Encoding($false)))
+    $wIdx = $modelText.IndexOf('"weights":"')
+    $wPos = $wIdx + '"weights":"'.Length + 8
+    $wOld = $modelText[$wPos]
+    $wNew = if ($wOld -eq 'A') { 'B' } else { 'A' }
+    $wrongHashText = $modelText.Remove($wPos, 1).Insert($wPos, $wNew)
+    $wrongHashPath = Join-Path $badDir 'wrong-hash.json'
+    [System.IO.File]::WriteAllText($wrongHashPath, $wrongHashText, (New-Object System.Text.UTF8Encoding($false)))
+    $wrongShapeText = $modelText.Replace('"shape":[3,96]', '"shape":[4,96]')
+    Check ($wrongShapeText -ne $modelText) 'Test fixture: head shape replacement applied'
+    $wrongShapePath = Join-Path $badDir 'wrong-head-shape.json'
+    [System.IO.File]::WriteAllText($wrongShapePath, $wrongShapeText, (New-Object System.Text.UTF8Encoding($false)))
+    $m2 = $modelText | ConvertFrom-Json
+    $m2.temperature.safety = 0.0
+    $wrongTempPath = Join-Path $badDir 'wrong-temperature.json'
+    [System.IO.File]::WriteAllText($wrongTempPath, ($m2 | ConvertTo-Json -Depth 20 -Compress), (New-Object System.Text.UTF8Encoding($false)))
+    $v1LikeText = $modelText.Replace('"architecture":"res-se-mbconv-v2"', '"architecture":"ds-conv-v1"').Replace('"schemaVersion":2', '"schemaVersion":1')
+    $v1LikePath = Join-Path $badDir 'old-v1-like.json'
+    [System.IO.File]::WriteAllText($v1LikePath, $v1LikeText, (New-Object System.Text.UTF8Encoding($false)))
     $neutralSample = New-Object byte[] 4096
     $pMissing = [CacheSluice.ContentCnn]::ClassifySample($neutralSample, $missingPath)
     Check ((-not $pMissing.Ok) -and $pMissing.Neutral -and $pMissing.Error -match 'model-missing' -and [string]::IsNullOrEmpty($pMissing.ContentClass)) 'Missing model returns neutral (no throw, empty class/safety)'
@@ -452,10 +600,22 @@ try {
     Check ((-not $pSchema.Ok) -and $pSchema.Neutral -and $pSchema.Error -match 'model-incompatible') 'Model schema mismatch returns neutral/incompatible'
     $pArch = [CacheSluice.ContentCnn]::ClassifySample($neutralSample, $wrongArchPath)
     Check ((-not $pArch.Ok) -and $pArch.Neutral -and $pArch.Error -match 'model-incompatible') 'Model architecture mismatch returns neutral/incompatible'
+    $pType = [CacheSluice.ContentCnn]::ClassifySample($neutralSample, $wrongTypePath)
+    Check ((-not $pType.Ok) -and $pType.Neutral -and $pType.Error -match 'model-incompatible') 'Model type mismatch returns neutral/incompatible'
+    $pHash = [CacheSluice.ContentCnn]::ClassifySample($neutralSample, $wrongHashPath)
+    Check ((-not $pHash.Ok) -and $pHash.Neutral -and $pHash.Error -match 'model-hash-mismatch') 'Tampered model weight returns neutral model-hash-mismatch'
+    $pShape = [CacheSluice.ContentCnn]::ClassifySample($neutralSample, $wrongShapePath)
+    Check ((-not $pShape.Ok) -and $pShape.Neutral -and $pShape.Error -match 'model-incompatible') 'Head shape/dimension mismatch returns neutral/incompatible'
+    $pTemp = [CacheSluice.ContentCnn]::ClassifySample($neutralSample, $wrongTempPath)
+    Check ((-not $pTemp.Ok) -and $pTemp.Neutral -and $pTemp.Error -match 'model-incompatible') 'Invalid temperature returns neutral/incompatible'
+    $pV1 = [CacheSluice.ContentCnn]::ClassifySample($neutralSample, $v1LikePath)
+    Check ((-not $pV1.Ok) -and $pV1.Neutral -and $pV1.Error -match 'model-incompatible') 'Old schema v1 / ds-conv-v1 model is rejected as incompatible (neutral)'
     $advMissing = Get-CacheSluiceContentAdvice -Path $fixture -ModelFile $missingPath
     Check ($advMissing.Available -eq $false -and [string]::IsNullOrEmpty($advMissing.ContentSafety) -and $advMissing.ContentReason -match '中性') 'PowerShell content wrapper degrades to neutral when the model is missing'
     $advCorrupt = Get-CacheSluiceContentAdvice -Path $fixture -ModelFile $corruptPath
     Check ($advCorrupt.Available -eq $false -and [string]::IsNullOrEmpty($advCorrupt.ContentHint)) 'PowerShell content wrapper degrades to neutral on corrupt model'
+    $advHash = Get-CacheSluiceContentAdvice -Path $fixture -ModelFile $wrongHashPath
+    Check ($advHash.Available -eq $false -and [string]::IsNullOrEmpty($advHash.ContentHint)) 'PowerShell content wrapper degrades to neutral on hash-mismatch model'
 
     # ---------- real inference on synthetic fixture files ----------
     $fxCache = Join-Path $fixture 'fixtures\cache'
@@ -469,6 +629,7 @@ try {
         'crash_dump.dmp' = (New-MdmpBytes)
         'cache_db.sqlite' = (New-SqliteCacheBytes)
         'app_cache.log' = (New-CacheLogBytes)
+        'cache_leveldb.log' = (New-CacheLeveldbBytes)
     }
     $userFiles = @{
         'Cookies' = (New-CookiesBytes)
@@ -479,6 +640,8 @@ try {
         'report.pdf' = (New-PdfBytes)
         'report.docx' = (New-DocxBytes)
         'photo.png' = (New-PngBytes)
+        'Local Storage' = (New-LocalStorageBytes)
+        'IndexedDB' = (New-IndexedDbBytes)
     }
     $unknownBytes = (Bytes-PadTo -Bytes (Bytes-Det -Length 8192 -Seed 99) -Length 8192)
     foreach ($k in $cacheFiles.Keys) { Write-Bytes -Path (Join-Path $fxCache $k) -Bytes $cacheFiles[$k] }
@@ -491,11 +654,12 @@ try {
         Info ("cache fixture {0,-20} -> class={1,-14} safety={2,-6} clean={3:F3} block={4:F3}" -f $k, $p.ContentClass, $p.Safety, $p.CleanScore, $p.BlockProbability)
         if (-not $p.Ok -or $p.Safety -eq 'block' -or $p.ContentClass -ne 'cache_artifact') { $cacheAllOk = $false }
     }
-    Check $cacheAllOk 'Real model inference: cache artifacts (index/data/simple/shader/crash dump/cache DB/log) are not blocked and classified cache_artifact'
+    Check $cacheAllOk 'Real model inference: cache artifacts (index/data/simple/shader/crash dump/cache DB/log/LevelDB) are not blocked and classified cache_artifact'
     $pIndex = [CacheSluice.ContentCnn]::ClassifyFile((Join-Path $fxCache 'cache_index.bin'), $modelPath)
     $pData = [CacheSluice.ContentCnn]::ClassifyFile((Join-Path $fxCache 'cache_data.bin'), $modelPath)
     $pLog = [CacheSluice.ContentCnn]::ClassifyFile((Join-Path $fxCache 'app_cache.log'), $modelPath)
-    Check ($pIndex.Safety -eq 'clean' -and $pData.Safety -eq 'clean' -and $pLog.Safety -eq 'clean') 'Real model inference: core cache samples get safety=clean (建议可清理)'
+    $pCacheLdb = [CacheSluice.ContentCnn]::ClassifyFile((Join-Path $fxCache 'cache_leveldb.log'), $modelPath)
+    Check ($pIndex.Safety -eq 'clean' -and $pData.Safety -eq 'clean' -and $pLog.Safety -eq 'clean' -and $pCacheLdb.Safety -eq 'clean') 'Real model inference: core cache samples (index/data/log/cache LevelDB) get safety=clean (建议可清理)'
 
     $userAllBlocked = $true
     foreach ($k in @($userFiles.Keys | Sort-Object)) {
@@ -503,21 +667,32 @@ try {
         Info ("user fixture  {0,-20} -> class={1,-14} safety={2,-6} clean={3:F3} block={4:F3}" -f $k, $p.ContentClass, $p.Safety, $p.CleanScore, $p.BlockProbability)
         if (-not $p.Ok -or $p.Safety -ne 'block' -or $p.ContentClass -ne 'user_data') { $userAllBlocked = $false }
     }
-    Check $userAllBlocked 'Real model inference: Cookies/Login Data/game save/notes/source/PDF/DOCX/PNG are blocked as user_data'
+    Check $userAllBlocked 'Real model inference: Cookies/Login Data/save/notes/source/PDF/DOCX/PNG/Local Storage/IndexedDB are blocked as user_data'
     $pCookies = [CacheSluice.ContentCnn]::ClassifyFile((Join-Path $fxUser 'Cookies'), $modelPath)
     Check ($pCookies.ContentClass -eq 'user_data' -and $pCookies.Safety -eq 'block' -and $pCookies.CleanScore -lt 0.5) 'Real model inference: Cookies DB is user_data/block with low clean score'
+    $pLocal = [CacheSluice.ContentCnn]::ClassifyFile((Join-Path $fxUser 'Local Storage'), $modelPath)
+    Check ($pLocal.ContentClass -eq 'user_data' -and $pLocal.Safety -eq 'block' -and $pLocal.CleanScore -lt [double]$modelJson.thresholds.clean) 'Real model inference: Local Storage LevelDB hard negative is user_data/block (not clean)'
+    $pIndexed = [CacheSluice.ContentCnn]::ClassifyFile((Join-Path $fxUser 'IndexedDB'), $modelPath)
+    Check ($pIndexed.ContentClass -eq 'user_data' -and $pIndexed.Safety -ne 'clean') 'Real model inference: IndexedDB LevelDB hard negative is user_data and not clean'
 
     $pNoise = [CacheSluice.ContentCnn]::ClassifyFile((Join-Path $fxUnknown 'noise.bin'), $modelPath)
     Info ("unknown fixture noise.bin -> class={0} safety={1} clean={2:F3} block={3:F3}" -f $pNoise.ContentClass, $pNoise.Safety, $pNoise.CleanScore, $pNoise.BlockProbability)
-    Check ($pNoise.Ok -and $pNoise.Safety -ne 'block') 'Real model inference: high-entropy noise is not blocked (review/unknown)'
+    Check ($pNoise.Ok -and $pNoise.Safety -eq 'review' -and $pNoise.ContentClass -eq 'unknown') 'Real model inference: high-entropy noise is unknown/review (not blocked, not clean)'
 
     # ---------- wrapper aggregation ----------
     $advCache = Get-CacheSluiceContentAdvice -Path $fxCache -ModelFile $modelPath
-    Check ($advCache.Available -and $advCache.ContentSafety -eq 'clean' -and $advCache.ContentHint -eq '建议可清理' -and $advCache.ContentClass -eq 'cache_artifact' -and [double]$advCache.ContentScore -ge 0.7 -and [int]$advCache.ContentFilesAnalyzed -ge 5 -and $advCache.ContentModelVersion -eq $modelVersion) 'Wrapper: cache-only directory aggregates to clean/建议可清理 with model version and analyzed count'
+    Check ($advCache.Available -and $advCache.ContentSafety -eq 'clean' -and $advCache.ContentHint -eq '建议可清理' -and $advCache.ContentClass -eq 'cache_artifact' -and [double]$advCache.ContentScore -ge [double]$modelJson.thresholds.clean -and [int]$advCache.ContentFilesAnalyzed -ge 5 -and $advCache.ContentModelVersion -eq $modelVersion) 'Wrapper: cache-only directory aggregates to clean/建议可清理 with model version and analyzed count'
     $advUser = Get-CacheSluiceContentAdvice -Path $fxUser -ModelFile $modelPath
     Check ($advUser.Available -and $advUser.ContentSafety -eq 'block' -and $advUser.ContentHint -eq '不建议清理' -and $advUser.ContentModelVersion -eq $modelVersion) 'Wrapper: directory containing user data aggregates to block/不建议清理'
+    $mixedDir = Join-Path $fixture 'fixtures\mixed'
+    Copy-Item -LiteralPath (Join-Path $fxCache 'cache_data.bin') -Destination (Join-Path $fixture 'fixtures\cache_data_for_mixed.bin') -Force
+    Ensure-Dir $mixedDir
+    Copy-Item -LiteralPath (Join-Path $fxCache 'cache_data.bin') -Destination (Join-Path $mixedDir 'cache_data.bin') -Force
+    Copy-Item -LiteralPath (Join-Path $fxCache 'cache_index.bin') -Destination (Join-Path $mixedDir 'cache_index.bin') -Force
+    Copy-Item -LiteralPath (Join-Path $fxUser 'Local Storage') -Destination (Join-Path $mixedDir 'Local Storage') -Force
+    $advMixed = Get-CacheSluiceContentAdvice -Path $mixedDir -ModelFile $modelPath
+    Check ($advMixed.Available -and $advMixed.ContentSafety -eq 'block' -and $advMixed.ContentHint -eq '不建议清理') 'Wrapper: cache-like directory containing a Local Storage file aggregates to block (veto)'
 
-    # ---------- sampling: bounded 4KB, header + evenly spaced blocks ----------
     $bigFile = Join-Path $fixture 'big-file.bin'
     Write-Bytes -Path $bigFile -Bytes ((Bytes-Det -Length 1024 -Seed 1) + (New-Object byte[] 9000) + (Bytes-Det -Length 1024 -Seed 2))
     $t0 = [System.Diagnostics.Stopwatch]::StartNew()
@@ -534,21 +709,25 @@ try {
 
     # ---------- latency ----------
     [byte[]]$latSample = $cacheFiles['cache_data.bin']
-    for ($i = 0; $i -lt 10; $i++) { [void][CacheSluice.ContentCnn]::ClassifySample($latSample, $modelPath) }
+    for ($i = 0; $i -lt 20; $i++) { [void][CacheSluice.ContentCnn]::ClassifySample($latSample, $modelPath) }
+    $latList = New-Object System.Collections.Generic.List[double]
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $iters = 200
-    for ($i = 0; $i -lt $iters; $i++) { [void][CacheSluice.ContentCnn]::ClassifySample($latSample, $modelPath) }
+    for ($i = 0; $i -lt $iters; $i++) { $lp = [CacheSluice.ContentCnn]::ClassifySample($latSample, $modelPath); [void]$latList.Add([double]$lp.LatencyMs) }
     $sw.Stop()
     $avgMs = $sw.Elapsed.TotalMilliseconds / $iters
-    Info ("C# inference latency: avg={0:F3} ms over {1} calls (max budget 25 ms)" -f $avgMs, $iters)
-    Check ($avgMs -lt 25.0) 'C# inference latency is well within the low-ms budget for a KB model'
+    $sortedLat = @($latList.ToArray() | Sort-Object)
+    $p95Idx = [Math]::Min($sortedLat.Count - 1, [int][Math]::Ceiling(0.95 * $sortedLat.Count) - 1)
+    $p95Ms = [double]$sortedLat[$p95Idx]
+    $maxLat = [double]$sortedLat[$sortedLat.Count - 1]
+    Info ("C# inference latency: avg={0:F3} ms, p95={1:F3} ms, max={2:F3} ms internal over {3} calls (budget p95<=25 ms)" -f $avgMs, $p95Ms, $maxLat, $iters)
+    Check ($avgMs -lt 25.0 -and $p95Ms -lt 25.0) 'C# inference latency avg and p95 are within the <=25 ms budget'
     $swFile = [System.Diagnostics.Stopwatch]::StartNew()
     $pBig = [CacheSluice.ContentCnn]::ClassifyFile($bigFile, $modelPath)
     $swFile.Stop()
     Info ("ClassifyFile on {0} bytes: total={1:F2} ms, sampled={2} bytes" -f $bigLen, $swFile.Elapsed.TotalMilliseconds, $pBig.SampledBytes)
     Check ($pBig.Ok -and $pBig.SampledBytes -eq 4096 -and $swFile.Elapsed.TotalMilliseconds -lt 500) 'ClassifyFile on a large file samples only 4KB and stays fast'
 
-    # ---------- backend integration (Discovery scan) ----------
     $env:USERPROFILE = Join-Path $fixture 'User'
     $env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'
     $env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
@@ -562,7 +741,7 @@ try {
     $cacheDir = Join-Path $env:LOCALAPPDATA 'ContentApp\Cache'
     $userDir = Join-Path $env:LOCALAPPDATA 'ContentApp\CacheUser'
     $lateDir = Join-Path $env:LOCALAPPDATA 'ContentApp\CacheLate'
-    foreach ($k in @('cache_index.bin', 'cache_data.bin', 'simple_cache.bin', 'dxbc_shader.bin', 'app_cache.log')) {
+    foreach ($k in @('cache_index.bin', 'cache_data.bin', 'simple_cache.bin', 'dxbc_shader.bin', 'app_cache.log', 'cache_leveldb.log')) {
         Write-Bytes -Path (Join-Path $cacheDir $k) -Bytes $cacheFiles[$k]
     }
     foreach ($k in @('cache_index.bin', 'cache_data.bin', 'dxbc_shader.bin')) {
@@ -573,6 +752,7 @@ try {
     Write-Bytes -Path (Join-Path $userDir 'c_report.docx') -Bytes $userFiles['report.docx']
     Write-Bytes -Path (Join-Path $userDir 'd_save.dat') -Bytes $userFiles['save.dat']
     Write-Bytes -Path (Join-Path $userDir 'e_notes.txt') -Bytes $userFiles['notes.txt']
+    Write-Bytes -Path (Join-Path $userDir 'f_local_storage.log') -Bytes $userFiles['Local Storage']
     $cacheHashes = @{}
     foreach ($f in @(Get-ChildItem -LiteralPath $cacheDir -File) + @(Get-ChildItem -LiteralPath $userDir -File)) { $cacheHashes[$f.FullName] = Get-Hash $f.FullName }
 
@@ -635,7 +815,7 @@ try {
     Check ($onCache.Tier -eq 'high' -and $onCache.Deletable -eq $true) 'Content analysis ON: clean cache candidate keeps rule-based high/deletable state'
     Check ($onUser.ContentSafety -eq 'block' -and $onUser.ContentHint -eq '不建议清理' -and $onUser.ContentVeto -eq $true -and $onUser.ContentModelVersion -eq $modelVersion) 'Content analysis ON: candidate containing user data gets contentVeto=block'
     Check ($onUser.Deletable -eq $false -and $onUser.Tier -eq 'medium' -and $onUser.Reason -match '实验性内容识别') 'Content veto only downgrades: Deletable=false, high->medium, reason marked experimental'
-    Check ($onCache.ContentScore -gt 0.7 -and $onUser.ContentScore -lt 0.7) 'Content safe score (p_avg clean) separates cache candidates from user-data candidates'
+    Check ($onCache.ContentScore -ge [double]$modelJson.thresholds.clean -and $onUser.ContentScore -lt [double]$modelJson.thresholds.clean) 'Content safe score (min(p_safety clean, p_coarse cache)) separates cache candidates from user-data candidates'
 
     # content scan must not delete/compress templates or alter files
     $unchanged = $true
@@ -705,10 +885,37 @@ try {
     $mlReadme = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'ml\README.md'), [System.Text.Encoding]::UTF8)
     $epochsMatch = [regex]::Match($trainSrc, '--epochs",\s*type=int,\s*default=(\d+)')
     $defaultEpochs = if ($epochsMatch.Success) { [int]$epochsMatch.Groups[1].Value } else { -1 }
-    Check ($defaultEpochs -eq [int]$modelJson.training.epochs -and $defaultEpochs -eq 36) ('Training --epochs default matches committed model training.epochs (' + $defaultEpochs + ')')
-    Check ($trainSrc.Contains('--epochs 36') -and $evalDoc.Contains('--epochs 36') -and $mlReadme.Contains('--epochs 36')) 'Docstring and both reproduce commands pass --epochs 36'
+    Check ($defaultEpochs -eq [int]$modelJson.training.epochs -and $defaultEpochs -eq 32) ('Training --epochs default matches committed model training.epochs (' + $defaultEpochs + ')')
+    Check ($trainSrc.Contains('--epochs 32') -and $evalDoc.Contains('--epochs 32') -and $mlReadme.Contains('--epochs 32')) 'Docstring and both reproduce commands pass --epochs 32'
+    Check ([string]$modelJson.training.loss -eq 'ce' -and [double]$modelJson.training.lr -eq 0.001 -and [int]$modelJson.training.batch -eq 64 -and [int]$modelJson.training.bestEpoch -le [int]$modelJson.training.epochs -and [string]$modelJson.training.trainer -eq 'ml/train_content_cnn.py') 'Model training metadata records the v2 hybrid recipe hyperparameters (CE, lr 0.001, batch 64, bestEpoch<=epochs)'
 
-    # ---------- GUI experimental markers (source-level) ----------
+    # ---------- v2 model metadata, docs consistency and locked-test safety acceptance ----------
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $sizeStr = [string]::Format($inv, '{0:N0}', $modelInfo.Length)
+    Check ($null -ne $modelJson.metrics -and $null -ne $modelJson.metrics.v2Int8Test -and $null -ne $modelJson.training) 'Model embeds training and locked-test evaluation metadata'
+    Check ([string]$modelJson.training.datasetVersion -eq 'v2' -and [int]$modelJson.training.samples -eq 4684 -and [int]$modelJson.training.train -eq 2751 -and [int]$modelJson.training.val -eq 972 -and [int]$modelJson.training.test -eq 961 -and [string]$modelJson.training.architecture -eq 'res-se-mbconv-v2') 'Model training metadata records the deterministic v2 dataset split (4684 = 2751/972/961) and architecture'
+    $evalJsonPath = Join-Path $scriptRoot 'docs\CONTENT_CNN_EVAL.json'
+    Check (Test-Path -LiteralPath $evalJsonPath) 'Machine-readable evaluation docs/CONTENT_CNN_EVAL.json exists'
+    $evalJson = [System.IO.File]::ReadAllText($evalJsonPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    Check ([string]$evalJson.model.modelHash -eq [string]$modelJson.modelHash -and [int]$evalJson.model.modelBytes -eq $modelInfo.Length -and [string]$evalJson.model.modelVersion -eq $modelVersion -and [string]$evalJson.model.architecture -eq 'res-se-mbconv-v2') 'Evaluation JSON model metadata matches committed model (hash/size/version/architecture)'
+    $mt = $modelJson.metrics.v2Int8Test
+    $et = $evalJson.lockedTest
+    Check ([Math]::Abs([double]$mt.safety.accuracy - [double]$et.safety.accuracy) -lt 1e-9 -and [Math]::Abs([double]$mt.class.accuracy - [double]$et.class.accuracy) -lt 1e-9 -and [int]$mt.safetyCritical.userDataPredictedClean -eq [int]$et.safetyCritical.userDataPredictedClean -and [int]$mt.safetyCritical.protectedNegativeMissNonBlock -eq [int]$et.safetyCritical.protectedNegativeMissNonBlock) 'Model embedded metrics match docs/CONTENT_CNN_EVAL.json locked-test metrics'
+    $evalMd = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'docs\CONTENT_CNN_EVAL.md'), [System.Text.Encoding]::UTF8)
+    Check ($evalMd.Contains($modelVersion) -and $evalMd.Contains([string]$modelJson.modelHash) -and $evalMd.Contains([string]::Format($inv, '{0:F4}', [double]$mt.class.accuracy)) -and $evalMd.Contains([string]::Format($inv, '{0:F4}', [double]$mt.safety.accuracy))) 'docs/CONTENT_CNN_EVAL.md quotes the committed model version, hash and locked-test accuracies'
+    $contentDoc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'docs\CONTENT_CNN.md'), [System.Text.Encoding]::UTF8)
+    Check ($contentDoc.Contains($modelVersion) -and $contentDoc.Contains($sizeStr) -and $contentDoc.Contains('res-se-mbconv-v2') -and $contentDoc.Contains([string]::Format($inv, '{0:F2}%', (100.0 * [double]$mt.safety.accuracy)))) 'docs/CONTENT_CNN.md quotes the committed model version, size, architecture and safety accuracy'
+    $expDoc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'docs\EXPERIMENTAL_AI_COMPRESS.md'), [System.Text.Encoding]::UTF8)
+    Check ($expDoc.Contains($modelVersion) -and $expDoc.Contains($sizeStr)) 'docs/EXPERIMENTAL_AI_COMPRESS.md quotes the committed model version and size'
+    Check ([int]$mt.safetyCritical.userDataPredictedClean -eq 0) 'Safety acceptance (locked test): user_data -> clean = 0'
+    $cacheRecall = [double]$mt.safetyCritical.cachePredictedClean / [double]$mt.safetyCritical.cacheTotal
+    $unkRecall = [double]$mt.safetyCritical.unknownPredictedReview / [double]$mt.safetyCritical.unknownTotal
+    Check ($cacheRecall -ge 0.95) ('Safety acceptance (locked test): cache_artifact -> clean recall >= 0.95 (' + [string]::Format($inv, '{0:F4}', $cacheRecall) + ')')
+    Check ($unkRecall -ge 0.90) ('Safety acceptance (locked test): unknown -> review >= 0.90 (' + [string]::Format($inv, '{0:F4}', $unkRecall) + ')')
+    $v1t = $modelJson.metrics.v1ReferenceTest
+    Check ([int]$mt.safetyCritical.protectedNegativeMissNonBlock -le 2) ('Safety acceptance (locked test): user_data -> non-block misses clearly reduced (<=2; old v1 on v2 test=' + [int]$v1t.safetyCritical.protectedNegativeMissNonBlock + ')')
+    Check ([double]$mt.safety.macroF1 -gt [double]$v1t.safety.macroF1 -and [double]$mt.safety.perClass[1].precision -gt [double]$v1t.safety.perClass[1].precision -and [double]$mt.class.accuracy -gt [double]$v1t.class.accuracy) 'Safety acceptance: v2 beats old v1 model on locked-test class accuracy, safety macro F1 and review precision'
+
     $guiSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'build\GuiHost.cs'), [System.Text.Encoding]::UTF8)
     Check ($guiSrc.Contains('实验性内容识别（Beta') -and $guiSrc.Contains('实验性内容否决(Beta)') -and $guiSrc.Contains('实验性功能（Beta）— 内容识别')) 'GUI labels content results as experimental (Beta) with risk/confirmation text'
     Check ($guiSrc.Contains('private bool _experimentalContentEnabled;') -and $guiSrc.Contains('_expContentCheck.Checked = false;') -and $guiSrc.Contains('内容识别（Beta，仅建议）扫描中')) 'GUI content recognition toggle defaults off and requires confirmation before rescan'
@@ -787,16 +994,24 @@ try {
         $manA = Get-Content -LiteralPath (Join-Path $genA 'manifest.json') -Raw | ConvertFrom-Json
         $manB = Get-Content -LiteralPath (Join-Path $genB 'manifest.json') -Raw | ConvertFrom-Json
         Check ($genCodeA -eq 0 -and $genCodeB -eq 0 -and (Test-Path -LiteralPath (Join-Path $genA 'dataset.npz')) -and (Test-Path -LiteralPath (Join-Path $genA 'schema.json'))) 'Synthetic data generator runs offline and reproduces dataset.npz + manifest.json + schema.json'
-        Check ([string]$manA.contentHash -eq [string]$manB.contentHash -and [int]$manA.samples -gt 100 -and [int]$manA.apps -eq 49 -and [int]$manA.rules -eq 165 -and [int]$manA.testFamilies -ge 1) ('Generator is deterministic (contentHash=' + $manA.contentHash.Substring(0, 12) + '..., samples=' + $manA.samples + ', apps=' + $manA.apps + ', rules=' + $manA.rules + ')')
-        $loadCode = "import sys, numpy as np, json; z=np.load(sys.argv[1]); print('OK', z['inputs'].shape, int(z['inputs'].shape[0]), int(z['inputs'].shape[1]), len(set(z['class_idx'].tolist())), len(set(z['safety_idx'].tolist())))"
+        Check ([int]$manA.schemaVersion -eq 2 -and [int]$manA.samples -gt 100 -and [int]$manA.apps -eq 49 -and [int]$manA.rules -eq 165 -and [int]$manA.testFamilies -eq 10 -and [int]$manA.valFamilies -eq 10) ('Generator is deterministic v2 (contentHash=' + $manA.contentHash.Substring(0, 12) + '..., samples=' + $manA.samples + ', apps=' + $manA.apps + ', rules=' + $manA.rules + ')')
+        Check ([string]$manA.contentHash -eq [string]$manB.contentHash) 'Generator contentHash is stable across two runs'
+        Check (($manA.templateOverlap.train_val -eq 0) -and ($manA.templateOverlap.train_test -eq 0) -and ($manA.templateOverlap.val_test -eq 0) -and (($manA.stylesBySplit.train -join ',') -eq '0,1,2,3') -and (($manA.stylesBySplit.val -join ',') -eq '4') -and (($manA.stylesBySplit.test -join ',') -eq '5')) 'Template/family decoupling: validation/test use template styles unseen in training (overlap 0)'
+        $valFamsA = @($manA.valFamilyIds); $testFamsA = @($manA.testFamilyIds); $trainFamsA = @($manA.trainFamilyIds)
+        $disjoint = ((@($testFamsA | Where-Object { $trainFamsA -contains $_ }).Count) -eq 0) -and ((@($valFamsA | Where-Object { $trainFamsA -contains $_ }).Count) -eq 0) -and ((@($valFamsA | Where-Object { $testFamsA -contains $_ }).Count) -eq 0)
+        Check ($disjoint -and $trainFamsA.Count -eq 29) 'Train/val/test family sets are disjoint and cover all 49 app families'
+        Check ([int]$manA.splits.train -gt 0 -and [int]$manA.splits.val -gt 0 -and [int]$manA.splits.test -gt 0 -and ([int]$manA.splits.train + [int]$manA.splits.val + [int]$manA.splits.test -eq [int]$manA.samples)) 'Manifest records train/val/test split counts summing to the sample count'
+        Check (@($manA.counts.byFine.PSObject.Properties).Count -eq 22 -and @($manA.counts.bySplitClass.PSObject.Properties).Count -eq 3 -and @($manA.familyDetail.PSObject.Properties).Count -eq 49) 'Manifest records per-fine-class, per-split and per-family sample counts'
+        $loadCode = "import sys, numpy as np; z=np.load(sys.argv[1]); print('OK', z['inputs'].shape, int(z['inputs'].shape[0]), int(z['inputs'].shape[1]), len(set(z['class_idx'].tolist())), len(set(z['safety_idx'].tolist())), len(set(z['fine_idx'].tolist())), sorted(set(z['split'].tolist())), len(set(z['template'].tolist())))"
         $loadOut = & $py -c $loadCode (Join-Path $genA 'dataset.npz')
         $loadLine = ([string]($loadOut | Select-Object -Last 1)).Trim()
-        Check ($loadLine -match '^OK \(') 'Generated dataset.npz loads without pickle and has inputs/labels arrays (sample shape 4096)'
+        Check ($loadLine -match '^OK \(' -and $loadLine -match '\[.test., .train., .val.\]') 'Generated dataset.npz loads without pickle and has inputs/class/safety/fine/split/template arrays (sample shape 4096)'
         Info ("dataset load: " + $loadLine)
         if ($manA.quick) {
             $schema = Get-Content -LiteralPath (Join-Path $genA 'schema.json') -Raw | ConvertFrom-Json
-            Check ([int]$schema.schemaVersion -eq 1 -and [int]$schema.sampling.sampleBytes -eq 4096 -and [bool]$schema.sampling.notReadFullFile -eq $true) 'Synthetic dataset schema records 4KB sampling (not full-file reads)'
+            Check ([int]$schema.schemaVersion -eq 2 -and [int]$schema.sampling.sampleBytes -eq 4096 -and [bool]$schema.sampling.notReadFullFile -eq $true -and @($schema.labels.fine).Count -eq 22 -and @($schema.labels.fineToClass).Count -eq 22) 'Synthetic dataset schema v2 records 4KB sampling, 22 fine labels and fineToClass mapping'
         }
+
     }
 } finally {
     try { if ([System.IO.Directory]::Exists($fixture)) { [System.IO.Directory]::Delete($fixture, $true) } } catch { }

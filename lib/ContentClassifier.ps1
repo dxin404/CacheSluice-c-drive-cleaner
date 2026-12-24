@@ -37,14 +37,36 @@ function Get-CacheSluiceContentModelMeta {
     if ($script:CacheSluiceContentMetaCache.ContainsKey($key)) { return $script:CacheSluiceContentMetaCache[$key] }
     try {
         $m = [System.IO.File]::ReadAllText($full, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-        if ([int]$m.schemaVersion -ne 1) { return $null }
-        if ([string]$m.architecture -ne 'ds-conv-v1') { return $null }
+        if ([int]$m.schemaVersion -ne 2) { return $null }
+        if ([string]$m.architecture -ne 'res-se-mbconv-v2') { return $null }
+        if ([string]$m.modelType -ne 'kb-res-se-mbconv-cnn') { return $null }
         if ([int]$m.inputBytes -ne 4096 -or [int]$m.inputWidth -ne 64 -or [int]$m.inputHeight -ne 64) { return $null }
-        if ($null -eq $m.thresholds) { return $null }
+        if ($null -eq $m.thresholds -or $null -eq $m.temperature) { return $null }
+        if ($null -eq $m.labels -or @($m.labels.fine).Count -ne 22 -or @($m.labels.fineToClass).Count -ne 22) { return $null }
+        if ([string]::IsNullOrWhiteSpace([string]$m.modelHash) -or ([string]$m.modelHash).Length -ne 64) { return $null }
+        $cleanTh = [double]$m.thresholds.clean
+        $blockTh = [double]$m.thresholds.block
+        $userTh = [double]$m.thresholds.user
+        $confTh = [double]$m.thresholds.conf
+        $entTh = [double]$m.thresholds.entropy
+        $tSafe = [double]$m.temperature.safety
+        $tFine = [double]$m.temperature.fine
+        if (-not ($cleanTh -gt 0.0 -and $cleanTh -lt 1.0)) { return $null }
+        if (-not ($blockTh -gt 0.0 -and $blockTh -lt 1.0)) { return $null }
+        if (-not ($userTh -gt 0.0 -and $userTh -lt 1.0)) { return $null }
+        if (-not ($confTh -gt 0.0 -and $confTh -lt 1.0)) { return $null }
+        if (-not ($entTh -gt 0.0 -and $entTh -le 1.0)) { return $null }
+        if (-not ($tSafe -gt 0.0 -and $tSafe -lt 10.0) -or -not ($tFine -gt 0.0 -and $tFine -lt 10.0)) { return $null }
         $meta = [pscustomobject]@{
             Version = [string]$m.modelVersion
-            CleanThreshold = [double]$m.thresholds.clean
-            BlockThreshold = [double]$m.thresholds.block
+            CleanThreshold = $cleanTh
+            BlockThreshold = $blockTh
+            UserThreshold = $userTh
+            ConfThreshold = $confTh
+            EntropyThreshold = $entTh
+            SafetyTemperature = $tSafe
+            FineTemperature = $tFine
+            FineCount = 22
             File = $full
         }
         $script:CacheSluiceContentMetaCache[$key] = $meta
@@ -144,6 +166,7 @@ function Get-CacheSluiceContentAdvice {
         return New-CacheSluiceContentNeutral -Reason $reason -ModelVersion $meta.Version
     }
     $blockVotes = @($preds | Where-Object { [string]$_.Safety -eq 'block' })
+    $cleanVotes = @($preds | Where-Object { [string]$_.Safety -eq 'clean' })
     $sumClean = 0.0
     $maxBlock = 0.0
     $classCounts = @{}
@@ -181,9 +204,9 @@ function Get-CacheSluiceContentAdvice {
             MaxBlockProbability = [math]::Round([double]$worst.BlockProbability, 4)
         }
     }
-    if ($meanClean -ge [double]$meta.CleanThreshold) {
+    if ($cleanVotes.Count -eq $n -and $meanClean -ge [double]$meta.CleanThreshold) {
         $classOut = if ($majorityClass -eq 'cache_artifact') { 'cache_artifact' } else { $majorityClass }
-        $reason = ('抽样 {0} 个文件的平均删除安全分为 {1:0.00}（实验性内容证据，仅供建议）' -f $n, $meanClean)
+        $reason = ('抽样 {0} 个文件均判为 clean，平均删除安全分为 {1:0.00}（实验性内容证据，仅供建议）' -f $n, $meanClean)
         return [pscustomobject]@{
             Available = $true
             ContentClass = $classOut
