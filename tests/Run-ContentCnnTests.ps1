@@ -1,4 +1,4 @@
-﻿# CacheSluice experimental KB content-CNN tests - isolated synthetic fixtures under TEMP.
+# CacheSluice experimental KB content-CNN tests - isolated synthetic fixtures under TEMP.
 # Uses the real committed model config/cache-content-cnn.json and real C# in-process
 # inference (build/ContentCnn.cs); never reads real user caches or uses the network.
 # Usage:
@@ -1230,8 +1230,18 @@ try {
         $npzShaA = (Get-FileHash -LiteralPath (Join-Path $genA 'dataset.npz') -Algorithm SHA256).Hash.ToLowerInvariant()
         $npzShaB = (Get-FileHash -LiteralPath (Join-Path $genB 'dataset.npz') -Algorithm SHA256).Hash.ToLowerInvariant()
         $genFileSha = (Get-FileHash -LiteralPath $genScript -Algorithm SHA256).Hash.ToLowerInvariant()
+        $legacyPath = Join-Path $scriptRoot 'ml\gen_content_legacy.py'
+        $legacyFileSha = (Get-FileHash -LiteralPath $legacyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        function Get-LfFileSha256([string]$Path) {
+            $text = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+            $norm = $text.Replace("`r`n", "`n")
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try { return ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($norm))) -replace '-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+        }
+        $genLfSha = Get-LfFileSha256 $genScript
+        $legacyLfSha = Get-LfFileSha256 $legacyPath
         Check ($npzShaA -eq $npzShaB -and $npzShaA -eq [string]$manA.artifactHash -and [string]$manA.artifactHash -eq [string]$manB.artifactHash) 'Cross-process determinism: two independent generator processes produce identical logicalHash, artifactHash and dataset.npz SHA-256'
-        Check ($genFileSha -eq [string]$freeze.generatorSha256 -and [string]$manA.environment.generatorSha256 -eq $genFileSha -and [string]$manA.environment.legacySha256 -eq [string]$freeze.legacySha256) 'Committed generator/legacy source sha256 matches the frozen-dataset memo and generated manifest'
+        Check ($genLfSha -eq [string]$freeze.generatorSha256 -and $legacyLfSha -eq [string]$freeze.legacySha256 -and [string]$manA.environment.generatorSha256 -eq $genFileSha -and [string]$manA.environment.legacySha256 -eq $legacyFileSha) 'Committed generator/legacy source sha256 matches the frozen-dataset memo (LF-normalized) and generated manifest (working-tree bytes)'
         $schema = Get-Content -LiteralPath (Join-Path $genA 'schema.json') -Raw | ConvertFrom-Json
         Check ([int]$schema.schemaVersion -eq 3 -and [int]$schema.sampling.sampleBytes -eq 4096 -and [int]$schema.sampling.segments -eq 4 -and [bool]$schema.sampling.notReadFullFile -eq $true -and @($schema.labels.fine).Count -eq 22 -and @($schema.labels.fineToClass).Count -eq 22 -and $null -eq $schema.labels.PSObject.Properties['safety']) 'Synthetic dataset schema v3 records 4KB/4-segment sampling, 22 fine labels, derived safety and no safety label list'
         $srcV3 = [System.IO.File]::ReadAllText($genScript, [System.Text.Encoding]::UTF8)
