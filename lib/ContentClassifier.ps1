@@ -44,7 +44,11 @@ function Get-CacheSluiceContentModelMeta {
         if ($null -eq $m.thresholds -or $null -eq $m.temperature) { return $null }
         if ($null -eq $m.labels -or @($m.labels.fine).Count -ne 22 -or @($m.labels.fineToClass).Count -ne 22) { return $null }
         if ($null -ne $m.labels.PSObject.Properties['safety']) { return $null }
-        if ($null -eq $m.features -or [string]$m.features.kind -ne 'handcrafted-content-v3' -or [int]$m.features.dim -ne 116) { return $null }
+        if ($null -eq $m.features) { return $null }
+        $fk = [string]$m.features.kind; $fd = [int]$m.features.dim
+        $kwCount = if ($null -ne $m.features.PSObject.Properties['keywords']) { @($m.features.keywords).Count } else { -1 }
+        $featureOk = (($fk -eq 'handcrafted-content-v3' -and $fd -eq 116 -and $kwCount -eq 63) -or ($fk -eq 'handcrafted-content-v3-structured' -and $fd -eq 53 -and $kwCount -eq 0))
+        if (-not $featureOk) { return $null }
         if ([string]::IsNullOrWhiteSpace([string]$m.modelHash) -or ([string]$m.modelHash).Length -ne 64) { return $null }
         $cleanTh = [double]$m.thresholds.clean
         $blockTh = [double]$m.thresholds.block

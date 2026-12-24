@@ -12,7 +12,7 @@ if (-not (Get-Command New-CacheSluiceStats -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Handlers.ps1')
 }
 
-$script:CacheSluiceToolVersion = '1.3.3'
+$script:CacheSluiceToolVersion = '1.3.4'
 
 function ConvertTo-CacheSluiceAsciiJson {
     param([string]$Json)

@@ -2,7 +2,7 @@
 
 > **Status notice (updated 2026-12-22):** Both Store products are now **in the Microsoft Store**: legacy **`ClearC` 1.0.0** (Store ID `9NJPMG5780LS`) and the new **CacheSluice** product (Store ID `9N04NXJY3W`, <https://apps.microsoft.com/detail/9N04NXJY3W>). The repository was renamed from ClearC to CacheSluice; the new product uses identity `isana.CacheSluice`. Do not upload new packages to the legacy product. Submission 2 (package **1.3.0.0**, schema v2 rules expansion, multi-drive, game protections, offline classifier, experimental Beta compression/content analysis, encoding fixes) was **submitted for certification on 2026-12-22 and is awaiting certification** (Partner Center shows 正在认证更新); the Store currently serves 1.2.0 until certification passes and publishes automatically. No approval of 1.3.0 is claimed yet.
 >
-> **Repository build vs Store:** the repository source is **1.3.3** (content model v3 — raw-template holdout dataset v3, 1D byte+segment CNN with no safety head, feature branch base + CNN residual/cascade, per-channel int8, fail-closed wrapper), published as an unsigned GitHub pre-release **v1.3.3**. Neither 1.3.2 nor 1.3.3 has been built into the Store or submitted to the Store. The in-flight 1.3.0 Store submission/package was not modified; do not replace an in-flight 1.3.0 submission/package while certification is running.
+> **Repository build vs Store:** the repository source is **1.3.4** (`fix/cnn-v3-followup`, content model v3.1 — reproducible retained frozen dataset, keyword-feature ablation study, feature-only fallback retained; fix branch not yet released/tagged/submitted), while the latest published unsigned GitHub pre-release is **v1.3.3** (content model v3). Neither 1.3.2, 1.3.3 nor 1.3.4 has been built into the Store or submitted to the Store. The in-flight 1.3.0 Store submission/package was not modified; do not replace an in-flight 1.3.0 submission/package while certification is running.
 
 CacheSluice can be distributed through the Microsoft Store as an MSIX package. This is the **zero-cost, zero-SmartScreen** route for Store installs: Microsoft Store re-signs the package and hosts it; no code-signing certificate is required for submission, and personal developer registration is free.
 
@@ -22,7 +22,7 @@ Trade-offs:
 ## Technical state
 
 - Package source: `msix/` (`Package.appxmanifest` + generated assets; staged exes are git-ignored and `msix.ps1` now stages under `%TEMP%` so the tracked folder stays clean).
-- Package executable: `CacheSluice.Gui.exe` (WinForms GUI, no console window); version is driven by `version.json` (currently 1.3.3 in the repository; the in-flight Store submission is 1.3.0.0).
+- Package executable: `CacheSluice.Gui.exe` (WinForms GUI, no console window); version is driven by `version.json` (currently 1.3.4 in the repository; the in-flight Store submission is 1.3.0.0).
 - Build: `build/build-gui.ps1` then `build/msix.ps1` (both validate `-Version` against `version.json`; the manifest Identity Version is checked against it too). Output e.g. `dist/CacheSluice-<version>-x64.msix`.
 - Package: `runFullTrust` restricted capability; `Windows.FullTrustApplication`; Start menu entry.
 - Package identity/Publisher in the manifest are the assigned Partner Center values (`isana.CacheSluice`, `CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D`).
@@ -59,7 +59,7 @@ Trade-offs:
 - Status timeline shown: submission accepted; pre-processing and certification in progress; Partner Center says certification usually takes hours, up to 3 business days.
 - Partner Center individual account registered and verified by the maintainer.
 - **New product `CacheSluice` created in Partner Center on 2026-12-15**: Store ID **`9N04NXJY3W`**; product identity `isana.CacheSluice`, publisher `CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D`, publisher display name `isana`; product URL <https://apps.microsoft.com/detail/9N04NXJY3W> (live since 1.2.0).
-- `msix/Package.appxmanifest` uses `isana.CacheSluice` / `DisplayName CacheSluice` and executable `CacheSluice.Gui.exe`, version `1.3.0.0` (Store submission 2) / repository `1.3.3.0` (GitHub pre-release v1.3.2; 1.3.3 in development); assets generated from `assets/cache-sluice-icon.png`; unsigned MSIX built locally and in CI (`build/msix.ps1`, `.github/workflows/msix.yml`).
+- `msix/Package.appxmanifest` uses `isana.CacheSluice` / `DisplayName CacheSluice` and executable `CacheSluice.Gui.exe`, version `1.3.0.0` (Store submission 2) / repository `1.3.4.0` (GitHub pre-release v1.3.3; 1.3.4 in development); assets generated from `assets/cache-sluice-icon.png`; unsigned MSIX built locally and in CI (`build/msix.ps1`, `.github/workflows/msix.yml`).
 - MSIX uploaded and validated in submission 1: **`CacheSluice-1.2.0-x64.msix`** (v1.2.0.0, 379.5 KB), Windows 10/11 Desktop; validation warning: `runFullTrust` requires approval. Store signs the package.
 - Submission 2: **`CacheSluice-1.3.0-x64.msix`** (v1.3.0.0) uploaded/submitted 2026-12-22 and awaiting certification. Do not replace it while certification is in progress; the repository 1.3.1 build is not part of this submission.
 - Pricing and availability: **free** (`USD - 直布罗陀`, base price `$0`), global markets; section complete.
@@ -75,4 +75,4 @@ Trade-offs:
 
 - If approved: Partner Center publishes automatically; capture the Store link and add it to README; verify the Store product page and installation on a clean Windows 10/11 x64 device.
 - If rejected or returned: read the certification report, fix the listed issue, resubmit; do not claim publication until the Store page is live.
-- Optional follow-ups: add Simplified Chinese store listing; keep the unsigned portable release separate; after 1.3.0 certification completes, prepare and submit the next validated build (the repository 1.3.2 build, or later 1.3.3 once released) as a new submission with a freshly captured screenshot; SignPath, if approved, remains console-only.
+- Optional follow-ups: add Simplified Chinese store listing; keep the unsigned portable release separate; after 1.3.0 certification completes, prepare and submit the next validated build (the repository 1.3.4 build, or a later released build) as a new submission with a freshly captured screenshot; SignPath, if approved, remains console-only.

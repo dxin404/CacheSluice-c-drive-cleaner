@@ -39,7 +39,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $v = ([System.IO.File]::ReadAllText('version.json') | ConvertFrom-Json).version
-          if ($v -ne '1.3.3') { throw "version.json is $v, workflow expects 1.3.3" }
+          if ($v -ne '1.3.4') { throw "version.json is $v, workflow expects 1.3.4" }
 
       - name: Run all four test suites
         shell: powershell
@@ -55,14 +55,14 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.3
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1 -Version 1.3.4
           if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
 
       - name: Build GUI prototype (unsigned, experimental)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.3
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build-gui.ps1 -Version 1.3.4
           if ($LASTEXITCODE -ne 0) { throw "GUI build failed: $LASTEXITCODE" }
           if (-not (Test-Path -LiteralPath 'dist\CacheSluice.Gui.exe')) { throw 'missing dist\CacheSluice.Gui.exe' }
 
@@ -70,7 +70,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Verify-Artifacts.ps1 -Version 1.3.3
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Verify-Artifacts.ps1 -Version 1.3.4
           if ($LASTEXITCODE -ne 0) { throw "artifact verification failed: $LASTEXITCODE" }
 
       - name: Upload unsigned CI artifact

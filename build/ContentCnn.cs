@@ -524,15 +524,19 @@ namespace CacheSluice
             Dictionary<string, object> cf = cfObj as Dictionary<string, object>;
             if (cf == null) return Failure("model-incompatible: features", version);
             string fk = (cf.ContainsKey("kind") && cf["kind"] is string) ? (string)cf["kind"] : "";
-            if (fk != "handcrafted-content-v3") return Failure("model-incompatible: feature kind", version);
+            bool structured = fk == "handcrafted-content-v3-structured";
+            if (fk != "handcrafted-content-v3" && !structured) return Failure("model-incompatible: feature kind", version);
             int fdim = ToInt(cf.ContainsKey("dim") ? cf["dim"] : null, -1);
             List<object> magics = cf.ContainsKey("magics") ? cf["magics"] as List<object> : null;
             List<object> kws = cf.ContainsKey("keywords") ? cf["keywords"] as List<object> : null;
             List<object> mean = cf.ContainsKey("mean") ? cf["mean"] as List<object> : null;
             List<object> sd = cf.ContainsKey("sd") ? cf["sd"] as List<object> : null;
             if (magics == null || kws == null || mean == null || sd == null) return Failure("model-incompatible: feature lists", version);
-            if (magics.Count != KnownMagicNames.Length || kws.Count < 1 || kws.Count > 256) return Failure("model-incompatible: feature list size", version);
-            if (fdim != 9 + magics.Count + kws.Count + 16 || fdim > 512) return Failure("model-incompatible: feature dim", version);
+            if (magics.Count != KnownMagicNames.Length) return Failure("model-incompatible: feature list size", version);
+            // v3: 9 scalars + 28 magics + 63 keywords + 16 histogram bins (116)
+            // v3-structured (keyword-ablation): 9 + 28 + 0 keywords + 16 bins (53)
+            if (structured) { if (kws.Count != 0 || fdim != 53) return Failure("model-incompatible: feature dim", version); }
+            else { if (kws.Count != 63 || fdim != 116) return Failure("model-incompatible: feature dim", version); }
             m.FeatureKind = fk; m.FeatureDim = fdim;
             m.FeatureMagics = new string[magics.Count];
             bool[] seen = new bool[KnownMagicNames.Length];

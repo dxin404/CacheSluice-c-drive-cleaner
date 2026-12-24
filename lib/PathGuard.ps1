@@ -4,7 +4,7 @@
 Set-StrictMode -Version 2.0
 
 # Tool version constant (single source: version.json; build scripts verify equality).
-$script:CacheSluiceToolVersion = '1.3.3'
+$script:CacheSluiceToolVersion = '1.3.4'
 
 # Shared global user-data protection policy for destructive cache operations.
 # Used by BOTH deletion (Handlers/Discovery) and compression (Compression) so

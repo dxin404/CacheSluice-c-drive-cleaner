@@ -1049,6 +1049,13 @@ try {
     Check ($null -ne $ds.environment -and -not [string]::IsNullOrWhiteSpace([string]$ds.environment.python) -and -not [string]::IsNullOrWhiteSpace([string]$ds.environment.numpy) -and -not [string]::IsNullOrWhiteSpace([string]$ds.environment.zlib) -and ([string]$ds.environment.generatorSha256 -match '^[0-9a-f]{64}$')) 'Dataset manifest records environment versions (python/numpy/zlib) and generator sha256'
     Check ([string]$ds.splitProtocol -match 'raw original template' -and [string]$ds.safetyLabels -match 'derived' -and $null -ne $ds.counts.bySizeBucket.short -and [int]$ds.counts.bySizeBucket.short -gt 0) 'Dataset manifest documents raw-template split protocol, derived (no head) safety labels and short (<4KB) samples'
     Check ($null -eq $ds.counts.PSObject.Properties['bySafety'] -and $null -eq $ds.counts.PSObject.Properties['bySplitSafety']) 'Dataset has no safety labels/head labels (only coarse + fine content labels)'
+    $freezePath = Join-Path $scriptRoot 'docs\CONTENT_CNN_FREEZE.json'
+    Check (Test-Path -LiteralPath $freezePath) 'docs/CONTENT_CNN_FREEZE.json frozen-dataset hash memo exists'
+    $freeze = [System.IO.File]::ReadAllText($freezePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    Check ([string]$freeze.logicalHash -eq [string]$ds.logicalHash -and [string]$freeze.artifactHash -eq [string]$ds.artifactHash -and [string]$freeze.artifactHash -eq [string]$freeze.npzSha256 -and ([string]$freeze.logicalHash -match '^[0-9a-f]{64}$') -and ([string]$freeze.artifactHash -match '^[0-9a-f]{64}$')) 'Frozen dataset hash memo matches evaluation JSON (logicalHash, artifactHash == npz sha256, 64-hex)'
+    Check ([int]$freeze.samples -eq [int]$ds.samples -and [int]$freeze.splits.train -eq [int]$ds.splits.train -and [int]$freeze.splits.val -eq [int]$ds.splits.val -and [int]$freeze.splits.calib -eq [int]$ds.splits.calib -and [int]$freeze.splits.test -eq [int]$ds.splits.test) 'Frozen dataset memo records the same 6,034-sample four-split composition as the evaluation report'
+    Check ([bool]$freeze.twoIndependentProcessesIdentical -eq $true -and [bool]$freeze.retainedOutsideRepo -eq $true -and [string]$freeze.frozenPath -match 'CacheSluiceCNNWork' -and [string]$freeze.doNotDelete -match 'not be cleaned') 'Frozen dataset memo records two-process identity, outside-repo retention and do-not-delete boundary'
+    Check ([string]$freeze.generatorSha256 -eq [string]$ds.environment.generatorSha256 -and [string]$freeze.generatorSha256 -match '^[0-9a-f]{64}$' -and [string]$freeze.legacySha256 -eq [string]$ds.environment.legacySha256) 'Frozen dataset memo records generator/legacy sha256 matching the dataset manifest' 
     # three-group multi-seed + statistics
     $groupsOk = $true; $seedsOk = $true
     foreach ($g in @('feature', 'pure', 'hybrid')) {
@@ -1100,7 +1107,25 @@ try {
     Check ($contentDoc.Contains($modelVersion) -and $contentDoc.Contains($sizeStr) -and $contentDoc.Contains('byte-seg-conv1d-v3') -and $contentDoc.Contains([string]::Format($inv, '{0:F2}%', (100.0 * [double]$mt.safetyAcc)))) 'docs/CONTENT_CNN.md quotes the deployed model version, size, architecture and safety accuracy'
     Check ($expDoc.Contains($modelVersion) -and $expDoc.Contains($sizeStr)) 'docs/EXPERIMENTAL_AI_COMPRESS.md quotes the deployed model version and size'
     Check ($mlReadme.Contains('byte-seg-conv1d-v3') -and $mlReadme.Contains('feature / pure') -and $mlReadme.Contains('rawTemplateOverlap')) 'ml/README.md documents the v3 architecture, three-group comparison and raw-template holdout'
-    Check ($readmeSrc.Contains('1.3.3') -and $readmeSrc.Contains($modelVersion)) 'README mentions version 1.3.3 and the v3 model version'
+    # feature-branch keyword ablation study + known keyword false-veto limitation
+    $evalGroups = @($evalJson.groups)
+    $ablationOk = ($evalGroups -contains 'feature-nokw') -and ($evalGroups -contains 'feature-kwdrop') -and ($evalGroups -contains 'feature') -and ($evalGroups -contains 'pure') -and ($evalGroups -contains 'hybrid')
+    Check $ablationOk 'Evaluation report contains feature, pure, hybrid plus feature-branch ablations feature-nokw and feature-kwdrop'
+    Check (@($evalJson.perRun.'feature-nokw').Count -eq 3 -and @($evalJson.perRun.'feature-kwdrop').Count -eq 3 -and $null -ne $evalJson.mcnemar.feature_nokw_vs_feature.safety.pooled.pValue -and $null -ne $evalJson.mcnemar.feature_kwdrop_vs_feature.safety.pooled.pValue) 'Both feature ablations have 3 seeds and paired McNemar vs feature-only on safety/class'
+    $nokwCache = [double]$evalJson.groupSummary.'feature-nokw'.test.cacheCleanRecall.mean
+    $kwdropNb = [double]$evalJson.groupSummary.'feature-kwdrop'.test.nonblock.mean
+    $nokwSafety = [double]$evalJson.groupSummary.'feature-nokw'.test.safetyAcc.mean
+    $kwdropSafety = [double]$evalJson.groupSummary.'feature-kwdrop'.test.safetyAcc.mean
+    $featSafety = [double]$evalJson.groupSummary.feature.test.safetyAcc.mean
+    Check ($nokwCache -lt 0.05 -and $nokwSafety -lt 0.45) 'Ablation result recorded: removing keyword features collapses cache->clean (<0.05) and safety (<0.45)'
+    Check ($kwdropNb -gt 1.0 -and $kwdropSafety -lt $featSafety) 'Ablation result recorded: keyword dropout worsens user->non-block (>1) and lowers safety vs feature-only'
+    Check ([string]$evalJson.model.selectedGroup -eq 'feature' -and [string]$evalJson.model.featureKind -eq 'handcrafted-content-v3' -and [int]$evalJson.model.featureDim -eq 116) 'Safety-first selection retained the feature-only 116-d v3 contract (ablations/CNN rejected)'
+    $depKwClean = [double]$mt.keywordCacheCleanRecall; $depShortClean = [double]$mt.shortCacheCleanRecall
+    Check ($depKwClean -gt 0.80 -and $depKwClean -lt 1.0 -and $depShortClean -lt 0.60 -and [double]$mt.shortCacheNotBlockRecall -lt 0.60) 'Known limitation recorded: keyword-adversarial cache false veto (<15%) and short-cache block (>40%) remain on the deployed model'
+    $probeKw = @($evalJson.probes | Where-Object { $_.name -eq 'probe_script_http_with_keywords' })[0]
+    Check ($null -ne $probeKw -and [int]$probeKw.safety -eq 2 -and [double]$probeKw.classProbs[0] -gt 0.55) 'Known limitation recorded: keyword-heavy script/HTTP probe is still blocked even with p_cache>0.55 (no safe controlled fix)'
+    Check ($contentDoc.Contains('v3-nokw') -and $contentDoc.Contains('v3-kwdrop') -and $contentDoc.Contains('false veto') -and $expDoc.Contains('v3-nokw') -and $mlReadme.Contains('feature-nokw')) 'Docs disclose the keyword-feature ablations and remaining false-veto limitation'
+    Check ($readmeSrc.Contains('1.3.4') -and $readmeSrc.Contains($modelVersion)) 'README mentions version 1.3.4 and the v3.1 model version' 
 
     $guiSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'build\GuiHost.cs'), [System.Text.Encoding]::UTF8)
     Check ($guiSrc.Contains('实验性内容识别（Beta') -and $guiSrc.Contains('实验性内容否决(Beta)') -and $guiSrc.Contains('实验性功能（Beta）— 内容识别')) 'GUI labels content results as experimental (Beta) with risk/confirmation text'
@@ -1202,6 +1227,11 @@ try {
         $loadLine = ([string]($loadOut | Select-Object -Last 1)).Trim()
         Check ($loadLine -match '^OK \(' -and $loadLine -match "'inputs'" -and $loadLine -match "'orig_len'" -and $loadLine -match 'False' -and $loadLine -notmatch 'safety_idx') 'Generated dataset.npz loads without pickle: inputs/class/fine/split/style/orig_len, no safety_idx'
         Info ("dataset load: " + $loadLine)
+        $npzShaA = (Get-FileHash -LiteralPath (Join-Path $genA 'dataset.npz') -Algorithm SHA256).Hash.ToLowerInvariant()
+        $npzShaB = (Get-FileHash -LiteralPath (Join-Path $genB 'dataset.npz') -Algorithm SHA256).Hash.ToLowerInvariant()
+        $genFileSha = (Get-FileHash -LiteralPath $genScript -Algorithm SHA256).Hash.ToLowerInvariant()
+        Check ($npzShaA -eq $npzShaB -and $npzShaA -eq [string]$manA.artifactHash -and [string]$manA.artifactHash -eq [string]$manB.artifactHash) 'Cross-process determinism: two independent generator processes produce identical logicalHash, artifactHash and dataset.npz SHA-256'
+        Check ($genFileSha -eq [string]$freeze.generatorSha256 -and [string]$manA.environment.generatorSha256 -eq $genFileSha -and [string]$manA.environment.legacySha256 -eq [string]$freeze.legacySha256) 'Committed generator/legacy source sha256 matches the frozen-dataset memo and generated manifest'
         $schema = Get-Content -LiteralPath (Join-Path $genA 'schema.json') -Raw | ConvertFrom-Json
         Check ([int]$schema.schemaVersion -eq 3 -and [int]$schema.sampling.sampleBytes -eq 4096 -and [int]$schema.sampling.segments -eq 4 -and [bool]$schema.sampling.notReadFullFile -eq $true -and @($schema.labels.fine).Count -eq 22 -and @($schema.labels.fineToClass).Count -eq 22 -and $null -eq $schema.labels.PSObject.Properties['safety']) 'Synthetic dataset schema v3 records 4KB/4-segment sampling, 22 fine labels, derived safety and no safety label list'
         $srcV3 = [System.IO.File]::ReadAllText($genScript, [System.Text.Encoding]::UTF8)
