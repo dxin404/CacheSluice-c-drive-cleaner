@@ -1233,10 +1233,17 @@ try {
         $legacyPath = Join-Path $scriptRoot 'ml\gen_content_legacy.py'
         $legacyFileSha = (Get-FileHash -LiteralPath $legacyPath -Algorithm SHA256).Hash.ToLowerInvariant()
         function Get-LfFileSha256([string]$Path) {
-            $text = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
-            $norm = $text.Replace("`r`n", "`n")
-            $sha = [System.Security.Cryptography.SHA256]::Create()
-            try { return ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($norm))) -replace '-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+            # byte-level CRLF -> LF without stripping a UTF-8 BOM
+            $bytes = [System.IO.File]::ReadAllBytes($Path)
+            $ms = New-Object System.IO.MemoryStream
+            try {
+                for ($bi = 0; $bi -lt $bytes.Length; $bi++) {
+                    if ($bytes[$bi] -eq 13 -and ($bi + 1) -lt $bytes.Length -and $bytes[$bi + 1] -eq 10) { continue }
+                    $ms.WriteByte($bytes[$bi])
+                }
+                $sha = [System.Security.Cryptography.SHA256]::Create()
+                try { return ([System.BitConverter]::ToString($sha.ComputeHash($ms.ToArray())) -replace '-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+            } finally { $ms.Dispose() }
         }
         $genLfSha = Get-LfFileSha256 $genScript
         $legacyLfSha = Get-LfFileSha256 $legacyPath
