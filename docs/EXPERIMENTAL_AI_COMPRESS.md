@@ -150,7 +150,7 @@ unchanged).
   derived deterministically from calibrated coarse probabilities, confidence/
   entropy and cost-sensitive thresholds (safety is not an independent risk
   model).
-- Dataset/schema are written outside the repo (`D:\CacheSluiceCNNWork\v3\
+- Dataset/schema are generated outside the repo (`D:\CacheSluiceCNNWork\v3\
   dataset`); the repo commits scripts, `ml/content-dataset-schema.json`, the
   stripped deployment model and the evaluation report. Manifest records
   Python/numpy/zlib/platform versions, generator/legacy source hashes, a
