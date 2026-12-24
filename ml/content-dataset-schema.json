@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
-  "description": "Synthetic content-safety dataset for the experimental CacheSluice KB CNN. No real user data is included.",
+  "schemaVersion": 2,
+  "description": "Synthetic content-safety dataset (v2) for the experimental CacheSluice KB CNN. No real user data is included.",
   "sampling": {
     "sampleBytes": 4096,
     "blockBytes": 1024,
@@ -24,16 +24,66 @@
       "review",
       "block"
     ],
-    "definition": "aligned index order: cache_artifact=clean=0, unknown=review=1, user_data=block=2; cache_artifact=regenerable cache/log/dump/package-cache content; user_data=cookies/logins/chat/saves/documents/configs/source; unknown=random/empty/other binary"
+    "fine": [
+      "cache_chromium_index",
+      "cache_chromium_data",
+      "cache_leveldb",
+      "cache_sqlite",
+      "cache_shader",
+      "cache_dump",
+      "cache_package",
+      "cache_font",
+      "cache_text",
+      "cache_other",
+      "user_browser_db",
+      "user_chat_db",
+      "user_personal_db",
+      "user_local_storage",
+      "user_config",
+      "user_documents",
+      "user_media",
+      "user_save",
+      "user_text",
+      "unknown_random",
+      "unknown_binary",
+      "unknown_text"
+    ],
+    "fineToClass": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1
+    ],
+    "definition": "coarse: cache_artifact=clean=0, unknown=review=1, user_data=block=2; fine: indices 0-9 cache, 10-18 user, 19-21 unknown (see fineToClass)"
   },
   "fields": [
     "inputs(uint8 N,4096)",
     "class_idx(int8)",
     "safety_idx(int8)",
+    "fine_idx(int8)",
     "family",
     "source",
+    "template",
     "split"
   ],
-  "splits": "grouped by app family (every 4th family held out as test); source breakdown is reported in the evaluation",
+  "splits": "train/val/test app families are disjoint; validation and test families use template styles (value vocabulary/format variants) that never appear in training; the locked test split is evaluated only by the final run",
   "license_note": "synthetic fixtures only; generated deterministically from config/app-rules.json + built-in templates"
 }
