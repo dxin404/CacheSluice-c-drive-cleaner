@@ -1,0 +1,62 @@
+{
+ "datasetVersion": "v3",
+ "schemaVersion": 3,
+ "seed": 20261222,
+ "samples": 6034,
+ "splits": {
+  "train": 2346,
+  "val": 1170,
+  "calib": 1182,
+  "test": 1336
+ },
+ "templatesBySplit": {
+  "train": 62,
+  "val": 22,
+  "calib": 23,
+  "test": 25
+ },
+ "stylesBySplit": {
+  "train": [
+   0,
+   1
+  ],
+  "val": [
+   2,
+   3
+  ],
+  "calib": [
+   4,
+   5
+  ],
+  "test": [
+   6,
+   7
+  ]
+ },
+ "rawTemplateOverlap": {
+  "train_val": 0,
+  "train_calib": 0,
+  "train_test": 0,
+  "val_calib": 0,
+  "val_test": 0,
+  "calib_test": 0
+ },
+ "logicalHash": "dd20b936d6da116e9fc2f5120771a97e2435581b94e8ba281085bee373ff09c1",
+ "artifactHash": "7dac251a9b02e64463a45778dea6d88e213d626b657f68ed93b16c6d14165d31",
+ "npzSha256": "7dac251a9b02e64463a45778dea6d88e213d626b657f68ed93b16c6d14165d31",
+ "generator": "ml/gen_content_dataset.py",
+ "generatorSha256": "1d04797f2d1b0721d84c355c6c798af1e71a279927a45f1a85abde77f1007f32",
+ "legacySha256": "c4737fc14dea94156171e6490c1bfbab69b14ce55fa20df9d35e65b2786920ed",
+ "environment": {
+  "python": "3.12.14",
+  "numpy": "2.3.5",
+  "zlib": "1.3.2",
+  "platform": "Windows-11-10.0.26300-SP0"
+ },
+ "frozenPath": "D:\\CacheSluiceCNNWork\\v3\\dataset",
+ "retainedOutsideRepo": true,
+ "doNotDelete": "This directory is the frozen evaluation dataset / only recovery source for the v3.1 evaluation; it is intentionally kept outside the repo and must not be cleaned up.",
+ "twoIndependentProcessesIdentical": true,
+ "verification": "Two independent `python ml/gen_content_dataset.py --seed 20261222 --out <dir>` processes (PYTHONHASHSEED=1 and PYTHONHASHSEED=2) produced identical logicalHash, artifactHash and dataset.npz sha256 on 2026-12-24. Fixed zip timestamps and SHA-256/sorted family assignment remove cross-process nondeterminism. Regenerate with the committed generator to reproduce; no real user data involved.",
+ "reproduceCommand": "python ml/gen_content_dataset.py --seed 20261222 --out D:\\CacheSluiceCNNWork\\v3\\dataset"
+}

@@ -163,9 +163,14 @@ def gen_user_compressed_backup(rng):
     p = g.prof()
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        # fixed ZipInfo timestamp: writestr(str) defaults to the current time and
+        # would make the "deterministic" dataset vary across processes/runs
         for nm, body in (("journal.txt", _plain_prose(rng)[:1200]), ("letter.txt", _plain_prose(rng)[:900]),
                          ("sketch.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"10\" height=\"10\"/></svg>")):
-            z.writestr(nm, body)
+            zi = zipfile.ZipInfo(nm, date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_STORED
+            zi.external_attr = 0o644 << 16
+            z.writestr(zi, body)
     return buf.getvalue() + g.rb(rng, 2500)
 
 
