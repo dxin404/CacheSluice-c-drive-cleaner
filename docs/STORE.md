@@ -2,7 +2,7 @@
 
 > **Status notice (updated 2026-12-22):** Both Store products are now **in the Microsoft Store**: legacy **`ClearC` 1.0.0** (Store ID `9NJPMG5780LS`) and the new **CacheSluice** product (Store ID `9N04NXJY3W`, <https://apps.microsoft.com/detail/9N04NXJY3W>). The repository was renamed from ClearC to CacheSluice; the new product uses identity `isana.CacheSluice`. Do not upload new packages to the legacy product. Submission 2 (package **1.3.0.0**, schema v2 rules expansion, multi-drive, game protections, offline classifier, experimental Beta compression/content analysis, encoding fixes) was **submitted for certification on 2026-12-22 and is awaiting certification** (Partner Center shows 正在认证更新); the Store currently serves 1.2.0 until certification passes and publishes automatically. No approval of 1.3.0 is claimed yet.
 >
-> **Repository build vs Store:** the repository source is **1.3.4** (content model v3.1 — reproducible retained frozen dataset, keyword-feature ablation study, feature-only fallback retained), published as an unsigned GitHub pre-release **v1.3.4**. Neither 1.3.2, 1.3.3 nor 1.3.4 has been built into the Store or submitted to the Store. The in-flight 1.3.0 Store submission/package was not modified; do not replace an in-flight 1.3.0 submission/package while certification is running.
+> **Repository build vs Store:** the repository source is **1.3.5** (GUI: direct clean without confirmation; content recognition always-on standard; experimental card only compression), published as an unsigned GitHub pre-release **v1.3.5**. Neither 1.3.2, 1.3.3, 1.3.4 nor 1.3.5 has been built into the Store or submitted to the Store. The in-flight 1.3.0 Store submission/package was not modified; do not replace an in-flight 1.3.0 submission/package while certification is running.
 
 CacheSluice can be distributed through the Microsoft Store as an MSIX package. This is the **zero-cost, zero-SmartScreen** route for Store installs: Microsoft Store re-signs the package and hosts it; no code-signing certificate is required for submission, and personal developer registration is free.
 
@@ -22,7 +22,7 @@ Trade-offs:
 ## Technical state
 
 - Package source: `msix/` (`Package.appxmanifest` + generated assets; staged exes are git-ignored and `msix.ps1` now stages under `%TEMP%` so the tracked folder stays clean).
-- Package executable: `CacheSluice.Gui.exe` (WinForms GUI, no console window); version is driven by `version.json` (currently 1.3.4 in the repository; the in-flight Store submission is 1.3.0.0).
+- Package executable: `CacheSluice.Gui.exe` (WinForms GUI, no console window); version is driven by `version.json` (currently 1.3.5 in the repository; the in-flight Store submission is 1.3.0.0).
 - Build: `build/build-gui.ps1` then `build/msix.ps1` (both validate `-Version` against `version.json`; the manifest Identity Version is checked against it too). Output e.g. `dist/CacheSluice-<version>-x64.msix`.
 - Package: `runFullTrust` restricted capability; `Windows.FullTrustApplication`; Start menu entry.
 - Package identity/Publisher in the manifest are the assigned Partner Center values (`isana.CacheSluice`, `CN=16CBEB3E-CA4A-4125-AB75-6AA1686BEC7D`).

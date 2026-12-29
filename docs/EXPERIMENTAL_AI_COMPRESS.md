@@ -1,6 +1,6 @@
-# Experimental features (Beta): dynamic NTFS compression + KB content CNN
+# Dynamic NTFS compression (Beta) + KB content recognition (standard)
 
-Status: **experimental (Beta)**, added 2026-12-22 on branch `feature/ai-compress`. Both
+Status: dynamic compression is **experimental (Beta)**; content recognition was **graduated to a standard, always-on read-only advisory feature in v1.3.5** (original addition 2026-12-22 on branch `feature/ai-compress`). Both
 features are **off by default**, require an explicit opt-in confirmation in the GUI
 (and a second action confirmation for compression/decompression), and must not be
 treated as default safety features. All work is local and in-process; no network,
@@ -74,31 +74,32 @@ no telemetry, no external processes, no elevation.
 
 ### GUI placement and risk notice (default OFF)
 
-The right-hand column now has a card titled **“实验性功能（Beta）”** (amber
-title) with the subtitle “动态压缩（NTFS 透明压缩） / 内容识别” and an amber risk
-line: “默认关闭。可能影响兼容性/性能/数据；需二次确认，可解压回退。” The card is
-visible in full at the default 1120×720 window (verified by screenshot of the
-built exe at 1120×720; the existing right-column layout/1000×700 minimum is
-unchanged).
+The right-hand column has a card titled **“实验性功能（Beta）”** (amber
+title) with the subtitle “动态压缩（NTFS 透明压缩）” and an amber risk line:
+“默认关闭；可能影响兼容性/性能；可解压回退。” The card contains **only dynamic
+compression**; the old bottom yellow status line was removed. Content recognition
+is a standard, always-on read-only advisory feature (moved out of the Beta card)
+and is described in the **设置** page. The card is visible in full at the default
+1120×720 window; the right-column AutoScroll remains for smaller windows.
 
-- Two custom round checkboxes, both unchecked on every launch:
-  - `启用实验性动态压缩（Beta）` — checking opens a warning confirmation dialog
-    (`MessageBoxButtons.YesNo`, default **No**). Only after “是” do the
-    `压缩所选` / `解压所选` buttons become enabled.
-  - `启用实验性内容识别（Beta）` — same opt-in confirmation, then a read-only
-    rescan; results are marked Beta.
+- One custom round checkbox, unchecked on every launch:
+  `启用实验性动态压缩（Beta）` — checking opens a warning confirmation dialog
+  (`MessageBoxButtons.YesNo`, default **No**). Only after “是” do the
+  `压缩所选` / `解压所选` buttons become enabled.
 - Clicking `压缩所选` or `解压所选` requires a **second** warning/confirmation
   dialog (default **No**) that lists the selected item count/size and risks.
-- After execution the card shows a one-line summary (ellipsized; full details go
-  to **清理日志** and the journal), e.g. “已压缩 N 个文件，节省 X（Beta）” /
+- After execution the result summary goes to **清理控制** status and **清理日志**
+  (and the journal), e.g. “已压缩 N 个文件，节省 X（Beta）” /
   “收益不足，已回滚 N 个文件（Beta）” / “已解压 N 个文件，恢复 X（Beta）”.
-- Default status text: “实验性功能默认关闭（Beta）”; after a content-enabled scan:
-  “内容识别（Beta）：分析 N 项，否决 M 项”.
-- The **设置** page has an “实验性功能（Beta，默认关闭）” block describing risks,
-  protections, rollback/journal and limits. Row tooltips for content evidence
-  are prefixed “实验性内容识别（Beta，仅供建议/误判风险）”; content-vetoed rows
-  show “· 实验性内容否决(Beta)”, are downgraded to 中置信 and their checkbox is
-  disabled.
+- **清理所选** now executes cleanup directly without a second confirmation
+  dialog; deletion is not recoverable, so review the selected items first.
+- The **设置** page has a “内容识别（已实装，本机离线）” block (samples ≤4 KB/file,
+  ≤12 files/candidate, advisory/veto, neutral fallback on failure, synthetic-model
+  limits), an “实验性功能（Beta，默认关闭）” block describing only dynamic
+  compression (risks, protections, rollback/journal), and an updated disclaimer.
+  Row tooltips for content evidence are prefixed “内容识别（本机离线，仅作删除建议/误判风险）”;
+  content-vetoed rows show “· 内容识别否决”, are downgraded to 中置信 and their
+  checkbox is disabled.
 
 ### Limitations / not covered
 
@@ -116,7 +117,7 @@ unchanged).
 - Compressing a directory does not change its compression flag; new files
   written later stay uncompressed until the user compresses again.
 
-## 2. KB-level content model — content evidence for deletion safety (Beta, v3.1)
+## 2. KB-level content model — content evidence for deletion safety (standard, v3.1)
 
 ### Data and training (synthetic, offline)
 
@@ -331,7 +332,7 @@ validation. The model is experimental and advisory only.
   `enableContent` via its scan options only after the opt-in toggle.
 - Veto-only downgrade: when content analysis is enabled and a candidate
   aggregates to `block`, the scan sets `ContentVeto=true`, `Deletable=false`,
-  downgrades `Tier` `high`→`medium`, and appends “实验性内容识别（Beta）：疑似用户
+  downgrades `Tier` `high`→`medium`, and appends “内容识别：疑似用户
   数据，已否决自动可清理状态” to `Reason`. Content evidence never upgrades a
   non-deletable candidate and never bypasses PathGuard/never/running checks.
 - GUI: toggle confirms misjudgement risk, local sampling (≤4 KB/file, ≤12

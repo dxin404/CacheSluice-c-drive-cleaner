@@ -812,9 +812,9 @@ function Get-CacheSluiceCacheScan {
                     }
                     $cand.Deletable = $false
                     $oldReason = [string]$cand.Reason
-                    $extra = '实验性内容识别（Beta）：疑似用户数据，已否决自动可清理状态'
+                    $extra = '内容识别：疑似用户数据，已否决自动可清理状态'
                     if ([string]::IsNullOrWhiteSpace($oldReason)) { $cand.Reason = $extra }
-                    elseif ($oldReason.IndexOf('实验性内容识别', [System.StringComparison]::Ordinal) -lt 0) { $cand.Reason = $oldReason.TrimEnd('；') + '；' + $extra }
+                    elseif ($oldReason.IndexOf('内容识别', [System.StringComparison]::Ordinal) -lt 0) { $cand.Reason = $oldReason.TrimEnd('；') + '；' + $extra }
                 }
             }
         } else {
@@ -902,7 +902,7 @@ function Invoke-CacheSluiceCacheDelete {
         $cand = $byKey[$key]
         if ($null -ne $BeforeItemAction) { try { & $BeforeItemAction $key $cand } catch { } }
         if ([bool](Get-CacheSluiceProp $cand 'ContentVeto' $false)) {
-            [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'skipped-content-veto'; Message = ('实验性内容识别（Beta）已否决该项：' + [string]$cand.Reason); DeletedFiles = 0; DeletedBytes = [int64]0; Path = [string]$cand.Path })
+            [void]$outItems.Add([pscustomobject]@{ Key = $key; Status = 'skipped-content-veto'; Message = ('内容识别已否决该项：' + [string]$cand.Reason); DeletedFiles = 0; DeletedBytes = [int64]0; Path = [string]$cand.Path })
             continue
         }
         if (-not $cand.Deletable) {

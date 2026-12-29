@@ -349,10 +349,11 @@ try {
     # ---------- GUI experimental defaults (source-level checks) ----------
     $guiSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'build\GuiHost.cs'), [System.Text.Encoding]::UTF8)
     $guiPs = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'build\gui.ps1'), [System.Text.Encoding]::UTF8)
-    Check ($guiSrc.Contains('实验性功能（Beta）') -and $guiSrc.Contains('默认关闭')) 'GUI source marks the features as 实验性功能（Beta） and 默认关闭'
-    Check ($guiSrc.Contains('private bool _experimentalCompressEnabled;') -and $guiSrc.Contains('private bool _experimentalContentEnabled;') -and $guiSrc.Contains('_expCompressCheck.Checked = false;') -and $guiSrc.Contains('_expContentCheck.Checked = false;')) 'GUI experimental toggles are declared default-off (false)'
-    Check ($guiSrc.Contains('MessageBoxButtons.YesNo') -and $guiSrc.Contains('实验性功能（Beta）— 压缩确认') -and $guiSrc.Contains('实验性功能（Beta）— 动态压缩')) 'GUI requires an opt-in confirmation and a second action confirmation'
-    Check ($guiPs.Contains('$enableContent = $false') -and $guiPs.Contains('-EnableContentAnalysis:$enableContent')) 'GUI scan dispatcher defaults experimental content analysis to off'
+    Check ($guiSrc.Contains('实验性功能（Beta）') -and $guiSrc.Contains('默认关闭') -and -not $guiSrc.Contains('实验性内容识别（Beta') -and -not $guiSrc.Contains('_expContentCheck') -and -not $guiSrc.Contains('_experimentalContentEnabled') -and -not $guiSrc.Contains('_expStatus')) 'GUI keeps only dynamic compression in the experimental (Beta) card; content recognition is standard and the old yellow status label is gone'
+    Check ($guiSrc.Contains('private bool _experimentalCompressEnabled;') -and $guiSrc.Contains('_expCompressCheck.Checked = false;')) 'GUI dynamic compression toggle is declared default-off (false)'
+    Check ($guiSrc.Contains('MessageBoxButtons.YesNo') -and $guiSrc.Contains('实验性功能（Beta）— 压缩确认') -and $guiSrc.Contains('实验性功能（Beta）— 动态压缩') -and $guiSrc.Contains('实验性功能（Beta）— 解压确认')) 'GUI requires an opt-in confirmation and second confirmations for compress/decompress'
+    Check ($guiPs.Contains('-EnableContentAnalysis:$enableContent')) 'GUI scan dispatcher passes the content-analysis switch to the engine'
+    Check ($guiSrc.Contains('"{\"enableContent\":true}"') -and $guiSrc.Contains('bool enableContent = true;')) 'GUI always enables content recognition for scan and delete/compress selection payloads'
     Check ($guiSrc.Contains('private ToolTip _rowTip;') -and $guiSrc.Contains('_rowTip.Dispose()') -and $guiSrc.Contains('_rowTip = new ToolTip();')) 'GUI reuses one ToolTip per scan generation and disposes it'
     $ttCount = ([regex]::Matches($guiSrc, 'new ToolTip\(\)')).Count
     Check ($ttCount -eq 1) ('GUI creates ToolTip in exactly one place (count=' + $ttCount + ')')
@@ -360,18 +361,15 @@ try {
     $cleanStart = $guiSrc.IndexOf('private async Task CleanSelected()')
     $cleanEnd = $guiSrc.IndexOf('private void ShowRulesInfo()')
     $cleanBody = if ($cleanStart -ge 0 -and $cleanEnd -gt $cleanStart) { $guiSrc.Substring($cleanStart, $cleanEnd - $cleanStart) } else { '' }
-    Check ($cleanBody.Contains('try') -and $cleanBody.Contains('finally') -and $cleanBody.Contains('"enableContent"') -and $cleanBody.Contains('无法写入清理选择文件') -and ($cleanBody.IndexOf('_deleting = true;') -lt $cleanBody.IndexOf('File.WriteAllText(selFile'))) 'CleanSelected wraps selection I/O in try/finally, carries enableContent and sets deleting state before I/O'
+    Check ($cleanBody.Contains('try') -and $cleanBody.Contains('finally') -and $cleanBody.Contains('"enableContent"') -and $cleanBody.Contains('无法写入清理选择文件') -and ($cleanBody.IndexOf('_deleting = true;') -lt $cleanBody.IndexOf('File.WriteAllText(selFile')) -and -not $cleanBody.Contains('确认清理') -and -not $cleanBody.Contains('MessageBox.Show')) 'CleanSelected wraps selection I/O in try/finally, carries enableContent, sets deleting state before I/O and executes directly with no confirmation dialog'
     $procStart = $guiSrc.IndexOf('private static bool IsProcessStillRunning(string[] names)')
     $procEnd = $guiSrc.IndexOf('private void ReportUiError(')
     $procBody = if ($procStart -ge 0 -and $procEnd -gt $procStart) { $guiSrc.Substring($procStart, $procEnd - $procStart) } else { '' }
     Check ($procBody.Contains('EndsWith(".exe", StringComparison.OrdinalIgnoreCase)')) 'GUI IsProcessStillRunning strips .exe like the backend process check'
-    Check ($guiSrc.Contains('_expStatus.Text = (_experimentalContentEnabled || _experimentalCompressEnabled)') -and $guiSrc.Contains('实验性功能（Beta）扫描失败：')) 'GUI scan failure updates experimental status instead of leaving the scanning message'
-    Check ($guiSrc.Contains('try { await ToggleExperimentalContentAsync(); }') -and $guiSrc.Contains('ReportUiError("清理失败", ex)') -and $guiSrc.Contains('ReportUiError("压缩失败（Beta）", ex)') -and $guiSrc.Contains('ReportUiError("解压失败（Beta）", ex)')) 'GUI async event handlers catch and surface exceptions'
-    $toggleStart = $guiSrc.IndexOf('private async Task ToggleExperimentalContentAsync()')
-    $toggleEnd = $guiSrc.IndexOf('private RoundedPanel MakeCard(', $toggleStart)
-    $toggleBody = if ($toggleStart -ge 0 -and $toggleEnd -gt $toggleStart) { $guiSrc.Substring($toggleStart, $toggleEnd - $toggleStart) } else { '' }
-    Check ($toggleBody.Contains('if (_scanning || _deleting || _experimentalBusy)')) 'Experimental content toggle cannot change state while scanning/deleting'
-    Check ($guiSrc.Contains('private const string AppVersion = "1.3.4";')) 'GUI AppVersion is 1.3.4'
+    Check ($guiSrc.Contains('_cleanStatus.Text = "扫描失败"')) 'GUI scan failure updates the clean status instead of leaving the scanning message'
+    Check ($guiSrc.Contains('ReportUiError("清理失败", ex)') -and $guiSrc.Contains('ReportUiError("压缩失败（Beta）", ex)') -and $guiSrc.Contains('ReportUiError("解压失败（Beta）", ex)')) 'GUI async event handlers catch and surface exceptions'
+    Check (-not $guiSrc.Contains('ToggleExperimentalContentAsync') -and -not $guiSrc.Contains('OnExperimentalContentToggled')) 'Experimental content toggle/confirmation path is removed (content recognition is always on)'
+    Check ($guiSrc.Contains('private const string AppVersion = "1.3.5";')) 'GUI AppVersion is 1.3.5'
 } finally {
     try { if ($null -ne $lockStream -and $lockStream.CanRead) { $lockStream.Close() } } catch { }
     if ($null -ne $junction -and [System.IO.Directory]::Exists($junction)) {

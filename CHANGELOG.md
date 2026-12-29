@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.5 — 2026-12-29 (GUI: direct clean without confirmation; content recognition standard/always-on; experimental card compression-only; status clipping fix)
+
+- **清理所选直接执行**：移除 `CleanSelected` 的“确认清理”二次弹窗；点击后直接删除已勾选且可清理的缓存项，仍由后端重新扫描/校验，并保留内容否决、运行中跳过、PathGuard/never、权限检查与清理日志。UI 文案由“点击清理后仍需确认”改为“点击清理所选即可直接清理”。
+- **内容识别实装**：从实验区移除内容识别开关/启用确认/默认关闭；GUI 扫描、删除、压缩/解压 selection 固定 `enableContent=true`。保留本地离线、最多 4KB/文件、每候选最多 12 文件、仅建议/否决、缺失/损坏/失败中性降级；行标签改为“内容识别否决”，工具提示/清理状态/后端 reason 去掉 Beta/实验性字样。
+- **实验区只保留动态压缩**：Beta 卡片仅保留 NTFS 动态压缩（默认关闭、启用需确认、压缩/解压二次确认）；删除底部黄色小字状态行 `_expStatus`，重排卡片；内容识别说明移入“设置”。
+- **清理控制卡片修复**：缩短零删除提示为“未删除：缓存被占用或无权限，关闭对应程序后重试；详见清理日志”，增大状态区域高度，默认 1120×720 与最小 1000×600 下不再截断；日志保留跳过/占用/无权限说明（不强制杀进程、不绕过权限，也不删除真实用户缓存作为测试）。
+- **设置与免责声明更新**：设置页新增“内容识别（已实装，本机离线）”普通说明；实验性块只描述动态压缩；免责声明明确“清理所选直接执行、不可恢复，请先核对已选项目”，并说明内容识别仅辅助建议、模型基于合成数据可能误判。
+- **测试/构建/版本**：四套测试 418 + 41 + 71 + 159 = **689 PASS，FAIL=0，SKIP=0**；`Verify-Artifacts -Version 1.3.5` 通过；版本 1.3.5 单源（version.json、GuiHost/Engine/PathGuard、manifest 1.3.5.0、workflows、CITATION、README hash）。产物：GUI `522,240` B SHA-256 `cd8fab67f241a95306cb8920c2f72821be89980e5a5d3617e527197b83f0dea7`；CLI `384,000` B `a2d4a604ed06a9e73f63704133a5901ef4e8f0ea9246f1ef2a875c9880f50e42`；MSIX `dist/CacheSluice-1.3.5-x64.msix` `768,503` B `cb51b600735db748d22bd1d3082ca7f50820957a53333c63eff92840c0e0258f`。
+- **未变边界**：内容识别不替代 never/PathGuard/运行中/权限；动态压缩仍为 Beta、默认关闭；未提交 Store/SignPath。
+
 ## 1.3.4 — 2026-12-24 (content model v3.1 — reproducible frozen evaluation set + keyword-feature ablations; published as unsigned GitHub pre-release v1.3.4; not submitted to Microsoft Store)
 
 Follow-up fix for the two concrete v1.3.3 defects (frozen evaluation set not reproducible/retained; feature-only keyword/short-cache false veto). Base: main `eeb68a8` (v1.3.3 published). Published as unsigned GitHub pre-release v1.3.4 (tag v1.3.4, assets GUI/MSIX/SHA256SUMS); no Store submission or SignPath change; in-flight Store 1.3.0 submission untouched. **All metrics synthetic-only.**

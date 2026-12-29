@@ -1,6 +1,6 @@
-# Software cache discovery (GUI, v1.3.4)
+# Software cache discovery (GUI, v1.3.5)
 
-Status (2026-12-24): **v1.3.4** (content model v3.1: reproducible retained frozen dataset, keyword-feature ablations, feature-only fallback retained, 1D byte+segment CNN experimental increment, fail-closed wrapper) is published as an unsigned GitHub pre-release and has not been submitted to the Store. v1.3.3, v1.3.2, v1.3.1 and v1.3.0 are superseded by v1.3.4. At the 2026-12-22 Partner Center check, CacheSluice 1.2.0 was live in the Microsoft Store and the 1.3.0 Store update (package 1.3.0.0: schema v2 rules, multi-drive, game protections, offline classifier, experimental Beta compression/content analysis) was **submitted for certification**. Renamed from ClearC to **CacheSluice** on 2026-12-15; the legacy ClearC 1.0.0 Store product is untouched.
+Status (2026-12-29): **v1.3.5** makes 清理所选 execute directly without confirmation, graduates content recognition to a standard always-on advisory feature, leaves only dynamic compression in the experimental (Beta) card, removes the bottom yellow status line and updates Settings/disclaimer. v1.3.4 and earlier are superseded by v1.3.5. At the 2026-12-22 Partner Center check, CacheSluice 1.2.0 was live in the Microsoft Store and the 1.3.0 Store update (package 1.3.0.0: schema v2 rules, multi-drive, game protections, offline classifier, experimental Beta compression/content analysis) was **submitted for certification**. Renamed from ClearC to **CacheSluice** on 2026-12-15; the legacy ClearC 1.0.0 Store product is untouched.
 
 ## Goal
 

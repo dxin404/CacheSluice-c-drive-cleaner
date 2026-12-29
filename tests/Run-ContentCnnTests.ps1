@@ -956,7 +956,7 @@ try {
     Check ($onCache.ContentSafety -eq 'clean' -and $onCache.ContentHint -eq '建议可清理' -and $onCache.ContentClass -eq 'cache_artifact' -and $onCache.ContentVeto -eq $false -and $onCache.ContentModelVersion -eq $modelVersion -and [int]$onCache.ContentFilesAnalyzed -ge 3) 'Content analysis ON: cache candidate gets clean/cache_artifact evidence with model version'
     Check ($onCache.Tier -eq 'high' -and $onCache.Deletable -eq $true) 'Content analysis ON: clean cache candidate keeps rule-based high/deletable state'
     Check ($onUser.ContentSafety -eq 'block' -and $onUser.ContentHint -eq '不建议清理' -and $onUser.ContentVeto -eq $true -and $onUser.ContentModelVersion -eq $modelVersion) 'Content analysis ON: candidate containing user data gets contentVeto=block'
-    Check ($onUser.Deletable -eq $false -and $onUser.Tier -eq 'medium' -and $onUser.Reason -match '实验性内容识别') 'Content veto only downgrades: Deletable=false, high->medium, reason marked experimental'
+    Check ($onUser.Deletable -eq $false -and $onUser.Tier -eq 'medium' -and $onUser.Reason -match '内容识别') 'Content veto only downgrades: Deletable=false, high->medium, reason marked content recognition'
     Check ($onCache.ContentScore -ge [double]$modelJson.thresholds.clean -and $onUser.ContentScore -lt [double]$modelJson.thresholds.clean) 'Content safe score (min(p_safety clean, p_coarse cache)) separates cache candidates from user-data candidates'
 
     # content scan must not delete/compress templates or alter files
@@ -1125,11 +1125,11 @@ try {
     $probeKw = @($evalJson.probes | Where-Object { $_.name -eq 'probe_script_http_with_keywords' })[0]
     Check ($null -ne $probeKw -and [int]$probeKw.safety -eq 2 -and [double]$probeKw.classProbs[0] -gt 0.55) 'Known limitation recorded: keyword-heavy script/HTTP probe is still blocked even with p_cache>0.55 (no safe controlled fix)'
     Check ($contentDoc.Contains('v3-nokw') -and $contentDoc.Contains('v3-kwdrop') -and $contentDoc.Contains('false veto') -and $expDoc.Contains('v3-nokw') -and $mlReadme.Contains('feature-nokw')) 'Docs disclose the keyword-feature ablations and remaining false-veto limitation'
-    Check ($readmeSrc.Contains('1.3.4') -and $readmeSrc.Contains($modelVersion)) 'README mentions version 1.3.4 and the v3.1 model version' 
+    Check ($readmeSrc.Contains('1.3.5') -and $readmeSrc.Contains($modelVersion)) 'README mentions version 1.3.5 and the v3.1 model version' 
 
     $guiSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'build\GuiHost.cs'), [System.Text.Encoding]::UTF8)
-    Check ($guiSrc.Contains('实验性内容识别（Beta') -and $guiSrc.Contains('实验性内容否决(Beta)') -and $guiSrc.Contains('实验性功能（Beta）— 内容识别')) 'GUI labels content results as experimental (Beta) with risk/confirmation text'
-    Check ($guiSrc.Contains('private bool _experimentalContentEnabled;') -and $guiSrc.Contains('_expContentCheck.Checked = false;') -and $guiSrc.Contains('内容识别（Beta，仅建议）扫描中')) 'GUI content recognition toggle defaults off and requires confirmation before rescan'
+    Check ($guiSrc.Contains('内容识别（本机离线，仅作删除建议/误判风险）') -and $guiSrc.Contains('· 内容识别否决') -and $guiSrc.Contains('内容识别判定疑似用户数据') -and -not $guiSrc.Contains('实验性内容识别（Beta') -and -not $guiSrc.Contains('实验性内容否决(Beta)') -and -not $guiSrc.Contains('实验性功能（Beta）— 内容识别')) 'GUI integrates content recognition as a standard feature with advisory/risk wording (no experimental Beta labels)'
+    Check ($guiSrc.Contains('"{\"enableContent\":true}"') -and $guiSrc.Contains('bool enableContent = true;') -and -not $guiSrc.Contains('_experimentalContentEnabled') -and -not $guiSrc.Contains('_expContentCheck')) 'GUI content recognition is always enabled for scan/delete and has no default-off toggle or confirmation'
 
     # ---------- Python pipeline reproducibility + sampling parity (offline) ----------
     $pyCandidates = New-Object System.Collections.Generic.List[string]

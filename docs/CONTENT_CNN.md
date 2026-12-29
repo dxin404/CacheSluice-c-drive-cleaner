@@ -1,7 +1,7 @@
-# Experimental KB content model (Beta) — quick reference (v3.1)
+# KB content model (standard, always-on in GUI) — quick reference (v3.1)
 
-This is the **experimental (Beta), opt-in** content-recognition model. It adds
-content evidence only; it is not a deletion authority. Full design, risks,
+This is the **standard, always-on (read-only)** content-recognition model used by the GUI. It adds
+content evidence only and is never a deletion authority. Full design, risks,
 rollback and limitations: [EXPERIMENTAL_AI_COMPRESS.md](EXPERIMENTAL_AI_COMPRESS.md).
 Measured synthetic results, three-group comparison, feature-branch ablations,
 CIs/McNemar and limitations: [CONTENT_CNN_EVAL.md](CONTENT_CNN_EVAL.md).
@@ -21,8 +21,8 @@ Pipeline/repro: [../ml/README.md](../ml/README.md).
 | Decision rule | `block` if `p_coarse[user_data] ≥ block`; else `clean` if `p_coarse[cache_artifact] ≥ clean` AND `max(p_coarse) ≥ conf` AND normalized entropy ≤ `entropy`; else `review`. Deployed thresholds (calib only): clean 0.55, block 0.20, conf 0.55, entropy 0.70; temperature fine/feat 1.96 |
 | Inference | pure C# in-process (`build/ContentCnn.cs`), no network; per-channel int8; feature-first cascade supported in C# (disabled for the feature-only default); content-hash prediction cache (512); SHA-256 model hash checked on load |
 | Backend fields | `ContentClass, ContentSafety, ContentHint, ContentScore, ContentReason, ContentFilesAnalyzed, ContentModelVersion, ContentVeto` on every scan candidate (neutral unless `-EnableContentAnalysis`) |
-| Default | **OFF** in backend and GUI; GUI requires opt-in confirmation + read-only rescan |
-| Effect | advisory only; a `block` aggregate can only downgrade (`ContentVeto=true`, `Deletable=false`, `high`→`medium`); never upgrades or bypasses PathGuard/never/running guards |
+| Default | GUI scans/deletes/compresses always send `enableContent=true` (content recognition always on); backend `-EnableContentAnalysis` remains for tests/CLI. No GUI toggle or confirmation. |
+| Effect | advisory only; a `block` aggregate can only downgrade (`ContentVeto=true`, `Deletable=false`, `high`→`medium`) and the row is labeled “内容识别否决”; never upgrades or bypasses PathGuard/never/running guards. Read/inference failure on any sampled file → neutral (never clean). |
 | Degradation | missing/corrupt/schema/architecture/type/shape/temperature/hash mismatch → neutral; **read/inference failure on any sampled file → neutral advice (fail-closed, never clean)** |
 | Dataset | synthetic only (`ml/gen_content_dataset.py` v3), seed 20261222, **6,034 samples** = train 2,346 / val 1,170 / calib 1,182 / locked test 1,336; 49 families 29/10/10/10; **raw original-template holdout** (`rawTemplateOverlap` = 0 for all split pairs; templates/split 62/22/23/25; core/common formats in train; rarer formats + one variant of every adversarial template held out); 2 styles per split (train 0–1, val 2–3, calib 4–5, test 6–7 unseen in training); **reproducible**: two independent generator processes produced identical logicalHash `dd20b936…`, artifactHash/npz SHA-256 `7dac251a…`; frozen dataset retained outside repo at `D:\CacheSluiceCNNWork\v3\dataset` (do not delete) |
 | Trainer | pure numpy CPU (`ml/train_content_cnn.py`), 3 seeds × 5 runs: feature-only / pure 1D CNN / hybrid + feature ablations `v3-nokw` (53-d structured, no keyword block) and `v3-kwdrop` (keyword dropout 0.5 during feature-branch training); CE + coarse aux (user_data 2× cost), lr 0.002, batch 32, max 16 epochs, patience 4, augmentation; early stop **val**, temperature/thresholds/cascade **calib**, test once; robust safety-first selection in `run_v3_experiments.py` |

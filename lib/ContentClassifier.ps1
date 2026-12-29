@@ -199,7 +199,7 @@ function Get-CacheSluiceContentAdvice {
         foreach ($b in $blockVotes) { if ([double]$b.BlockProbability -gt [double]$worst.BlockProbability) { $worst = $b } }
         $classOut = [string]$worst.ContentClass
         if ([string]::IsNullOrWhiteSpace($classOut)) { $classOut = 'user_data' }
-        $reason = ('抽样 {0} 个文件中有 {1} 个疑似用户数据（最高 block 置信度 {2:0.00}）；仅作实验性内容证据，可触发否决/降级' -f $n, $blockVotes.Count, [double]$worst.BlockProbability)
+        $reason = ('抽样 {0} 个文件中有 {1} 个疑似用户数据（最高 block 置信度 {2:0.00}）；仅作内容证据，可触发否决/降级' -f $n, $blockVotes.Count, [double]$worst.BlockProbability)
         return [pscustomobject]@{
             Available = $true
             ContentClass = $classOut
