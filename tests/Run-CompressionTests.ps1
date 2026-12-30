@@ -369,7 +369,7 @@ try {
     Check ($guiSrc.Contains('_cleanStatus.Text = "扫描失败"')) 'GUI scan failure updates the clean status instead of leaving the scanning message'
     Check ($guiSrc.Contains('ReportUiError("清理失败", ex)') -and $guiSrc.Contains('ReportUiError("压缩失败（Beta）", ex)') -and $guiSrc.Contains('ReportUiError("解压失败（Beta）", ex)')) 'GUI async event handlers catch and surface exceptions'
     Check (-not $guiSrc.Contains('ToggleExperimentalContentAsync') -and -not $guiSrc.Contains('OnExperimentalContentToggled')) 'Experimental content toggle/confirmation path is removed (content recognition is always on)'
-    Check ($guiSrc.Contains('private const string AppVersion = "1.3.5";')) 'GUI AppVersion is 1.3.5'
+    Check ($guiSrc.Contains('private const string AppVersion = "1.3.6";')) 'GUI AppVersion is 1.3.6'
 } finally {
     try { if ($null -ne $lockStream -and $lockStream.CanRead) { $lockStream.Close() } } catch { }
     if ($null -ne $junction -and [System.IO.Directory]::Exists($junction)) {

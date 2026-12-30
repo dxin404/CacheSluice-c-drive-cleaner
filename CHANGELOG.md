@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.6 — 2026-12-30 (critical fix: content recognition is advisory-only; deletion works again)
+
+**Root cause of "deletion never happens" in v1.3.5:** v1.3.5 made content recognition always-on **and** kept the hard veto (`ContentSafety=block` → `ContentVeto=true`, `Deletable=false`, `high`→`medium`). The deployed model is trained only on synthetic data and misclassifies real cache files as `user_data`: on the maintainer's real cache scan, Edge Cache 10/12 block (max 0.57), Edge Code Cache 12/12 (0.53), Edge GPUCache 5/5 (0.46), pip Cache 10/12 (0.91), Steam htmlcache 12/12 (0.46), NVIDIA GLCache 9/12 (0.45), D3DSCache 1/12 (0.45) — so **all normal high-confidence cache candidates were vetoed to medium/non-deletable**, and the only remaining high item (NVIDIA DXCache) is held by the NVIDIA driver, so every cleanup ended with 0 files deleted. A synthetic user fixture had 4/6 block (max 0.84), i.e. indistinguishable from real caches by any confidence/majority gate — no safe threshold exists without real-data validation.
+
+**Fix (v1.3.6):**
+- `lib/Discovery.ps1`: content recognition is now **advisory-only** — it fills `ContentClass/ContentSafety/ContentHint/ContentScore/ContentReason/ContentModelVersion/ContentFilesAnalyzed` but never changes `Tier`, `Deletable`, keys or `Reason`; `ContentVeto` is always `false`. Hard protection stays with rule matching, never lists, PathGuard, running-process checks and file-name user-data filters (`Cookies`, `Local Storage`, `*.docx`, `*.txt`, etc.).
+- `lib/ContentClassifier.ps1`, `lib/Compression.ps1`, `build/GuiHost.cs`: block results become “内容识别提示：疑似用户数据，请人工确认（仅提示，不阻止清理）”; rows show “· 内容识别提示” and stay selectable; removed the content-veto selection block; Settings/disclaimer updated (content hint only; model may misclassify real caches; never blocks cleanup).
+- Regression tests (`tests/Run-ContentCnnTests.ps1`): content block no longer vetoes `mixedcache` (2 cache files + report.docx) — key stays high/deletable, delete removes the cache files while preserving report.docx; stale content-aware key without `enableContent` still rejected; late-added user files are advisory only; hard name filters still preserve `.docx/.txt`; content stats keep all 3 high candidates high; GUI source checks assert “内容识别提示/仅提示，不阻止清理/no 内容识别否决 decision”. Total tests **418 + 41 + 71 + 156 = 686 PASS, FAIL=0, SKIP=0**.
+- Build: version 1.3.6 single source; GUI `522,240` B SHA-256 `547998dd5150be22d367a0cd478f6a9112ae2f77e6d4f025eba1bbebd9f2b7f5`; CLI `384,512` B `61a0e1f93c9c8f339da6ae40eec2b40eb97648ee22017a009f18f535737e6f46`; MSIX `dist/CacheSluice-1.3.6-x64.msix` `768,543` B `9fc6c35712d0da23eef87b55d9b263b96af5f298d8fd68b628fe86169afabceb`; `Verify-Artifacts -Version 1.3.6` passed.
+- Verification: read-only real scan after fix shows **7 high candidates / 3 deletable** (previously 1 high / all others vetoed) and dry-run delete lists them `planned`; isolated GUI-dispatcher fixture delete removed 2/2 files; targeted tests pass. No real user cache was deleted during verification.
+- Unchanged: 清理所选 direct execution; content recognition always-on/standard; dynamic compression Beta default-off; Store/SignPath untouched.
+
 ## 1.3.5 — 2026-12-29 (GUI: direct clean without confirmation; content recognition standard/always-on; experimental card compression-only; status clipping fix)
 
 - **清理所选直接执行**：移除 `CleanSelected` 的“确认清理”二次弹窗；点击后直接删除已勾选且可清理的缓存项，仍由后端重新扫描/校验，并保留内容否决、运行中跳过、PathGuard/never、权限检查与清理日志。UI 文案由“点击清理后仍需确认”改为“点击清理所选即可直接清理”。

@@ -1,6 +1,6 @@
-# Software cache discovery (GUI, v1.3.5)
+# Software cache discovery (GUI, v1.3.6)
 
-Status (2026-12-29): **v1.3.5** makes 清理所选 execute directly without confirmation, graduates content recognition to a standard always-on advisory feature, leaves only dynamic compression in the experimental (Beta) card, removes the bottom yellow status line and updates Settings/disclaimer. v1.3.4 and earlier are superseded by v1.3.5. At the 2026-12-22 Partner Center check, CacheSluice 1.2.0 was live in the Microsoft Store and the 1.3.0 Store update (package 1.3.0.0: schema v2 rules, multi-drive, game protections, offline classifier, experimental Beta compression/content analysis) was **submitted for certification**. Renamed from ClearC to **CacheSluice** on 2026-12-15; the legacy ClearC 1.0.0 Store product is untouched.
+Status (2026-12-30): **v1.3.6** fixes the critical v1.3.5 regression where always-on content recognition hard-vetoed almost all real cache candidates (synthetic-only model misclassified Edge/pip/Steam/GPU caches as user_data), so deletion never happened. Content recognition is now advisory-only (never changes Tier/Deletable/keys, `ContentVeto=false`, shows “内容识别提示” only); 清理所选 remains direct; dynamic compression stays Beta default-off. v1.3.5 and earlier are superseded by v1.3.6. At the 2026-12-22 Partner Center check, CacheSluice 1.2.0 was live in the Microsoft Store and the 1.3.0 Store update (package 1.3.0.0: schema v2 rules, multi-drive, game protections, offline classifier, experimental Beta compression/content analysis) was **submitted for certification**. Renamed from ClearC to **CacheSluice** on 2026-12-15; the legacy ClearC 1.0.0 Store product is untouched.
 
 ## Goal
 

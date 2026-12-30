@@ -1,8 +1,9 @@
-﻿# CacheSluice - experimental KB content classifier wrapper (advisory only, Beta).
+﻿# CacheSluice - KB content classifier wrapper (advisory only, standard).
 # Pure in-process PowerShell/.NET. Samples at most 4 KB per file, up to a few
 # files per candidate. No network, no external processes, no data upload.
-# The content model only adds evidence (content* fields). It never bypasses
-# PathGuard/never lists/running checks and can only veto/downgrade a candidate.
+# The content model only adds advisory evidence (content* fields). It never
+# bypasses PathGuard/never lists/running checks and never blocks/downgrades a
+# candidate (ContentVeto is always false).
 
 Set-StrictMode -Version 2.0
 
@@ -23,6 +24,8 @@ function New-CacheSluiceContentNeutral {
         ContentFilesAnalyzed = 0
         MeanCleanScore = [double]0
         MaxBlockProbability = [double]0
+        BlockFiles = 0
+        SampledFiles = 0
     }
 }
 
@@ -199,7 +202,7 @@ function Get-CacheSluiceContentAdvice {
         foreach ($b in $blockVotes) { if ([double]$b.BlockProbability -gt [double]$worst.BlockProbability) { $worst = $b } }
         $classOut = [string]$worst.ContentClass
         if ([string]::IsNullOrWhiteSpace($classOut)) { $classOut = 'user_data' }
-        $reason = ('抽样 {0} 个文件中有 {1} 个疑似用户数据（最高 block 置信度 {2:0.00}）；仅作内容证据，可触发否决/降级' -f $n, $blockVotes.Count, [double]$worst.BlockProbability)
+        $reason = ('抽样 {0} 个文件中有 {1} 个疑似用户数据（最高 block 置信度 {2:0.00}）；仅作内容提示，请人工确认；不阻止清理' -f $n, $blockVotes.Count, [double]$worst.BlockProbability)
         return [pscustomobject]@{
             Available = $true
             ContentClass = $classOut
@@ -211,11 +214,13 @@ function Get-CacheSluiceContentAdvice {
             ContentFilesAnalyzed = $n
             MeanCleanScore = [math]::Round($meanClean, 4)
             MaxBlockProbability = [math]::Round([double]$worst.BlockProbability, 4)
+            BlockFiles = [int]$blockVotes.Count
+            SampledFiles = [int]$n
         }
     }
     if ($cleanVotes.Count -eq $n -and $meanClean -ge [double]$meta.CleanThreshold) {
         $classOut = if ($majorityClass -eq 'cache_artifact') { 'cache_artifact' } else { $majorityClass }
-        $reason = ('抽样 {0} 个文件均判为 clean，平均删除安全分为 {1:0.00}（实验性内容证据，仅供建议）' -f $n, $meanClean)
+        $reason = ('抽样 {0} 个文件均判为 clean，平均删除安全分为 {1:0.00}（内容提示，仅供建议）' -f $n, $meanClean)
         return [pscustomobject]@{
             Available = $true
             ContentClass = $classOut
@@ -227,9 +232,11 @@ function Get-CacheSluiceContentAdvice {
             ContentFilesAnalyzed = $n
             MeanCleanScore = [math]::Round($meanClean, 4)
             MaxBlockProbability = [math]::Round($maxBlock, 4)
+            BlockFiles = [int]$blockVotes.Count
+            SampledFiles = [int]$n
         }
     }
-    $reason = ('抽样 {0} 个文件的平均删除安全分为 {1:0.00}，内容证据不足，建议人工确认（实验性内容证据）' -f $n, $meanClean)
+    $reason = ('抽样 {0} 个文件的平均删除安全分为 {1:0.00}，内容证据不足，建议人工确认（内容提示）' -f $n, $meanClean)
     return [pscustomobject]@{
         Available = $true
         ContentClass = $majorityClass
@@ -241,5 +248,7 @@ function Get-CacheSluiceContentAdvice {
         ContentFilesAnalyzed = $n
         MeanCleanScore = [math]::Round($meanClean, 4)
         MaxBlockProbability = [math]::Round($maxBlock, 4)
+        BlockFiles = [int]$blockVotes.Count
+        SampledFiles = [int]$n
     }
 }

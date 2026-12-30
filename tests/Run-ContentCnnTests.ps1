@@ -886,9 +886,13 @@ try {
     foreach ($k in @('cache_data.bin', 'simple_cache.bin', 'dxbc_shader.bin')) {
         Write-Bytes -Path (Join-Path $cacheDir $k) -Bytes $cacheFiles[$k]
     }
+    $mixedDir = Join-Path $env:LOCALAPPDATA 'ContentApp\CacheMixed'
     foreach ($k in @('cache_data.bin', 'simple_cache.bin', 'dxbc_shader.bin')) {
         Write-Bytes -Path (Join-Path $lateDir $k) -Bytes $cacheFiles[$k]
     }
+    Write-Bytes -Path (Join-Path $mixedDir 'cache_data.bin') -Bytes $cacheFiles['cache_data.bin']
+    Write-Bytes -Path (Join-Path $mixedDir 'simple_cache.bin') -Bytes $cacheFiles['simple_cache.bin']
+    Write-Bytes -Path (Join-Path $mixedDir 'report.docx') -Bytes $userFiles['report.docx']
     Write-Bytes -Path (Join-Path $userDir 'a_cache_index.bin') -Bytes $cacheFiles['cache_index.bin']
     Write-Bytes -Path (Join-Path $userDir 'b_cache_data.bin') -Bytes $cacheFiles['cache_data.bin']
     Write-Bytes -Path (Join-Path $userDir 'c_report.docx') -Bytes $userFiles['report.docx']
@@ -908,7 +912,8 @@ try {
                 cacheRules = @(
                     @{ id = 'cache'; label = 'Content Cache'; root = '%LOCALAPPDATA%'; path = 'ContentApp\Cache'; markers = @(); never = @('Cookies'); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' },
                     @{ id = 'usercache'; label = 'Content Cache With User Data'; root = '%LOCALAPPDATA%'; path = 'ContentApp\CacheUser'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' },
-                    @{ id = 'latecache'; label = 'Content Cache Changed Later'; root = '%LOCALAPPDATA%'; path = 'ContentApp\CacheLate'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' }
+                    @{ id = 'latecache'; label = 'Content Cache Changed Later'; root = '%LOCALAPPDATA%'; path = 'ContentApp\CacheLate'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' },
+                    @{ id = 'mixedcache'; label = 'Mixed Cache With One User File'; root = '%LOCALAPPDATA%'; path = 'ContentApp\CacheMixed'; markers = @(); never = @(); ceiling = 'high'; reviewedAt = '2026-12-22'; expiresAt = '2027-06-30' }
                 )
             },
             @{
@@ -952,11 +957,11 @@ try {
     $onCache = @($scanOn.Items | Where-Object { $_.RuleId -eq 'cache' })[0]
     $onUser = @($scanOn.Items | Where-Object { $_.RuleId -eq 'usercache' })[0]
     Info ("scan cache: class={0} safety={1} hint={2} score={3} veto={4} tier={5} deletable={6} files={7}" -f $onCache.ContentClass, $onCache.ContentSafety, $onCache.ContentHint, $onCache.ContentScore, $onCache.ContentVeto, $onCache.Tier, $onCache.Deletable, $onCache.ContentFilesAnalyzed)
-    Info ("scan user : class={0} safety={1} hint={2} score={3} veto={4} tier={5} deletable={6} files={7} reason={8}" -f $onUser.ContentClass, $onUser.ContentSafety, $onUser.ContentHint, $onUser.ContentScore, $onUser.ContentVeto, $onUser.Tier, $onUser.Deletable, $onUser.ContentFilesAnalyzed, $onUser.Reason)
+    Info ("scan user : class={0} safety={1} hint={2} score={3} veto={4} tier={5} deletable={6} files={7} reason={8} creason={9}" -f $onUser.ContentClass, $onUser.ContentSafety, $onUser.ContentHint, $onUser.ContentScore, $onUser.ContentVeto, $onUser.Tier, $onUser.Deletable, $onUser.ContentFilesAnalyzed, $onUser.Reason, $onUser.ContentReason)
     Check ($onCache.ContentSafety -eq 'clean' -and $onCache.ContentHint -eq '建议可清理' -and $onCache.ContentClass -eq 'cache_artifact' -and $onCache.ContentVeto -eq $false -and $onCache.ContentModelVersion -eq $modelVersion -and [int]$onCache.ContentFilesAnalyzed -ge 3) 'Content analysis ON: cache candidate gets clean/cache_artifact evidence with model version'
     Check ($onCache.Tier -eq 'high' -and $onCache.Deletable -eq $true) 'Content analysis ON: clean cache candidate keeps rule-based high/deletable state'
-    Check ($onUser.ContentSafety -eq 'block' -and $onUser.ContentHint -eq '不建议清理' -and $onUser.ContentVeto -eq $true -and $onUser.ContentModelVersion -eq $modelVersion) 'Content analysis ON: candidate containing user data gets contentVeto=block'
-    Check ($onUser.Deletable -eq $false -and $onUser.Tier -eq 'medium' -and $onUser.Reason -match '内容识别') 'Content veto only downgrades: Deletable=false, high->medium, reason marked content recognition'
+    Check ($onUser.ContentSafety -eq 'block' -and $onUser.ContentHint -eq '不建议清理' -and $onUser.ContentVeto -eq $false -and $onUser.ContentModelVersion -eq $modelVersion) 'Content analysis ON: user-like candidate gets advisory block safety/hint but ContentVeto stays false (v1.3.6 advisory-only)'
+    Check ($onUser.Deletable -eq $true -and $onUser.Tier -eq 'high' -and $onUser.Reason -notmatch '内容识别') 'Content evidence is advisory only and never changes Tier/Deletable/Reason'
     Check ($onCache.ContentScore -ge [double]$modelJson.thresholds.clean -and $onUser.ContentScore -lt [double]$modelJson.thresholds.clean) 'Content safe score (min(p_safety clean, p_coarse cache)) separates cache candidates from user-data candidates'
 
     # content scan must not delete/compress templates or alter files
@@ -981,47 +986,42 @@ try {
     $sumMed = @($scanOn.Items | Where-Object { $_.Tier -eq 'medium' })
     $sumHighBytes = [int64]0; foreach ($x in $sumHigh) { $sumHighBytes += [int64]$x.SizeBytes }
     $sumMedBytes = [int64]0; foreach ($x in $sumMed) { $sumMedBytes += [int64]$x.SizeBytes }
-    Check ($scanOn.Stats.HighCount -eq $sumHigh.Count -and $scanOn.Stats.MediumCount -eq $sumMed.Count -and [int64]$scanOn.Stats.HighBytes -eq $sumHighBytes -and [int64]$scanOn.Stats.MediumBytes -eq $sumMedBytes) 'Scan stats (HighCount/HighBytes/MediumCount/MediumBytes) stay consistent after content veto downgrade'
-    Check ($onUser.Tier -eq 'medium' -and $sumHigh.Count -eq 2 -and $sumMed.Count -eq 1) 'Vetoed high candidate moves from high to medium stats'
+    Check ($scanOn.Stats.HighCount -eq $sumHigh.Count -and $scanOn.Stats.MediumCount -eq $sumMed.Count -and [int64]$scanOn.Stats.HighBytes -eq $sumHighBytes -and [int64]$scanOn.Stats.MediumBytes -eq $sumMedBytes) 'Scan stats (HighCount/HighBytes/MediumCount/MediumBytes) stay consistent with advisory content evidence'
+    Check ($onUser.Tier -eq 'high' -and $sumHigh.Count -eq 4 -and $sumMed.Count -eq 0) 'Advisory content evidence leaves all rule-based high candidates in high stats'
 
-    # ---------- CORE-01: content veto survives delete/compress rescan ----------
+        # ---------- v1.3.6: content evidence is advisory only; never blocks delete/compress ----------
     $onLate = @($scanOn.Items | Where-Object { $_.RuleId -eq 'latecache' })[0]
+    $onMixed = @($scanOn.Items | Where-Object { $_.RuleId -eq 'mixedcache' })[0]
     Check ($null -ne $onLate -and $onLate.ContentVeto -eq $false -and $onLate.Deletable -eq $true -and $onLate.Tier -eq 'high') 'Late-change fixture is clean/high at scan time'
-    $vetoSel = Join-Path $fixture 'sel-veto-content.json'
-    [System.IO.File]::WriteAllText($vetoSel, ([pscustomobject]@{ keys = @($onUser.Key); enableContent = $true } | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
-    $vetoDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $vetoSel -Apply
-    $userFilesLeft = (Test-Path -LiteralPath (Join-Path $userDir 'c_report.docx')) -and (Test-Path -LiteralPath (Join-Path $userDir 'd_save.dat')) -and (Test-Path -LiteralPath (Join-Path $userDir 'e_notes.txt'))
-    Check ($vetoDel.Items[0].Status -eq 'skipped-content-veto' -and $vetoDel.DeletedFiles -eq 0 -and $userFilesLeft) 'Content-vetoed key is skipped by delete when selection carries enableContent=true'
-    $staleDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onUser.Key) -Apply
-    Check ($staleDel.Items[0].Status -eq 'skipped-not-found' -and $staleDel.DeletedFiles -eq 0 -and $userFilesLeft) 'Stale content-analysis key without enableContent proof is rejected by delete'
+    Check ($onMixed.ContentSafety -eq 'block' -and $onMixed.ContentVeto -eq $false -and $onMixed.Deletable -eq $true -and $onMixed.Tier -eq 'high') 'Mixed cache with a user file gets advisory content block but stays high/deletable (no veto)'
+    # Stale content-analysis key without enableContent proof is still rejected (key suffix differs).
     $selNoFlag = Join-Path $fixture 'sel-no-content-flag.json'
-    [System.IO.File]::WriteAllText($selNoFlag, ([pscustomobject]@{ keys = @($onUser.Key) } | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
-    $staleDel2 = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $selNoFlag -Apply
-    Check ($staleDel2.Items[0].Status -eq 'skipped-not-found' -and $staleDel2.DeletedFiles -eq 0 -and $userFilesLeft) 'Selection without enableContent does not silently drop content veto protection'
-    $vetoDel2 = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onUser.Key) -EnableContentAnalysis -Apply
-    Check ($vetoDel2.Items[0].Status -eq 'skipped-content-veto' -and $vetoDel2.DeletedFiles -eq 0 -and $userFilesLeft) 'Content-vetoed key is skipped by delete with -EnableContentAnalysis'
-    $vetoComp = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $vetoSel -Apply -JournalFile (Join-Path $fixture 'veto-journal.jsonl')
-    Check ($vetoComp.Items[0].Status -eq 'skipped-content-veto' -and $vetoComp.CompressedFiles -eq 0 -and $userFilesLeft) 'Content-vetoed key is skipped by compression when enableContent=true'
-    $staleComp = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onUser.Key) -Apply -JournalFile (Join-Path $fixture 'stale-journal.jsonl')
-    Check ($staleComp.Items[0].Status -eq 'skipped-not-found' -and $staleComp.CompressedFiles -eq 0) 'Stale content-analysis key is rejected by compression'
-    $cleanComp = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onCache.Key) -EnableContentAnalysis -JournalFile (Join-Path $fixture 'clean-journal.jsonl')
-    Check (@('planned', 'skipped-volume') -contains [string]$cleanComp.Items[0].Status) 'Clean candidate still passes content-enabled compression preview'
+    [System.IO.File]::WriteAllText($selNoFlag, ([pscustomobject]@{ keys = @($onMixed.Key) } | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    $staleDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $selNoFlag -Apply
+    Check ($staleDel.Items[0].Status -eq 'skipped-not-found' -and $staleDel.DeletedFiles -eq 0 -and (Test-Path -LiteralPath (Join-Path $mixedDir 'cache_data.bin'))) 'Selection without enableContent does not match content-aware keys (stale key rejected)'
+    # Content advisory block must not veto deletion: cache files are deleted, user-named file is still protected by hard name filter.
+    $mixedSel = Join-Path $fixture 'sel-mixed-content.json'
+    [System.IO.File]::WriteAllText($mixedSel, ([pscustomobject]@{ keys = @($onMixed.Key); enableContent = $true } | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    $mixedDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $mixedSel -Apply
+    Check ($mixedDel.Items[0].Status -eq 'deleted' -and $mixedDel.DeletedFiles -ge 2 -and -not (Test-Path -LiteralPath (Join-Path $mixedDir 'cache_data.bin')) -and (Test-Path -LiteralPath (Join-Path $mixedDir 'report.docx'))) 'Advisory content block does not block delete: cache files deleted, report.docx preserved by hard user-data filter'
     $cleanDelPreview = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onCache.Key) -EnableContentAnalysis
     Check ($cleanDelPreview.Items[0].Status -eq 'planned') 'Clean candidate still passes content-enabled delete preview'
-    # content changed after scan: user data added to the late candidate after its clean scan
+    $cleanComp = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onCache.Key) -EnableContentAnalysis -JournalFile (Join-Path $fixture 'clean-journal.jsonl')
+    Check (@('planned', 'skipped-volume') -contains [string]$cleanComp.Items[0].Status) 'Clean candidate still passes content-enabled compression preview'
+    # Content changed after scan: user files added; content is advisory, so delete still removes cache files (never-veto no longer applies).
     Write-Bytes -Path (Join-Path $lateDir 'z_report.docx') -Bytes $userFiles['report.docx']
     Write-Bytes -Path (Join-Path $lateDir 'z_save.dat') -Bytes $userFiles['save.dat']
     Write-Bytes -Path (Join-Path $lateDir 'z_notes.txt') -Bytes $userFiles['notes.txt']
     $lateSel = Join-Path $fixture 'sel-late-content.json'
     [System.IO.File]::WriteAllText($lateSel, ([pscustomobject]@{ keys = @($onLate.Key); enableContent = $true } | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
     $lateDelRes = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $lateSel -Apply
-    Check ($lateDelRes.Items[0].Status -eq 'skipped-content-veto' -and $lateDelRes.DeletedFiles -eq 0 -and (Test-Path -LiteralPath (Join-Path $lateDir 'z_report.docx'))) 'Content changed after scan is re-checked on delete when content analysis is enabled'
-    $lateCompRes = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -SelectionFile $lateSel -Apply -JournalFile (Join-Path $fixture 'late-content-journal.jsonl')
-    Check ($lateCompRes.Items[0].Status -eq 'skipped-content-veto' -and $lateCompRes.CompressedFiles -eq 0) 'Content changed after scan is re-checked on compression when content analysis is enabled'
+    Check ($lateDelRes.Items[0].Status -eq 'deleted' -and $lateDelRes.DeletedFiles -ge 1 -and (Test-Path -LiteralPath (Join-Path $lateDir 'z_report.docx')) -and (Test-Path -LiteralPath (Join-Path $lateDir 'z_notes.txt'))) 'Late-added user files are advisory only: cache files delete, .docx/.txt stay protected by hard name filter'
+    $lateCompRes = Invoke-CacheSluiceCompress -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($onLate.Key) -EnableContentAnalysis -JournalFile (Join-Path $fixture 'late-content-journal.jsonl')
+    Check ($lateCompRes.Items[0].Status -ne 'skipped-content-veto') 'Content evidence is advisory: compression is not content-vetoed'
     $offDel = Invoke-CacheSluiceCacheDelete -RuleFile $ruleWith -Inventory $inv -Now $now -Keys @($offCache.Key) -Apply
     Check ($offDel.Items[0].Status -eq 'deleted' -and $offDel.DeletedFiles -ge 1 -and -not (Test-Path -LiteralPath (Join-Path $cacheDir 'cache_data.bin'))) 'With content analysis disabled (default) normal delete behavior is unchanged'
 
-    # ---------- v3 training metadata, docs consistency, calibration independence and safety acceptance ----------
+# ---------- v3 training metadata, docs consistency, calibration independence and safety acceptance ----------
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $sizeStr = [string]::Format($inv, '{0:N0}', $modelInfo.Length)
     $trainSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'ml\train_content_cnn.py'), [System.Text.Encoding]::UTF8)
@@ -1125,10 +1125,10 @@ try {
     $probeKw = @($evalJson.probes | Where-Object { $_.name -eq 'probe_script_http_with_keywords' })[0]
     Check ($null -ne $probeKw -and [int]$probeKw.safety -eq 2 -and [double]$probeKw.classProbs[0] -gt 0.55) 'Known limitation recorded: keyword-heavy script/HTTP probe is still blocked even with p_cache>0.55 (no safe controlled fix)'
     Check ($contentDoc.Contains('v3-nokw') -and $contentDoc.Contains('v3-kwdrop') -and $contentDoc.Contains('false veto') -and $expDoc.Contains('v3-nokw') -and $mlReadme.Contains('feature-nokw')) 'Docs disclose the keyword-feature ablations and remaining false-veto limitation'
-    Check ($readmeSrc.Contains('1.3.5') -and $readmeSrc.Contains($modelVersion)) 'README mentions version 1.3.5 and the v3.1 model version' 
+    Check ($readmeSrc.Contains('1.3.6') -and $readmeSrc.Contains($modelVersion)) 'README mentions version 1.3.6 and the v3.1 model version' 
 
     $guiSrc = [System.IO.File]::ReadAllText((Join-Path $scriptRoot 'build\GuiHost.cs'), [System.Text.Encoding]::UTF8)
-    Check ($guiSrc.Contains('内容识别（本机离线，仅作删除建议/误判风险）') -and $guiSrc.Contains('· 内容识别否决') -and $guiSrc.Contains('内容识别判定疑似用户数据') -and -not $guiSrc.Contains('实验性内容识别（Beta') -and -not $guiSrc.Contains('实验性内容否决(Beta)') -and -not $guiSrc.Contains('实验性功能（Beta）— 内容识别')) 'GUI integrates content recognition as a standard feature with advisory/risk wording (no experimental Beta labels)'
+    Check ($guiSrc.Contains('内容识别（本机离线，仅作删除建议/误判风险）') -and $guiSrc.Contains('· 内容识别提示') -and $guiSrc.Contains('仅提示，不阻止清理') -and -not $guiSrc.Contains('内容识别判定疑似用户数据') -and -not $guiSrc.Contains('实验性内容识别（Beta') -and -not $guiSrc.Contains('实验性内容否决(Beta)') -and -not $guiSrc.Contains('实验性功能（Beta）— 内容识别')) 'GUI integrates content recognition as a standard advisory feature (提示, 不阻止清理; no experimental Beta labels)'
     Check ($guiSrc.Contains('"{\"enableContent\":true}"') -and $guiSrc.Contains('bool enableContent = true;') -and -not $guiSrc.Contains('_experimentalContentEnabled') -and -not $guiSrc.Contains('_expContentCheck')) 'GUI content recognition is always enabled for scan/delete and has no default-off toggle or confirmation'
 
     # ---------- Python pipeline reproducibility + sampling parity (offline) ----------

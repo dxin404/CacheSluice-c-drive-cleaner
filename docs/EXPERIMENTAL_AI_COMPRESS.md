@@ -1,6 +1,6 @@
 # Dynamic NTFS compression (Beta) + KB content recognition (standard)
 
-Status: dynamic compression is **experimental (Beta)**; content recognition was **graduated to a standard, always-on read-only advisory feature in v1.3.5** (original addition 2026-12-22 on branch `feature/ai-compress`). Both
+Status: dynamic compression is **experimental (Beta)**; content recognition was **graduated to a standard, always-on read-only advisory-only feature in v1.3.5/v1.3.6** (original addition 2026-12-22 on branch `feature/ai-compress`). Both
 features are **off by default**, require an explicit opt-in confirmation in the GUI
 (and a second action confirmation for compression/decompression), and must not be
 treated as default safety features. All work is local and in-process; no network,
@@ -98,8 +98,8 @@ and is described in the **设置** page. The card is visible in full at the defa
   limits), an “实验性功能（Beta，默认关闭）” block describing only dynamic
   compression (risks, protections, rollback/journal), and an updated disclaimer.
   Row tooltips for content evidence are prefixed “内容识别（本机离线，仅作删除建议/误判风险）”;
-  content-vetoed rows show “· 内容识别否决”, are downgraded to 中置信 and their
-  checkbox is disabled.
+  content-warning rows show “· 内容识别提示” and remain selectable; no row is vetoed or downgraded
+  (content evidence is advisory-only in v1.3.6).
 
 ### Limitations / not covered
 
@@ -330,14 +330,19 @@ validation. The model is experimental and advisory only.
   ContentFilesAnalyzed, ContentModelVersion, ContentVeto`. Existing `Ai*` fields
   are unchanged. `-EnableContentAnalysis` is **off by default**; the GUI passes
   `enableContent` via its scan options only after the opt-in toggle.
-- Veto-only downgrade: when content analysis is enabled and a candidate
-  aggregates to `block`, the scan sets `ContentVeto=true`, `Deletable=false`,
-  downgrades `Tier` `high`→`medium`, and appends “内容识别：疑似用户
-  数据，已否决自动可清理状态” to `Reason`. Content evidence never upgrades a
-  non-deletable candidate and never bypasses PathGuard/never/running checks.
-- GUI: toggle confirms misjudgement risk, local sampling (≤4 KB/file, ≤12
-  files/candidate), no network/upload and veto-only behavior; defaults OFF and
-  shows neutral fields after a default scan.
+- Advisory-only (v1.3.6): when content analysis is enabled and a candidate
+  aggregates to `block`, the scan still exposes the advisory
+  `ContentSafety/Hint/Score/Reason`, but keeps `ContentVeto=false` and leaves
+  `Deletable`, `Tier`, keys and `Reason` rule-based; the row/tooltip shows
+  “内容识别提示：疑似用户数据，请人工确认（仅提示，不阻止清理）”. The v1.3.5
+  always-on hard veto was removed because the synthetic-only model misclassified
+  most real cache files as user_data and made cleanup practically impossible.
+  Content evidence never upgrades a non-deletable candidate and never bypasses
+  PathGuard/never/running checks.
+- GUI: content recognition is always on (no toggle/confirmation), local sampling
+  (≤4 KB/file, ≤12 files/candidate), no network/upload; results are advisory
+  hints only and never block cleanup. Dynamic compression keeps its opt-in
+  confirmation and second action confirmation.
 - Privacy: all inference is local in the host process; no content is uploaded,
   logged to disk, or written into scan JSON beyond derived field values.
 - Latency: measured on this machine by `Run-ContentCnnTests.ps1` (cold

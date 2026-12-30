@@ -758,7 +758,7 @@ namespace CacheSluiceGui
 
     internal class MainForm : Form, IMessageFilter
     {
-        private const string AppVersion = "1.3.5";
+        private const string AppVersion = "1.3.6";
         private readonly string _version = AppVersion;
         private readonly List<AppGroup> _groups = new List<AppGroup>();
         private readonly List<RowBinding> _rows = new List<RowBinding>();
@@ -1884,9 +1884,9 @@ namespace CacheSluiceGui
                 cb.Enabled = item.deletable || item.running;
                 row.Controls.Add(cb);
 
-                string rowName = (item.label ?? item.ruleId ?? "缓存") + (item.contentVeto ? " · 内容识别否决" : "");
+                string rowName = (item.label ?? item.ruleId ?? "缓存") + (item.contentVeto ? " · 内容识别否决" : (item.contentSafety == "block" ? " · 内容识别提示" : ""));
                 Label nameLabel = MakeLabel(rowName, 9.5f,
-                    item.contentVeto ? Theme.Amber : (item.deletable ? Theme.Text : Theme.Muted), false);
+                    (item.contentVeto || item.contentSafety == "block") ? Theme.Amber : (item.deletable ? Theme.Text : Theme.Muted), false);
                 nameLabel.BackColor = Theme.Card;
                 nameLabel.AutoSize = false;
                 nameLabel.AutoEllipsis = true;
@@ -1943,7 +1943,7 @@ namespace CacheSluiceGui
                     if (item.contentScore > 0) contentTip += " · 删除安全分 " + item.contentScore.ToString("0.00");
                     if (!string.IsNullOrEmpty(item.contentModelVersion)) contentTip += " · " + item.contentModelVersion;
                     if (!string.IsNullOrEmpty(item.contentReason)) contentTip += "\r\n" + item.contentReason;
-                    if (item.contentVeto) contentTip += "\r\n已触发内容识别否决：该缓存项被降级为不可自动选择";
+                    if (item.contentSafety == "block") contentTip += "\r\n内容识别提示：疑似用户数据，请人工确认（仅提示，不阻止清理）";
                 }
                 tip.SetToolTip(row, (item.path ?? "") + "\r\n" + (item.reason ?? "") + "\r\n规则: " + (item.ruleId ?? "") + aiTip + contentTip);
                 tip.SetToolTip(nameLabel, (item.reason ?? "") + "\r\n检测: " + (item.detected ?? "") + aiTip + contentTip);
@@ -1965,16 +1965,6 @@ namespace CacheSluiceGui
                 {
                     if (_syncing) return;
                     _showCleanResult = false;
-                    if (binding.Item.contentVeto && cb.Checked)
-                    {
-                        _syncing = true;
-                        cb.Checked = false;
-                        _syncing = false;
-                        UpdateGroupHeader(binding.Group);
-                        UpdateSelectionState();
-                        _cleanStatus.Text = "内容识别判定疑似用户数据，已否决该项；详见清理日志或设置页说明。";
-                        return;
-                    }
                     if (binding.Item.running && cb.Checked)
                     {
                         if (IsProcessStillRunning(binding.Item.processNames))
@@ -2564,10 +2554,10 @@ namespace CacheSluiceGui
                 "只清理规则命中的缓存目录；点击“清理所选”将直接执行清理（不再弹出二次确认），删除前仍会重新扫描并校验；\r\n" +
                 "运行中的软件会被跳过（关闭后可点击复选框重新检测）；始终保留 never 列表中的文件；清理后不可恢复，请先核对已选项目。"));
             blocks.Add(new InfoBlock("内容识别（已实装，本机离线）",
-                "• 每次扫描自动启用：本地 KB 级模型抽样读取每个候选最多 12 个文件、每文件最多 4KB，输出内容类别与删除安全建议（content* 字段）。\r\n" +
-                "• 仅作建议/否决：高置信“用户数据”内容证据会否决该缓存项（取消默认勾选、不可自动清理/降低置信度），不会绕过 never 列表、PathGuard、运行中跳过或权限检查。\r\n" +
+                "• 每次扫描自动启用：本地 KB 级模型抽样读取每个候选最多 12 个文件、每文件最多 4KB，输出内容类别与删除安全提示（content* 字段）。\r\n" +
+                "• 仅作提示/建议：内容证据（包括“疑似用户数据”提示）只用于提醒人工核对，不改变可清理状态、不否决、不阻止清理；也不会绕过 never 列表、PathGuard、运行中跳过或权限检查。\r\n" +
                 "• 隐私：完全离线、进程内推理，不联网、不上传、不写日志；模型或文件缺失、损坏、读取失败时中性降级，不会因此判为 clean。\r\n" +
-                "• 限制：模型仅基于合成数据训练（ml/gen_content_dataset.py），对真实缓存/用户文件存在误判风险；结果仅供参考，清理前请自行核对。"));
+                "• 限制：模型仅基于合成数据训练（ml/gen_content_dataset.py），对真实缓存/用户文件可能误判（常见于把真实缓存判为疑似用户数据）；结果仅供参考，清理前请自行核对。"));
             blocks.Add(new InfoBlock("实验性功能（Beta，默认关闭）",
                 "• 动态压缩（Beta）：使用 NTFS 透明压缩（FSCTL_SET_COMPRESSION）仅修改你所选缓存目录内普通文件的压缩属性，不删除文件、不替换为自定义压缩包，应用读写无感知。\r\n" +
                 "  风险：实验性功能，可能影响个别程序兼容性/性能或产生误判；默认关闭，启用需确认，每次执行“压缩所选/解压所选”还需再次确认。\r\n" +
@@ -2576,7 +2566,7 @@ namespace CacheSluiceGui
             blocks.Add(new InfoBlock("免责声明",
                 "1. 本软件按“现状”提供，不作任何明示或默示的保证，包括但不限于适销性、特定用途适用性及不侵权的保证。\r\n" +
                 "2. 点击“清理所选”将直接执行清理且不再弹出二次确认，删除后不可恢复；缓存识别结果受软件版本、运行状态、权限及系统环境影响，请先核对已选项目并自行决定是否执行，自行承担使用风险。\r\n" +
-                "3. 内容识别仅作辅助建议/否决，模型基于合成数据训练，可能存在误判；不构成删除授权，也不替代你对所选内容的核对。\r\n" +
+                "3. 内容识别仅作辅助提示，不否决、不阻止清理；模型基于合成数据训练，可能把真实缓存误判为疑似用户数据，请自行核对。它不构成删除授权，也不替代你对所选内容的核对。\r\n" +
                 "4. 在适用法律允许的最大范围内，开发者及贡献者不对因使用或无法使用本软件造成的任何直接、间接、偶然、特殊或后果性损失承担责任，包括但不限于数据丢失、业务中断或设备损坏，即使已被告知发生该等损失的可能性。\r\n" +
                 "5. 本软件不构成任何专业、法律或安全建议；用户应遵守其所在地区法律法规及软件许可协议。本声明不排除或限制依法不得排除或限制的责任。"));
             ShowInfoPage("设置", "CacheSluice " + _version + " · 本地离线", blocks, _navSettings);

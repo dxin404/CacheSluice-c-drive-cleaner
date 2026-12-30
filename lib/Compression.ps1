@@ -258,7 +258,7 @@ function Invoke-CacheSluiceCompress {
         $candRoot = [string]$cand.Root
         if ($null -ne $BeforeItemAction) { try { & $BeforeItemAction $key $cand } catch { } }
         if ([bool](Get-CacheSluiceProp $cand 'ContentVeto' $false)) {
-            [void]$outItems.Add((New-CacheSluiceCompressionItem -Key $key -Path $candPath -AppName ([string]$cand.AppName) -Tier ([string]$cand.Tier) -Status 'skipped-content-veto' -Message ('内容识别已否决该项：' + [string]$cand.Reason)))
+            [void]$outItems.Add((New-CacheSluiceCompressionItem -Key $key -Path $candPath -AppName ([string]$cand.AppName) -Tier ([string]$cand.Tier) -Status 'skipped-content-veto' -Message ('内容识别提示（不阻止压缩）：' + [string]$cand.Reason)))
             continue
         }
         if (-not ([bool]$cand.Deletable)) {

@@ -776,8 +776,13 @@ function Get-CacheSluiceCacheScan {
         $cand | Add-Member -NotePropertyName AiReason -NotePropertyValue $(if ($null -ne $adv) { [string]$adv.AiReason } else { '' }) -Force
         $cand | Add-Member -NotePropertyName AiModel -NotePropertyValue $(if ($null -ne $adv -and $null -ne $adv.PSObject.Properties['AiModel']) { [string]$adv.AiModel } else { '' }) -Force
     }
-    # Experimental (Beta, opt-in) KB content evidence: advisory only, can only veto/downgrade.
-    # It never upgrades a non-deletable candidate and never bypasses PathGuard/never/running guards.
+    # KB content evidence: always-on ADVISORY ONLY. It is displayed as a hint
+    # (ContentSafety/ContentHint/ContentScore/ContentReason) but NEVER changes
+    # Tier, Deletable, keys or Reason, and can never veto cleanup. Rationale: the
+    # synthetic-only model misclassifies real cache files as user_data (v1.3.5
+    # always-on hard veto made deletion practically impossible). Hard protection
+    # stays with rule matching, never lists, PathGuard, running-process checks and
+    # file-level user-data name filters. ContentVeto is kept false for compatibility.
     $contentModel = $ContentModelFile
     if ([string]::IsNullOrWhiteSpace($contentModel)) {
         try { $contentModel = Join-Path (Split-Path -Parent ([string]$db.RuleFile)) 'cache-content-cnn.json' } catch { $contentModel = '' }
@@ -798,25 +803,8 @@ function Get-CacheSluiceCacheScan {
             $cReason = [string](Get-CacheSluiceProp $cadv 'ContentReason' '')
             $cVersion = [string](Get-CacheSluiceProp $cadv 'ContentModelVersion' '')
             $cFiles = [int](Get-CacheSluiceProp $cadv 'ContentFilesAnalyzed' 0)
-            if ($cSafety -eq 'block') {
-                # Veto-only downgrade: never upgrades, only removes auto-deletability.
-                $cVeto = $true
-                if ($hasContent) {
-                    if ([string]$cand.Tier -eq 'high') {
-                        $cand.Tier = 'medium'
-                        # Keep scan statistics consistent with the vetoed row state.
-                        $highCount--
-                        $highBytes -= [int64]$cand.SizeBytes
-                        $mediumCount++
-                        $mediumBytes += [int64]$cand.SizeBytes
-                    }
-                    $cand.Deletable = $false
-                    $oldReason = [string]$cand.Reason
-                    $extra = '内容识别：疑似用户数据，已否决自动可清理状态'
-                    if ([string]::IsNullOrWhiteSpace($oldReason)) { $cand.Reason = $extra }
-                    elseif ($oldReason.IndexOf('内容识别', [System.StringComparison]::Ordinal) -lt 0) { $cand.Reason = $oldReason.TrimEnd('；') + '；' + $extra }
-                }
-            }
+            # Content evidence is advisory only; no veto/downgrade of Tier/Deletable.
+            $cVeto = $false
         } else {
             if ($hasContent) {
                 $cReason = if ($null -ne $cadv -and [string](Get-CacheSluiceProp $cadv 'ContentReason' '')) { [string](Get-CacheSluiceProp $cadv 'ContentReason' '') } else { '内容识别不可用（中性降级）' }
